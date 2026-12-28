@@ -183,6 +183,15 @@ De 2 para 10 em 24, nos 8 casos e com o mesmo modelo. Passaram a funcionar E02 e
 - **E06 e E17:** o modelo muda algo que compila, mas erra a regra, e se dá por satisfeito porque não há teste.
 - O modelo sempre lê com `max_lines` 10, e decide sem ver o resto do arquivo.
 
+### Edição de código (2026-12-28)
+
+De 10 para 13 em 24: o E11 passou de 0 para 3 em 3. `edit_file` agora preenche arquivo vazio, troca todas as ocorrências com `all` e recusa a edição que deixaria parêntese, colchete ou chave sem par; `read_file` não oferece mais `max_lines`.
+
+- **E01 (1 de 3):** o modelo ainda muda o teste para ele passar. Falta a trava no código.
+- **E04 (0 de 3):** já escreve no arquivo e na linguagem certos, mas deixa a função sem a lógica do CPF.
+- **E06 e E17 (0 de 3):** a mudança compila ou roda, mas a regra está errada, e ele não percebe.
+- E04, E06 e E17 parecem limite do modelo: comparar com outro nos mesmos casos.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
