@@ -179,7 +179,9 @@ impl Sandbox {
             format!("TasksMax={}", self.settings.max_processes),
             // Deixa um processador livre para o resto da máquina.
             format!("CPUQuota={}%", 100 * (processors - 1).max(1)),
-            "OOMPolicy=kill".to_owned(),
+            // Com `kill`, o desktop avisaria que a memória da máquina acabou, e só
+            // acabou a do comando. O maior processo morre do mesmo jeito.
+            "OOMPolicy=continue".to_owned(),
         ] {
             line.add(["-p", &property]);
         }
