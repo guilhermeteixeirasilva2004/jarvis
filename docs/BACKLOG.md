@@ -78,5 +78,6 @@ Ao terminar: revisar o diff, `just check`, PR, merge e `/clear` antes da próxim
 Tudo que surgir no meio do caminho entra aqui, não no código.
 
 - Voz
+- Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
 - 14B na RAM com drafter e algoritmo próprio de speculative decoding (`jarvis-infer`)
 - Resumo de sessão em segundo plano

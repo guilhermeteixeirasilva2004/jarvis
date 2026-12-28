@@ -10,6 +10,7 @@
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
 | `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados | `0600` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
+| `~/.local/state/jarvis/metrics.prom` | métricas do último processo | `0600` |
 
 Pastas em `0700`. O Jarvis se recusa a iniciar se a configuração puder ser escrita por outro usuário. Configuração dentro do workspace é ignorada, com aviso.
 

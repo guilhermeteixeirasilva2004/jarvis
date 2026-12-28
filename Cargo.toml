@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "xtask"]
+members = ["crates/app", "crates/kernel", "crates/telemetry", "xtask"]
 
 [workspace.package]
 version = "0.0.1"
@@ -10,9 +10,15 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+jarvis-kernel = { path = "crates/kernel" }
+jarvis-telemetry = { path = "crates/telemetry" }
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json", "std"] }
 uuid = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]

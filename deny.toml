@@ -8,6 +8,8 @@ yanked = "deny"
 [licenses]
 allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
 unused-allowed-license = "allow"
+# Zlib é permissiva, mas só foi aprovada para esta biblioteca, usada pelas métricas.
+exceptions = [{ crate = "foldhash", allow = ["Zlib"] }]
 
 [bans]
 multiple-versions = "warn"

@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapa 1 concluídas; próxima é a etapa 2 de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1 e 2 concluídas; próxima é a etapa 3 de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -559,7 +559,10 @@ tarefa → passo → montagem do contexto
 | Dados | `jarvis_db_query_duration_seconds` | histograma | operação |
 | | `jarvis_storage_bytes` | medidor | categoria |
 | Filas | `jarvis_queue_depth` | medidor | fila |
+| Processo | `jarvis_start_duration_seconds` | medidor | nenhum |
 | Sistema | CPU, RAM, VRAM, temperatura da GPU, disco | medidor | recurso |
+
+`jarvis_start_duration_seconds` ajuda a decidir se algo pesado, como a limpeza, deve sair da inicialização. As métricas são gravadas em `~/.local/state/jarvis/metrics.prom`.
 
 Meça tudo que responde a uma pergunta. Antes de criar uma métrica, escreva qual decisão ela ajuda a tomar. Sem resposta, vira log ou span.
 
