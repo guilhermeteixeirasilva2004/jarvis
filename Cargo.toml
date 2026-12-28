@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/agent/adapters", "crates/agent/core", "crates/app", "crates/kernel", "crates/policy/core", "crates/telemetry", "crates/tools/core", "xtask"]
+members = ["crates/agent/adapters", "crates/agent/core", "crates/app", "crates/kernel", "crates/policy/adapters", "crates/policy/core", "crates/telemetry", "crates/tools/core", "xtask"]
 
 [workspace.package]
 version = "0.0.1"
@@ -13,11 +13,13 @@ publish = false
 jarvis-agent-adapters = { path = "crates/agent/adapters" }
 jarvis-agent-core = { path = "crates/agent/core" }
 jarvis-kernel = { path = "crates/kernel" }
+jarvis-policy-adapters = { path = "crates/policy/adapters" }
 jarvis-policy-core = { path = "crates/policy/core" }
 jarvis-telemetry = { path = "crates/telemetry" }
 jarvis-tools-core = { path = "crates/tools/core" }
 metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"

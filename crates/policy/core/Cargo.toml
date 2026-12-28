@@ -9,6 +9,12 @@ publish.workspace = true
 
 [dependencies]
 jarvis-kernel.workspace = true
+metrics.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true

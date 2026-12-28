@@ -158,9 +158,11 @@ mod tests {
         let rules = Rules {
             workspace: "/home/u/proj".to_owned(),
             home: "/home/u".to_owned(),
-            allowed_programs: ["cargo", "rustc", "go", "python3", "git", "sudo", "sh"]
-                .map(str::to_owned)
-                .to_vec(),
+            allowed_programs: [
+                "cargo", "rustc", "go", "python3", "git", "sudo", "sh", "./x",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
         };
         let mut words = command.split(' ').map(str::to_owned);
         let program = words.next().unwrap();
@@ -253,6 +255,7 @@ mod tests {
                 "rustc --cfg=/proc/self/environ",
                 "git diff --no-index a ../.config/jarvis/config.toml",
                 "python3 a\0b",
+                "./x",
                 "",
             ],
         );
