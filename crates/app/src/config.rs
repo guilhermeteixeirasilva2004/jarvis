@@ -1,0 +1,433 @@
+//! `~/.config/jarvis/config.toml`: `docs/DADOS.md`, seção 5.
+//!
+//! Só existem aqui as opções que o código já usa. As demais entram junto com o
+//! módulo delas, para nenhuma opção ser aceita e ignorada em silêncio.
+
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read};
+use std::net::SocketAddr;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use jarvis_agent_core::{ContextBudget, Limits};
+use jarvis_telemetry::Level;
+use serde::Deserialize;
+
+const MAX_BYTES: u64 = 64 * 1024;
+const WRITABLE_BY_OTHERS: u32 = 0o022;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("não consegui ler {path}: {source}")]
+    Read { path: PathBuf, source: io::Error },
+    #[error("{0} pode ser alterado por outro usuário; use chmod go-w e confira o dono")]
+    Unsafe(PathBuf),
+    #[error("{0} é grande demais para ser uma configuração")]
+    TooLarge(PathBuf),
+    #[error("configuração inválida: {0}")]
+    Syntax(#[from] toml::de::Error),
+    #[error("configuração inválida: `{field}` {rule}")]
+    Value {
+        field: &'static str,
+        rule: &'static str,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    pub limits: Limits,
+    pub budget: ContextBudget,
+    pub server: Server,
+    pub model: Model,
+    pub log_level: Level,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Server {
+    /// Sempre um endereço da própria máquina.
+    pub address: SocketAddr,
+    pub connect_timeout: Duration,
+    pub request_timeout: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model {
+    /// Nome do arquivo dentro da pasta de modelos, sem caminho.
+    pub file: String,
+    pub sha256: String,
+    pub temperature: f32,
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let read_error = |source| ConfigError::Read {
+            path: path.to_owned(),
+            source,
+        };
+        let owner = fs::metadata("/proc/self").map_err(read_error)?.uid();
+        let safe = |metadata: &Metadata| {
+            (metadata.uid() == owner || metadata.uid() == 0)
+                && metadata.mode() & WRITABLE_BY_OTHERS == 0
+        };
+        if let Some(dir) = path.parent()
+            && !safe(&fs::metadata(dir).map_err(read_error)?)
+        {
+            return Err(ConfigError::Unsafe(dir.to_owned()));
+        }
+        // Confere o arquivo já aberto, para ele não ser trocado no intervalo.
+        let file = File::open(path).map_err(read_error)?;
+        if !safe(&file.metadata().map_err(read_error)?) {
+            return Err(ConfigError::Unsafe(path.to_owned()));
+        }
+        let mut text = String::new();
+        let size = file
+            .take(MAX_BYTES + 1)
+            .read_to_string(&mut text)
+            .map_err(read_error)?;
+        if u64::try_from(size).unwrap_or(u64::MAX) > MAX_BYTES {
+            return Err(ConfigError::TooLarge(path.to_owned()));
+        }
+        Self::parse(&text)
+    }
+
+    pub fn parse(text: &str) -> Result<Self, ConfigError> {
+        let raw: RawConfig = toml::from_str(text)?;
+        raw.validate()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    #[serde(default)]
+    agent: RawAgent,
+    #[serde(default)]
+    context: RawContext,
+    models: RawModels,
+    #[serde(default)]
+    telemetry: RawTelemetry,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawAgent {
+    max_steps: u32,
+    max_minutes: u64,
+    max_invalid_outputs: u32,
+}
+
+impl Default for RawAgent {
+    fn default() -> Self {
+        let limits = Limits::default();
+        Self {
+            max_steps: limits.max_steps,
+            max_minutes: limits.max_duration.as_secs() / 60,
+            max_invalid_outputs: limits.max_invalid_replies,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawContext {
+    window_tokens: u32,
+    reserve_output_tokens: u32,
+}
+
+impl Default for RawContext {
+    fn default() -> Self {
+        let budget = ContextBudget::default();
+        Self {
+            window_tokens: budget.window_tokens,
+            reserve_output_tokens: budget.reserve_output_tokens,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawModels {
+    #[serde(default = "default_endpoint")]
+    endpoint: String,
+    #[serde(default = "default_connect_timeout")]
+    connect_timeout_ms: u64,
+    #[serde(default = "default_request_timeout")]
+    request_timeout_ms: u64,
+    roles: RawRoles,
+}
+
+fn default_endpoint() -> String {
+    "http://127.0.0.1:8080".to_owned()
+}
+
+const fn default_connect_timeout() -> u64 {
+    2_000
+}
+
+const fn default_request_timeout() -> u64 {
+    300_000
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRoles {
+    principal: RawModel,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawModel {
+    file: String,
+    sha256: String,
+    #[serde(default = "default_temperature")]
+    temperature: f32,
+}
+
+const fn default_temperature() -> f32 {
+    0.2
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawTelemetry {
+    log_level: String,
+}
+
+impl Default for RawTelemetry {
+    fn default() -> Self {
+        Self {
+            log_level: "info".to_owned(),
+        }
+    }
+}
+
+fn ensure(valid: bool, field: &'static str, rule: &'static str) -> Result<(), ConfigError> {
+    if valid {
+        Ok(())
+    } else {
+        Err(ConfigError::Value { field, rule })
+    }
+}
+
+impl RawConfig {
+    fn validate(self) -> Result<Config, ConfigError> {
+        let (agent, context, models) = (self.agent, self.context, self.models);
+        let within = |value: u64, min: u64, max: u64| (min..=max).contains(&value);
+        ensure(
+            within(agent.max_steps.into(), 1, 200),
+            "agent.max_steps",
+            "deve ficar entre 1 e 200",
+        )?;
+        ensure(
+            within(agent.max_minutes, 1, 240),
+            "agent.max_minutes",
+            "deve ficar entre 1 e 240",
+        )?;
+        ensure(
+            within(agent.max_invalid_outputs.into(), 1, 10),
+            "agent.max_invalid_outputs",
+            "deve ficar entre 1 e 10",
+        )?;
+        ensure(
+            within(context.window_tokens.into(), 4_096, 131_072),
+            "context.window_tokens",
+            "deve ficar entre 4096 e 131072",
+        )?;
+        ensure(
+            context.reserve_output_tokens >= 256
+                && context.reserve_output_tokens <= context.window_tokens / 2,
+            "context.reserve_output_tokens",
+            "deve ficar entre 256 e metade da janela",
+        )?;
+        Ok(Config {
+            limits: Limits {
+                max_steps: agent.max_steps,
+                max_duration: Duration::from_secs(agent.max_minutes * 60),
+                max_invalid_replies: agent.max_invalid_outputs,
+            },
+            budget: ContextBudget {
+                window_tokens: context.window_tokens,
+                reserve_output_tokens: context.reserve_output_tokens,
+            },
+            server: models.server()?,
+            model: models.roles.principal.validate()?,
+            log_level: self.telemetry.level()?,
+        })
+    }
+}
+
+impl RawModels {
+    fn server(&self) -> Result<Server, ConfigError> {
+        let address = self
+            .endpoint
+            .strip_prefix("http://")
+            .and_then(|address| address.parse::<SocketAddr>().ok())
+            .filter(|address| address.ip().is_loopback() && address.port() != 0)
+            .ok_or(ConfigError::Value {
+                field: "models.endpoint",
+                rule: "deve ser um endereço local, como http://127.0.0.1:8080",
+            })?;
+        for (field, value) in [
+            ("models.connect_timeout_ms", self.connect_timeout_ms),
+            ("models.request_timeout_ms", self.request_timeout_ms),
+        ] {
+            ensure(
+                (100..=600_000).contains(&value),
+                field,
+                "deve ficar entre 100 e 600000",
+            )?;
+        }
+        Ok(Server {
+            address,
+            connect_timeout: Duration::from_millis(self.connect_timeout_ms),
+            request_timeout: Duration::from_millis(self.request_timeout_ms),
+        })
+    }
+}
+
+impl RawModel {
+    fn validate(self) -> Result<Model, ConfigError> {
+        ensure(
+            self.file.ends_with(".gguf") && !self.file.contains(['/', '\0']),
+            "models.roles.principal.file",
+            "deve ser o nome de um arquivo .gguf, sem caminho",
+        )?;
+        ensure(
+            self.sha256.len() == 64
+                && self
+                    .sha256
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+            "models.roles.principal.sha256",
+            "deve ter 64 dígitos hexadecimais minúsculos",
+        )?;
+        ensure(
+            (0.0..=2.0).contains(&self.temperature),
+            "models.roles.principal.temperature",
+            "deve ficar entre 0 e 2",
+        )?;
+        Ok(Model {
+            file: self.file,
+            sha256: self.sha256,
+            temperature: self.temperature,
+        })
+    }
+}
+
+impl RawTelemetry {
+    fn level(&self) -> Result<Level, ConfigError> {
+        match self.log_level.as_str() {
+            "error" => Ok(Level::ERROR),
+            "warn" => Ok(Level::WARN),
+            "info" => Ok(Level::INFO),
+            "debug" => Ok(Level::DEBUG),
+            _ => Err(ConfigError::Value {
+                field: "telemetry.log_level",
+                rule: "deve ser error, warn, info ou debug",
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn minimal() -> String {
+        format!(
+            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
+            "a".repeat(64)
+        )
+    }
+
+    fn rejected_field(text: &str) -> &'static str {
+        match Config::parse(text) {
+            Err(ConfigError::Value { field, .. }) => field,
+            other => panic!("esperava valor recusado: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn only_the_model_is_required() {
+        let config = Config::parse(&minimal()).unwrap();
+        assert_eq!(config.limits, Limits::default());
+        assert_eq!(config.budget, ContextBudget::default());
+        assert_eq!(config.server.address.to_string(), "127.0.0.1:8080");
+        assert!(matches!(Config::parse(""), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected_at_every_level() {
+        for extra in [
+            "[policy]\n",
+            "[agent]\nmax_step = 3\n",
+            "[context]\nx = 1\n",
+            "[telemetry]\nx = 1\n",
+            "[models]\nx = 1\n",
+            "[models.roles.pesado]\nfile = \"a.gguf\"\n",
+        ] {
+            let result = Config::parse(&(minimal() + extra));
+            assert!(matches!(result, Err(ConfigError::Syntax(_))), "{extra}");
+        }
+    }
+
+    #[test]
+    fn only_local_endpoints_are_accepted() {
+        let with = |endpoint: &str| format!("[models]\nendpoint = \"{endpoint}\"\n{}", minimal());
+        for good in ["http://127.0.0.1:9", "http://[::1]:8080"] {
+            assert!(Config::parse(&with(good)).is_ok(), "{good}");
+        }
+        for bad in [
+            "http://192.168.0.2:8080",
+            "http://0.0.0.0:8080",
+            "http://localhost:8080",
+            "https://127.0.0.1:8080",
+            "http://127.0.0.1:8080@evil.com",
+            "http://127.0.0.1:8080/x",
+            "http://127.0.0.1",
+            "http://127.0.0.1:0",
+        ] {
+            assert_eq!(rejected_field(&with(bad)), "models.endpoint", "{bad}");
+        }
+    }
+
+    #[test]
+    fn values_out_of_range_are_rejected() {
+        for (extra, field) in [
+            ("[agent]\nmax_steps = 0\n", "agent.max_steps"),
+            ("[agent]\nmax_minutes = 241\n", "agent.max_minutes"),
+            (
+                "[agent]\nmax_invalid_outputs = 11\n",
+                "agent.max_invalid_outputs",
+            ),
+            ("[context]\nwindow_tokens = 4095\n", "context.window_tokens"),
+            (
+                "[context]\nreserve_output_tokens = 16385\n",
+                "context.reserve_output_tokens",
+            ),
+            (
+                "[models]\nconnect_timeout_ms = 99\n",
+                "models.connect_timeout_ms",
+            ),
+            (
+                "[telemetry]\nlog_level = \"trace\"\n",
+                "telemetry.log_level",
+            ),
+        ] {
+            assert_eq!(rejected_field(&(extra.to_owned() + &minimal())), field);
+        }
+    }
+
+    #[test]
+    fn the_model_file_cannot_leave_its_directory() {
+        for file in ["../m.gguf", "/m.gguf", "m.bin", ""] {
+            let text = minimal().replace("m.gguf", file);
+            assert_eq!(rejected_field(&text), "models.roles.principal.file");
+        }
+        let text = minimal().replace("aaaa", "AAAA");
+        assert_eq!(rejected_field(&text), "models.roles.principal.sha256");
+        let text = minimal() + "temperature = nan\n";
+        assert_eq!(rejected_field(&text), "models.roles.principal.temperature");
+    }
+}

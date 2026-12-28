@@ -7,7 +7,14 @@ pub struct SystemClock {
     origin: Instant,
 }
 
+impl Default for SystemClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SystemClock {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             origin: Instant::now(),

@@ -1,38 +1,43 @@
-//! Processo principal do Jarvis. Por enquanto só liga a telemetria e encerra.
+//! Processo principal do Jarvis. Por enquanto confere o ambiente e encerra.
 
-mod system_clock;
-
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use jarvis_app::SystemClock;
+use jarvis_app::config::{Config, ConfigError};
+use jarvis_app::model_file::{self, ModelFileError};
+use jarvis_app::paths::Paths;
 use jarvis_kernel::Clock;
-use jarvis_telemetry::{Level, TelemetryError};
-use system_clock::SystemClock;
+use jarvis_telemetry::TelemetryError;
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
     #[error("a variável HOME precisa ser um caminho absoluto")]
     NoHome,
     #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
     Telemetry(#[from] TelemetryError),
+    #[error(transparent)]
+    ModelFile(#[from] ModelFileError),
     #[error("não consegui gravar as métricas: {0}")]
     Metrics(#[from] std::io::Error),
 }
 
-fn state_dir() -> Result<PathBuf, AppError> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|home| home.is_absolute())
-        .map(|home| home.join(".local/state/jarvis"))
-        .ok_or(AppError::NoHome)
-}
-
 fn run() -> Result<(), AppError> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let metrics_file = jarvis_telemetry::init(&state_dir()?, Arc::clone(&clock), Level::INFO)?;
-
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    let config = Config::load(&paths.config_file)?;
+    let metrics_file = jarvis_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
+
+    model_file::verify(
+        &paths.models.join(&config.model.file),
+        &config.model.sha256,
+        &paths.state.join("model-check"),
+    )
+    .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
+
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
     metrics_file.save()?;
     tracing::info!("jarvisd stopped");
