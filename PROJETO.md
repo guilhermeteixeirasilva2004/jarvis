@@ -213,16 +213,35 @@ O gargalo é a conferência, não o 3B. O alvo do algoritmo é baixá-la de ~500
 1. **Bloco dinâmico.** Começa com 3 a 4 palpites e cresce conforme a aceitação; encolhe quando há recusa. Efeito esperado de aquecimento: sem desvio acentuado de assunto, o modelo menor passa a acertar quase tudo.
 2. **Paralelo.** Enquanto o alvo confere um bloco, o drafter já escreve o seguinte. A rodada custa só o mais lento dos dois. Uma recusa descarta também o bloco adiantado.
 
-**Estado da hipótese:** o acerto de quase 100% vem de um teste anterior do Guilherme, sem números registrados. As medições acima usaram bloco fixo e respostas curtas, então não a confirmam nem a descartam.
+**Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
+
+| Aceitação | Código | JSON | Texto | Assuntos misturados |
+|---|---|---|---|---|
+| tokens 0 a 150 | 58% | 60% | 31% | 43% |
+| tokens 1.050 a 1.200 | 90% | 73% | 68% | 35% |
+| média | 82% | 67% | 48% | 50% |
+
+- A aceitação sobe com a resposta, mas oscila; 100% só apareceu em trechos de código.
+- Trocar de assunto pode derrubá-la (código para poema: 16%). O tipo de conteúdo pesa tanto quanto a troca.
+
+Simulação do bloco dinâmico sobre esses acertos (começa em 4, soma 2 quando tudo é aceito, encolhe na recusa; sem paralelo), em tokens/s:
+
+| Conferência | Bloco | Código | JSON | Texto | Misturado |
+|---|---|---|---|---|---|
+| real, ~50 ms por token | fixo em 3 | 15,5 | 14,5 | 12,6 | 13,0 |
+| real, ~50 ms por token | dinâmico | 12,9 | 11,4 | 10,8 | 11,1 |
+| 150 ms por lote (hipótese) | melhor fixo (6 ou 10) | 30,9 | 24,9 | 18,7 | 18,9 |
+| 150 ms por lote (hipótese) | dinâmico | 32,1 | 22,7 | 17,2 | 18,5 |
+
+A simulação é otimista: prevê 15,5 em código com bloco 3, e o medido foi 13,2. O dinâmico só passa a valer com conferência barata, então ela vem primeiro.
 
 **Limite do bloco dinâmico sozinho:** com ~50 ms por token na conferência e ~14 ms no 3B, nem bloco infinito com 100% de acerto passa de ~16 tokens/s; em paralelo, ~20. Para vencer o 7B na GPU, ele precisa vir junto de uma conferência mais barata.
 
 **Como testar, depois da fase 1:**
 
-- respostas de 1.000 tokens ou mais, registrando a aceitação por posição, para ver se o aquecimento aparece;
-- bloco fixo de 3, 6 e 10 contra o dinâmico, com os mesmos prompts;
-- casos com e sem mudança brusca de assunto;
-- tempo de conferência para lotes de 1, 4, 8, 16 e 32 tokens, na CPU e com pesos enviados por PCIe.
+- primeiro, o tempo de conferência para lotes de 1, 4, 8, 16 e 32 tokens, na CPU e com pesos enviados por PCIe;
+- repetir o aquecimento com mais respostas por tipo;
+- implementar o bloco dinâmico e o paralelo, contra bloco fixo de 3, 6 e 10, com os mesmos prompts.
 
 ### 5.4 Orçamento de contexto
 
@@ -606,7 +625,7 @@ Todas são de 2026-12-28.
 
 1. Qual modelo vira o principal: Qwen2.5-Coder-7B ou Qwen3.5-9B? Primeira escolha na M1, confirmação por `evals/`.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
-   - O algoritmo próprio está descrito na 5.3.1; falta medir o aquecimento e baratear a conferência.
+   - O algoritmo próprio está descrito na 5.3.1; falta baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
 4. Haverá voz? Se sim, ela entra como mais um adaptador de interface depois da fase 5.
 
