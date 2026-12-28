@@ -105,6 +105,24 @@ Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função
 - Com o aviso `saved as note N`, 1 de 5 respostas saiu em inglês. Com o aviso em português, 0 de 8.
 - `just modelo-ram`: 6,7 tokens/s de escrita e 38 de leitura, contra 39,7 e 511 na GPU (1 rodada). Com os dois servidores ligados sobraram 4,6 GB de RAM e o swap encheu.
 
+### Memória do Jarvis (2026-12-28)
+
+7B na GPU, 32 mil tokens de janela, uma rodada por linha. RAM é a memória própria do `llama-server`; VRAM é a total da placa, com o desktop.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| RAM, após 3 conversas de 4 mil tokens | 1.700 MiB, subindo ~227 por conversa | 260 MiB, estável |
+| VRAM, contexto cheio (18 mil tokens) | 6.941 MiB | 6.095 MiB |
+| VRAM após dormir | não dormia | 837 MiB |
+| segundo pedido da mesma conversa, leitura | 0,1 s | 0,1 s |
+| escrita, conversa curta / contexto cheio | 34 / 22 tokens/s | 35 / 23 tokens/s |
+| leitura do contexto cheio, F16 / Q8 | 409 tokens/s | 370 tokens/s |
+
+- Acordar e responder leva 1,4 s, com o arquivo do modelo já na RAM.
+- Com a placa ocupada por outro programa, o servidor cai ao acordar.
+- Compilando o próprio Jarvis no grupo, com 8 tarefas: pico de 1,9 GB no grupo, 8,6 GB ainda livres, modelo de pé.
+- `prova-modelo` em Q8: correção e arquivo novo em 6 de 6, memória em 3 de 3. Em F16: correção em 2 de 3, arquivo novo em 3 de 3. Memória não comparada em F16.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
@@ -140,7 +158,7 @@ Ao terminar: revisar o diff, `just check`, PR, merge e `/clear` antes da próxim
 - `main` sempre funciona. Branch curta: `feat/etapa-3-laco`.
 - PR mesmo sozinho, com até cerca de 400 linhas. Sem merge com CI vermelho. Se o plano do GitHub não bloquear isso em repositório privado, a regra é sua.
 - Versões `0.fase.correção`: a fase 1 concluída é `0.1.0`.
-- Repositório privado até a `0.1.0`. Antes de abrir: `just sec`, varredura de segredos no histórico inteiro e arquivo `LICENSE`.
+- Repositório público (ADR 038). `just sec` antes de cada envio.
 
 ## 5. Ideias para depois
 
@@ -150,3 +168,9 @@ Tudo que surgir no meio do caminho entra aqui, não no código.
 - Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
 - 14B na RAM com drafter e algoritmo próprio de speculative decoding (`jarvis-infer`)
 - Resumo de sessão em segundo plano
+- **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Jarvis decide sozinho:
+  - segue o melhor até concluir; só então volta e tenta as outras opções, abrindo uma árvore;
+  - cada caminho roda em uma cópia do projeto, um por vez, porque a GPU atende um pedido por vez; o original só muda quando ele escolher;
+  - ação que pede permissão só roda se estiver em uma lista marcada por ele no começo da conversa; fora dela, o caminho fica pausado;
+  - na volta, mostra o que cada caminho decidiu, o diff e o resultado de compilador e testes. São eles que dão a nota, não o modelo;
+  - limites de tempo, disco e caminhos abertos. Depende da cópia do projeto antes de comandos e da entrega 2 da memória.

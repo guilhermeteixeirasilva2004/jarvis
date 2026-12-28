@@ -44,6 +44,8 @@ pub struct Config {
     pub model: Model,
     pub policy: PolicyConfig,
     pub sandbox: SandboxConfig,
+    /// RAM que o Jarvis inteiro deixa para o resto da máquina.
+    pub reserve_mb: u32,
     pub max_tool_output_bytes: usize,
     pub log_level: Level,
 }
@@ -143,6 +145,8 @@ struct RawConfig {
     agent: RawAgent,
     #[serde(default)]
     context: RawContext,
+    #[serde(default)]
+    memory: RawMemory,
     models: RawModels,
     #[serde(default)]
     policy: RawPolicy,
@@ -187,6 +191,18 @@ impl Default for RawContext {
             reserve_output_tokens: budget.reserve_output_tokens,
             max_tool_output_bytes: 8_192,
         }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawMemory {
+    reserve_mb: u32,
+}
+
+impl Default for RawMemory {
+    fn default() -> Self {
+        Self { reserve_mb: 4_096 }
     }
 }
 
@@ -326,7 +342,13 @@ impl RawConfig {
             "context.max_tool_output_bytes",
             "deve ficar entre 1024 e 65536",
         )?;
+        ensure(
+            (1_024..=65_536).contains(&self.memory.reserve_mb),
+            "memory.reserve_mb",
+            "deve ficar entre 1024 e 65536",
+        )?;
         Ok(Config {
+            reserve_mb: self.memory.reserve_mb,
             max_tool_output_bytes: context.max_tool_output_bytes,
             limits: Limits {
                 max_steps: agent.max_steps,
@@ -582,6 +604,7 @@ mod tests {
                 "[policy]\nallowed_programs = [\"\"]\n",
                 "policy.allowed_programs",
             ),
+            ("[memory]\nreserve_mb = 1023\n", "memory.reserve_mb"),
             ("[sandbox]\ntimeout_s = 0\n", "sandbox.timeout_s"),
             ("[sandbox]\nmemory_mb = 127\n", "sandbox.memory_mb"),
             ("[sandbox]\nmax_processes = 15\n", "sandbox.max_processes"),

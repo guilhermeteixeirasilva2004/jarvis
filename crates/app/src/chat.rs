@@ -164,7 +164,10 @@ const fn explain(reason: StopReason) -> &'static str {
         StopReason::TimeLimit => "limite de tempo",
         StopReason::NoProgress => "sem progresso, repetindo a mesma ação",
         StopReason::InvalidOutput => "o modelo só deu respostas inválidas",
-        StopReason::ModelUnavailable => "modelo indisponível; confira o `just modelo`",
+        StopReason::ModelUnavailable => {
+            "o modelo não respondeu; se estava descansando, pode ter faltado memória na \
+             placa para voltar. Feche o que usa a placa de vídeo e rode `just modelo`"
+        }
         StopReason::Denied => "interrompido por você",
         StopReason::Cancelled => "cancelado",
         StopReason::InternalError => "erro interno; veja os logs e reinicie",

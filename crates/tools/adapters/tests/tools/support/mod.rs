@@ -77,11 +77,16 @@ impl Project {
 
     /// O mesmo projeto, com um sandbox de verdade e limites pequenos.
     pub fn with_commands(test: &str, timeout: Duration) -> Self {
+        Self::in_slice(test, timeout, "jarvistest.slice")
+    }
+
+    pub fn in_slice(test: &str, timeout: Duration, slice: &str) -> Self {
         let mut project = Self::new(test);
         let settings = SandboxSettings {
             home: std::env::var("HOME").unwrap().into(),
             cache: project.base.join("cache"),
             runtime: std::env::var("XDG_RUNTIME_DIR").unwrap().into(),
+            slice: slice.to_owned(),
             timeout,
             memory_mb: 512,
             max_processes: 64,

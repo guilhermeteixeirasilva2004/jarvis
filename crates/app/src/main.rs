@@ -9,6 +9,7 @@ use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSession
 use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
+use jarvis_app::memory::{self, MemoryError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
@@ -45,6 +46,8 @@ enum AppError {
     ModelFile(#[from] ModelFileError),
     #[error(transparent)]
     ModelServer(#[from] CheckError),
+    #[error(transparent)]
+    Memory(#[from] MemoryError),
     #[error("não consegui gravar as métricas: {0}")]
     Metrics(#[from] std::io::Error),
 }
@@ -52,7 +55,8 @@ enum AppError {
 const USAGE: &str = "uso:
   jarvisd            confere o ambiente e encerra
   jarvisd conversar  conversa no projeto da pasta atual
-  jarvisd notas      vê e muda as notas";
+  jarvisd notas      vê e muda as notas
+  jarvisd limites    limita a RAM do modelo e dos comandos";
 
 /// Confere tudo e, se for para conversar, só então abre o projeto.
 fn run(talk: bool) -> Result<(), AppError> {
@@ -95,6 +99,9 @@ fn run(talk: bool) -> Result<(), AppError> {
 
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
     if talk {
+        // Antes de qualquer comando, mesmo que o modelo tenha sido ligado à mão.
+        let ceiling = memory::limit(&paths, config.reserve_mb)?;
+        tracing::info!(ceiling, "memory limited");
         Chat {
             paths: &paths,
             config: &config,
@@ -111,6 +118,15 @@ fn run(talk: bool) -> Result<(), AppError> {
     }
     metrics_file.save()?;
     tracing::info!("jarvisd stopped");
+    Ok(())
+}
+
+/// O `just modelo` chama antes de ligar o modelo.
+fn limits() -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    let config = Config::load(&paths.config_file)?;
+    let ceiling = memory::limit(&paths, config.reserve_mb)?;
+    println!("O Jarvis inteiro usa até {ceiling} MB de RAM.");
     Ok(())
 }
 
@@ -140,6 +156,7 @@ fn main() -> ExitCode {
     let result = match arguments.as_slice() {
         [] => run(false),
         ["conversar"] => run(true),
+        ["limites"] => limits(),
         ["notas", rest @ ..] => notes(rest),
         _ => Err(AppError::Usage),
     };

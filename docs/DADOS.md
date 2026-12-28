@@ -151,6 +151,9 @@ window_tokens = 32768
 reserve_output_tokens = 3000
 max_tool_output_bytes = 8192
 
+[memory]
+reserve_mb = 4096                    # RAM para o resto da máquina; o Jarvis inteiro usa no máximo o que sobra
+
 [models]
 endpoint = "http://127.0.0.1:8080"   # só endereço local é aceito
 connect_timeout_ms = 2000

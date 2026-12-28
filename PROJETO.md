@@ -427,7 +427,7 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 
 ### 8.4 Sandbox
 
-Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Landlock e seccomp ainda faltam (DT-006).
+Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Landlock e seccomp ainda faltam (DT-006). Além do limite de cada comando, há um teto de RAM para o Jarvis inteiro (ADR 041).
 
 O programa enxerga o projeto, `/usr` e as ferramentas de compilação, estas só para leitura. Arquivos de credenciais dentro do projeto aparecem vazios, inclusive para um script. Um `.git` criado por um programa é renomeado, porque o próximo comando git fora do sandbox executaria o que há nele.
 
@@ -651,6 +651,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 038 | Repositório público já, com Apache 2.0 (ADR 014) | decisão do autor | falhas ficam visíveis: corrigir antes de documentar | aceita |
 | 039 | Com rede, o Cargo roda em uma pasta vazia, com `--manifest-path` | o `.cargo/config.toml` do projeto pode mandar executar um programa | registro próprio configurado no projeto não funciona no download | aceita |
 | 040 | Repositório git é reconhecido pela estrutura, e não só pelo nome `.git` | qualquer pasta com `HEAD`, `objects` e `refs` pode executar código no próximo comando git | repositório bare dentro do projeto fica só leitura | aceita |
+| 041 | Modelo e comandos no `jarvis.slice`, com teto de RAM igual ao total menos `memory.reserve_mb`; na falta, morre primeiro o comando, depois o modelo | o desktop nunca paga pela falta de memória do Jarvis | precisa do systemd do usuário; o modelo ligado sem o `just modelo` fica fora do teto | aceita |
+| 042 | Contexto do modelo em Q8, sem cache de conversas antigas, e descanso após 10 minutos parado | ~840 MiB de VRAM e até 8 GB de RAM a menos; parado, devolve ~6 GB de VRAM | leitura do contexto cheio ~10% mais lenta; se outro programa ocupar a placa, o modelo cai ao acordar | aceita |
+| 043 | Modo ausente: sem resposta do usuário, o Jarvis segue o melhor caminho até o fim e depois tenta os outros, cada um em uma cópia do projeto | o trabalho não para em uma pergunta | gasta mais GPU, disco e tempo; exige limites de caminhos | desenho aceito, sem data (`BACKLOG.md`, seção 5) |
 
 Todas são de 2026-12-28.
 

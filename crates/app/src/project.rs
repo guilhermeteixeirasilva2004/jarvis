@@ -12,6 +12,7 @@ use jarvis_tools_adapters::{
 use jarvis_tools_core::Tool;
 
 use crate::config::Config;
+use crate::memory::SLICE;
 use crate::paths::Paths;
 
 pub struct Project {
@@ -72,6 +73,7 @@ fn commands(paths: &Paths, config: &Config, rules: Rules) -> Result<Commands, Sa
             home: paths.home.clone(),
             cache: paths.cache.clone(),
             runtime: paths.runtime.clone(),
+            slice: SLICE.to_owned(),
             timeout: config.sandbox.timeout,
             memory_mb: config.sandbox.memory_mb,
             max_processes: config.sandbox.max_processes,

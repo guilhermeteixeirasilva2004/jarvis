@@ -1,4 +1,8 @@
 llama := env("LLAMA_DIR", home_directory() / ".local/opt/llama.cpp-b13758")
+# Se faltar memória, o modelo morre antes do desktop e depois dos comandos (900).
+no_grupo := "systemd-run --user --scope --quiet --collect --slice=jarvis.slice -- choom -n 500 --"
+# Sem isto, o cache de conversas antigas cresceria até 8 GB de RAM.
+economia := "--cache-ram 0 --sleep-idle-seconds 600"
 
 # Lista as receitas
 default:
@@ -19,21 +23,28 @@ test:
 doctest:
     cargo test --doc --workspace --locked --quiet
 
+# Os valores precisam bater com ~/.config/jarvis/config.toml. Parado por 10
+# minutos, o modelo devolve a memória e volta no próximo pedido.
 # Liga o modelo na GPU, só para esta máquina. Ctrl+C desliga.
-# Os valores precisam bater com ~/.config/jarvis/config.toml.
-modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080":
+modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080": limites
     LD_LIBRARY_PATH="{{ llama }}/llama-b13758:{{ llama }}/cudart-llama-b13758-bin-ubuntu-cuda-12.8-x64" \
-    "{{ llama }}/llama-b13758/llama-server" \
+    {{ no_grupo }} "{{ llama }}/llama-b13758/llama-server" \
         -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
-        -ngl 99 -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
-
-# O mesmo modelo só na RAM e no processador, bem mais lento. Desligue o outro
-# antes: os dois usam a mesma porta.
-modelo-ram arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080" nucleos="10":
-    LD_LIBRARY_PATH="{{ llama }}/llama-b13758" \
-    "{{ llama }}/llama-b13758/llama-server" --device none -t "{{ nucleos }}" \
-        -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
+        -ngl 99 -fa on -ctk q8_0 -ctv q8_0 {{ economia }} \
         -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
+
+# Desligue o outro antes: os dois usam a mesma porta.
+# O mesmo modelo só na RAM e no processador, bem mais lento
+modelo-ram arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080" nucleos="10": limites
+    LD_LIBRARY_PATH="{{ llama }}/llama-b13758" \
+    {{ no_grupo }} "{{ llama }}/llama-b13758/llama-server" --device none -t "{{ nucleos }}" \
+        -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" {{ economia }} \
+        -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
+
+# Teto de RAM do modelo e dos comandos juntos; vale até reiniciar a máquina
+limites:
+    cargo build --quiet --locked -p jarvis-app --bin jarvisd
+    "{{ justfile_directory() }}/target/debug/jarvisd" limites
 
 # Conversa com o Jarvis em um projeto; ele altera os arquivos de lá.
 # Precisa do `just modelo` ligado em outro terminal.

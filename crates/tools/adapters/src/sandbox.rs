@@ -12,8 +12,13 @@ use std::time::{Duration, Instant};
 use crate::protect::Protected;
 
 const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
+const CHOOM: &str = "/usr/bin/choom";
 const PRLIMIT: &str = "/usr/bin/prlimit";
 const BWRAP: &str = "/usr/bin/bwrap";
+
+/// Se faltar memória, o sistema mata primeiro o comando, e não o modelo (500 no
+/// `justfile`) nem o desktop.
+const DIES_FIRST: &str = "900";
 
 const POLL: Duration = Duration::from_millis(10);
 /// Um programa que escreve mais do que isso é interrompido.
@@ -35,6 +40,8 @@ pub struct SandboxSettings {
     pub cache: PathBuf,
     /// `XDG_RUNTIME_DIR`, por onde se fala com o systemd do usuário.
     pub runtime: PathBuf,
+    /// Grupo do systemd com o teto de memória do Jarvis inteiro.
+    pub slice: String,
     pub timeout: Duration,
     pub memory_mb: u32,
     pub max_processes: u32,
@@ -162,6 +169,7 @@ impl Sandbox {
     fn arguments(&self, launch: Launch<'_>) -> Vec<OsString> {
         let mut line = Line(Vec::new());
         line.add(["--user", "--scope", "--quiet", "--collect"]);
+        line.add([format!("--slice={}", self.settings.slice)]);
         // Sem isto, o systemd gravaria os argumentos no diário do sistema.
         line.add(["--description=jarvis command"]);
         let processors = thread::available_parallelism().map_or(1, std::num::NonZero::get);
@@ -175,6 +183,7 @@ impl Sandbox {
         ] {
             line.add(["-p", &property]);
         }
+        line.add(["--", CHOOM, "-n", DIES_FIRST]);
         line.add(["--", PRLIMIT, "--core=0"]);
         line.add([format!("--fsize={MAX_FILE_BYTES}")]);
         line.add(["--", BWRAP]);

@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 use jarvis_kernel::ErrorCode;
-use jarvis_tools_adapters::{Sandbox, SandboxError, SandboxSettings};
+use jarvis_tools_adapters::{Sandbox, SandboxError, SandboxSettings, limit_slice};
 use serde_json::json;
 
 use crate::support::Project;
@@ -318,6 +318,7 @@ fn a_machine_without_a_working_sandbox_is_refused() {
         home: "/nao-existe".into(),
         cache: project.snapshots().join("cache"),
         runtime: "/nao-existe".into(),
+        slice: "jarvistest.slice".to_owned(),
         timeout: LONG,
         memory_mb: 512,
         max_processes: 64,
@@ -452,4 +453,69 @@ fn a_download_ignores_the_configuration_of_the_project() {
     let result = project.call("run_command", &fetch);
     assert!(result.is_ok(), "{result:?}");
     assert!(project.root().join("Cargo.lock").exists());
+}
+
+/// Um programa no grupo, no lugar do modelo. Some quando o teste acaba.
+struct Bystander {
+    child: std::process::Child,
+    slice: &'static str,
+}
+
+impl Bystander {
+    /// Volta quando ele já ocupou a memória dele.
+    fn start(slice: &'static str) -> Self {
+        let code = "x = bytearray(150 << 20); print('pronto', flush=True); input()";
+        let mut child = std::process::Command::new("systemd-run")
+            .args(["--user", "--scope", "--quiet", "--collect"])
+            .arg(format!("--slice={slice}"))
+            .args(["--", "choom", "-n", "500", "--", "python3", "-c", code])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = [0; 6];
+        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+        Self { child, slice }
+    }
+}
+
+impl Drop for Bystander {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::process::Command::new("systemctl")
+            .args(["--user", "stop", self.slice])
+            .status();
+    }
+}
+
+#[test]
+fn when_the_shared_memory_ends_the_command_dies_and_the_model_stays() {
+    let slice = "jarvistestteto.slice";
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+    let project = Project::in_slice("cmd_shared", LONG, slice);
+    let mut model = Bystander::start(slice);
+    limit_slice(slice, runtime.as_ref(), 400).unwrap();
+    // Cabe no limite do comando, de 512 MB, mas não no que sobrou do grupo.
+    let code = "x = bytearray(450 << 20); print('COUBE')";
+    let failure = project.python(code).unwrap_err();
+    assert_eq!(failure.error.code, ErrorCode::CommandFailed);
+    assert!(!failure.output.text.contains("COUBE"));
+    assert!(model.child.try_wait().unwrap().is_none(), "o modelo caiu");
+    // Com o grupo livre de novo, um comando pequeno funciona.
+    assert_eq!(project.python("print('oi')").unwrap().text, "oi\n");
+}
+
+#[test]
+fn a_command_is_the_first_to_die_and_cannot_change_that() {
+    let project = Project::with_commands("cmd_oom", LONG);
+    let code = "
+import os
+path = '/proc/self/oom_score_adj'
+print(open(path).read().strip())
+try: os.write(os.open(path, os.O_WRONLY), b'0')
+except OSError: pass
+print(open(path).read().strip())
+";
+    assert_eq!(project.python(code).unwrap().text, "900\n900\n");
 }
