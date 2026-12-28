@@ -504,3 +504,18 @@ fn a_test_that_appears_during_the_question_is_not_changed() {
     assert_eq!(project.code("edit_file", &edit), ErrorCode::Unavailable);
     assert!(project.content("src/a.rs").contains("{ 1 }"));
 }
+
+#[test]
+fn a_line_break_inside_quotes_is_written_as_the_language_needs() {
+    let project = Project::new("edit_breaks");
+    for (path, expected) in [
+        ("a.go", "f(\"oi\\n\")\n"),
+        ("a.rs", "f(\"oi\n\")\n"),
+        ("a.py", "f(\"oi\n\")\n"),
+    ] {
+        project.write(path, "f()\n");
+        let edit = json!({"path": path, "old": "f()", "new": "f(\"oi\n\")"});
+        project.text("edit_file", &edit);
+        assert_eq!(project.content(path), expected, "{path}");
+    }
+}

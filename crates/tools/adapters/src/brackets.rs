@@ -2,6 +2,7 @@
 //! inteira, e o arquivo fica com o corpo repetido. Ou esquece
 //! de fechar um parêntese. A conta do que abre e fecha denuncia os dois.
 
+use std::ops::Range;
 use std::path::Path;
 
 use crate::find;
@@ -96,7 +97,33 @@ fn follow(open: &mut Vec<char>, bracket: char) -> Option<()> {
 /// Os sinais que são código, e não texto ou comentário. `None` se um texto não
 /// termina: aí o resto da conta não vale.
 fn brackets(text: &str) -> Option<Vec<(usize, char)>> {
+    scan(text).map(|(found, _)| found)
+}
+
+/// Uma quebra de linha de verdade dentro de aspas vira `\n`. O modelo confunde
+/// as duas ao copiar código.
+pub(crate) fn escape_breaks(text: &str) -> String {
+    // Três aspas são texto de várias linhas.
+    if text.contains("\"\"\"") {
+        return text.to_owned();
+    }
+    let mut escaped = text.to_owned();
+    let (_, quoted) = scan(text).unwrap_or_default();
+    // De trás para a frente, para as posições continuarem valendo.
+    for place in quoted.into_iter().rev() {
+        if let Some(part) = text.get(place.clone()) {
+            escaped.replace_range(place, &part.replace('\n', "\\n"));
+        }
+    }
+    escaped
+}
+
+/// Os sinais e os textos entre aspas.
+type Found = (Vec<(usize, char)>, Vec<Range<usize>>);
+
+fn scan(text: &str) -> Option<Found> {
     let mut found = Vec::new();
+    let mut strings = Vec::new();
     let mut at = 0;
     let mut in_word = false;
     while let Some(c) = text.get(at..)?.chars().next() {
@@ -107,7 +134,11 @@ fn brackets(text: &str) -> Option<Vec<(usize, char)>> {
                 found.push((at, c));
                 1
             }
-            '"' => quoted(rest, '"')?,
+            '"' => {
+                let length = quoted(rest, '"')?;
+                strings.push(at..at + length);
+                length
+            }
             '`' => rest.get(1..)?.find('`')? + 2,
             '\'' => character(rest),
             'r' if !was_in_word => raw(rest)?,
@@ -116,7 +147,7 @@ fn brackets(text: &str) -> Option<Vec<(usize, char)>> {
             _ => c.len_utf8(),
         };
     }
-    Some(found)
+    Some((found, strings))
 }
 
 /// Tamanho de um texto entre aspas, contando com elas.
@@ -194,6 +225,17 @@ mod tests {
         );
         assert!(edit("y();", "y(];").is_some());
         assert_eq!(edit("y();", "y([1]);"), None);
+    }
+
+    #[test]
+    fn line_breaks_are_escaped_only_inside_quotes() {
+        assert_eq!(
+            escape_breaks("a(\"é\n\", 'b')\n// \"\nc(\"\n\n\")\n"),
+            "a(\"é\\n\", 'b')\n// \"\nc(\"\\n\\n\")\n"
+        );
+        for same in ["\"\"\"a\nb\"\"\"", "a(\"b\nc", "`a\nb`", "a\nb"] {
+            assert_eq!(escape_breaks(same), same);
+        }
     }
 
     #[test]

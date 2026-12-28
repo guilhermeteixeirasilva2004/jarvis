@@ -231,6 +231,11 @@ fn replaced(
     wanted: &EditArguments,
 ) -> Result<(String, bool), ToolError> {
     let EditArguments { old, new, .. } = wanted;
+    let new = &if one_line_strings(path) {
+        brackets::escape_breaks(new)
+    } else {
+        new.clone()
+    };
     if current.trim().is_empty() && old.trim().is_empty() {
         Ok((new.clone(), true))
     } else if wanted.all {
@@ -238,6 +243,15 @@ fn replaced(
     } else {
         replace_once(current, old, new, spaces_matter(path))
     }
+}
+
+/// Nestas linguagens, aspas nunca passam do fim da linha: seria erro.
+fn one_line_strings(path: &str) -> bool {
+    let extension = Path::new(path).extension().and_then(|text| text.to_str());
+    matches!(
+        extension,
+        Some("go" | "js" | "jsx" | "ts" | "tsx" | "c" | "h" | "cpp" | "java")
+    )
 }
 
 /// Nestes arquivos, o recuo muda o significado.
@@ -320,10 +334,17 @@ fn replace_once(
     if let Some(edited) = replace_exact(text, &adapt(&old), &adapt(&new))? {
         return Ok((edited, true));
     }
-    if !spaces_matter && let Some(place) = find::ignoring_spaces(text, &old) {
-        let mut edited = text.to_owned();
-        edited.replace_range(place, &adapt(new.trim()));
-        return Ok((edited, false));
+    // Ou o contrário: o `\n` de dentro de um texto chega como quebra de linha.
+    let escaped = (brackets::escape_breaks(&old), brackets::escape_breaks(&new));
+    if let Some(edited) = replace_exact(text, &adapt(&escaped.0), &adapt(&escaped.1))? {
+        return Ok((edited, true));
+    }
+    for (old, new) in [(&old, &new), (&escaped.0, &escaped.1)] {
+        if !spaces_matter && let Some(place) = find::ignoring_spaces(text, old) {
+            let mut edited = text.to_owned();
+            edited.replace_range(place, &adapt(new.trim()));
+            return Ok((edited, false));
+        }
     }
     let hint = find::closest(text, &old).map_or_else(
         || "Call read_file, then call edit_file again with text copied from it".to_owned(),
@@ -406,6 +427,17 @@ mod tests {
             edited(r#"fn main() {\n    oi(\"a\");\n}"#, r"fn main() {\n}"),
             ("fn main() {\n}\n".to_owned(), true)
         );
+        // O `\\n` de um texto copiado como quebra de linha.
+        let print = "a() {\n  p(\"x\\n\")\n}\n";
+        for (old, exact) in [("  p(\"x\n\")", true), ("p( \"x\n\" )", false)] {
+            assert_eq!(
+                replace_once(print, old, "p(\"y\n\")", false).unwrap(),
+                (
+                    print.replace(if exact { "  p(\"x" } else { "p(\"x" }, "p(\"y"),
+                    exact
+                )
+            );
+        }
         // Tudo em uma linha só.
         assert_eq!(
             edited("fn main() { oi(\"a\"); }", "fn b() {\n}\n"),
