@@ -4,10 +4,13 @@ mod bridges;
 pub mod config;
 pub mod database;
 pub mod model_file;
+pub mod notes;
 pub mod paths;
 pub mod project;
+mod remember;
 pub mod startup;
 mod system_clock;
 
 pub use bridges::{GuardedTools, PolicyBridge};
+pub use remember::Remember;
 pub use system_clock::SystemClock;

@@ -107,7 +107,12 @@ struct Detail<'a> {
 enum EffectSummary<'a> {
     Read(String),
     Write(String),
-    Run { program: &'a str, args: usize },
+    Run {
+        program: &'a str,
+        args: usize,
+    },
+    /// Só o tamanho: o texto é conteúdo.
+    Note(usize),
 }
 
 /// Caminhos e programas, mas não os argumentos nem o conteúdo, que podem ter
@@ -119,6 +124,7 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
         .map(|effect| match effect {
             Effect::ReadPath(path) => EffectSummary::Read(shorten(path)),
             Effect::WritePath(path) => EffectSummary::Write(shorten(path)),
+            Effect::SaveNote(text) => EffectSummary::Note(text.chars().count()),
             Effect::RunProgram { program, args } => EffectSummary::Run {
                 program,
                 args: args.len(),
@@ -145,6 +151,11 @@ mod tests {
                 args: vec!["--senha".to_owned(), "abc123".to_owned()],
             },
         ];
+        let note = [Effect::SaveNote("é isso".to_owned())];
+        assert_eq!(
+            detail("h", &note),
+            r#"{"arguments_hash":"h","effects":[{"note":6}]}"#
+        );
         assert_eq!(
             detail("h", &effects),
             r#"{"arguments_hash":"h","effects":[{"read":"a.rs"},{"run":{"program":"python3","args":2}}]}"#

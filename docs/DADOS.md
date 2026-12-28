@@ -60,7 +60,7 @@ CREATE TABLE agent_steps (
 ) STRICT;
 
 CREATE TABLE memory_notes (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   project     TEXT,
   body        TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
   source      TEXT NOT NULL CHECK (source IN ('user','agent')),
@@ -71,6 +71,8 @@ CREATE VIRTUAL TABLE memory_notes_fts USING fts5(
   body, content='memory_notes', content_rowid='id',
   tokenize="unicode61 remove_diacritics 2"
 );
+-- Sem isto, a busca guardaria o texto de notas apagadas.
+INSERT INTO memory_notes_fts(memory_notes_fts, rank) VALUES ('secure-delete', 1);
 
 CREATE TRIGGER memory_notes_ai AFTER INSERT ON memory_notes BEGIN
   INSERT INTO memory_notes_fts(rowid, body) VALUES (new.id, new.body);

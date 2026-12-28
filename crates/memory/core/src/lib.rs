@@ -1,0 +1,8 @@
+//! Notas de longo prazo: `PROJETO.md`, seção 14.3. Sem E/S.
+
+mod note;
+mod secret;
+mod store;
+
+pub use note::{MAX_CHARS, NewNote, Note, NoteError, NoteText, Source};
+pub use store::{MAX_IN_CONTEXT, MemoryError, MemoryStore, relevant};

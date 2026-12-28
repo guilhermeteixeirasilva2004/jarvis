@@ -435,6 +435,8 @@ dependencies = [
  "jarvis-agent-adapters",
  "jarvis-agent-core",
  "jarvis-kernel",
+ "jarvis-memory-adapters",
+ "jarvis-memory-core",
  "jarvis-policy-adapters",
  "jarvis-policy-core",
  "jarvis-telemetry",
@@ -456,6 +458,25 @@ version = "0.0.1"
 dependencies = [
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "jarvis-memory-adapters"
+version = "0.0.1"
+dependencies = [
+ "jarvis-kernel",
+ "jarvis-memory-core",
+ "metrics",
+ "rusqlite",
+]
+
+[[package]]
+name = "jarvis-memory-core"
+version = "0.0.1"
+dependencies = [
+ "jarvis-kernel",
+ "metrics",
+ "thiserror",
 ]
 
 [[package]]

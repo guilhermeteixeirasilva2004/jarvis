@@ -561,6 +561,7 @@ tarefa → passo → montagem do contexto
 | | `jarvis_sandbox_violations_total` | contador | tipo |
 | | `jarvis_audit_write_failures_total` | contador | nenhum |
 | Dados | `jarvis_db_query_duration_seconds` | histograma | operação |
+| Dados | `jarvis_memory_notes_used_total` | contador | como foi escolhida |
 | | `jarvis_storage_bytes` | medidor | categoria |
 | Filas | `jarvis_queue_depth` | medidor | fila |
 | Processo | `jarvis_start_duration_seconds` | medidor | nenhum |
@@ -644,6 +645,8 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 032 | Limites de memória, processos e CPU com `systemd-run --user`, em volta do `bwrap` | cgroups sem root e sem dependência nova | exige Linux com systemd de usuário; sem ele, nenhum comando roda | aceita |
 | 033 | Rede só para `cargo fetch` e `go mod download`, com aprovação; o que mais precisar de rede ou de fora do projeto é recusado sem perguntar | o sandbox não daria acesso de qualquer forma | `pip install`, `git push` e `git commit` ficam para depois | aceita |
 | 034 | Dependências em cache próprio do Jarvis, e não em `~/.cargo` | um projeto malicioso poderia alterar bibliotecas que você compila fora do sandbox | baixa de novo o que você já tem | aceita |
+| 035 | SQLite também para as próximas memórias; busca por significado (fase 5) dentro dele ou em um índice ao lado, sem servidor de banco nem Docker | um usuário e uma máquina: volume pequeno, e a RAM já é disputada pelo modelo e pelo `cargo` | rever se houver várias máquinas, muita escrita simultânea ou milhões de vetores; a troca fica atrás de `MemoryStore` | aceita |
+| 036 | Notas do contexto: as que combinam com o pedido e, até completar 5, as mais recentes | só por palavras, uma preferência como "responda curto" quase nunca apareceria | pode entrar nota sem relação com o pedido | aceita |
 
 Todas são de 2026-12-28.
 
@@ -714,11 +717,12 @@ Monta o que o modelo lê e interpreta o que ele responde.
 
 Regras:
 
-- Nota tem texto curto, origem, projeto e data. Até 5 notas entram no contexto.
+- Nota tem texto curto, origem, projeto e data. Até 5 notas entram no contexto: primeiro as que têm palavras do pedido, depois as mais recentes (ADR 036).
 - Gravar nota pede aprovação. Um texto malicioso salvo hoje viraria instrução amanhã.
 - Notas entram no contexto como dados, marcadas como tal.
-- Segredo nunca vira nota.
-- Você pode listar, corrigir e apagar qualquer nota.
+- Segredo nunca vira nota. O filtro é por formato e não pega tudo; a aprovação mostra o texto inteiro.
+- Nota do modelo vale só para o projeto atual. Nota para todos os projetos, só você cria.
+- Você pode listar, criar, corrigir e apagar qualquer nota com `jarvisd notas`.
 - RAG só entra se a busca textual se mostrar insuficiente em `evals/`.
 
 ### 14.4 Ferramentas próprias

@@ -8,11 +8,12 @@ use std::path::Path;
 use std::time::Duration;
 
 use jarvis_agent_adapters::SESSIONS_SCHEMA;
+use jarvis_memory_adapters::NOTES_SCHEMA;
 use rusqlite::{Connection, TransactionBehavior};
 
 /// A posição é a versão do banco. Só se acrescenta no fim: o que já foi
 /// aplicado em algum banco nunca muda.
-const MIGRATIONS: &[&str] = &[SESSIONS_SCHEMA];
+const MIGRATIONS: &[&str] = &[SESSIONS_SCHEMA, NOTES_SCHEMA];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DatabaseError {

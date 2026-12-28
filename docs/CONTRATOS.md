@@ -125,7 +125,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
 | `AuditLog` | `append(evento)`; abrir já confere a corrente inteira | ordem mantida; adulteração detectada |
 | `SessionStore` | `load(sessão)`, `start_task(tarefa)`, `begin(passo)` antes de executar, `append(passo)`, `finish_task(tarefa, motivo)` | o que foi confirmado sobrevive a queda |
-| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `delete(id)` | respeita projeto e limite |
+| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `recent(projeto, limite)`, `list()`, `correct(id, texto)`, `delete(id)` | respeita projeto e limite; texto apagado sai também da busca |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
 

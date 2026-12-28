@@ -26,6 +26,8 @@ impl Rules {
                 Effect::ReadPath(path) => paths::classify(self, path, paths::Access::Read),
                 Effect::WritePath(path) => paths::classify(self, path, paths::Access::Write),
                 Effect::RunProgram { program, args } => programs::classify(self, program, args),
+                // Um texto hostil salvo hoje voltaria em toda conversa (ADR 011).
+                Effect::SaveNote(_) => Risk::R3,
             })
             .max()
             .unwrap_or(Risk::R5)
@@ -37,6 +39,10 @@ impl Rules {
         match effect {
             Effect::ReadPath(path) => format!("ler {}", shown(path)),
             Effect::WritePath(path) => format!("escrever em {}", shown(path)),
+            Effect::SaveNote(text) => format!(
+                "guardar para as próximas conversas deste projeto: \"{}\"",
+                escape_for_terminal(text)
+            ),
             Effect::RunProgram { program, args } => {
                 let mut text = format!("executar {}", escape_for_terminal(program));
                 for arg in args {
@@ -69,6 +75,8 @@ mod tests {
             args: vec!["push".to_owned(), "a b".to_owned()],
         };
         assert_eq!(rules.describe(&run), r#"executar git "push" "a b""#);
+        let note = Effect::SaveNote("a\u{202e}".to_owned());
+        assert!(rules.describe(&note).ends_with("projeto: \"a\\u{202e}\""));
     }
 
     #[test]
@@ -84,6 +92,10 @@ mod tests {
         assert_eq!(rules.classify(std::slice::from_ref(&read)), Risk::R0);
         assert_eq!(rules.classify(&[read.clone(), write.clone()]), Risk::R1);
         assert_eq!(rules.classify(&[secret, read, write]), Risk::R5);
+        assert_eq!(
+            rules.classify(&[Effect::SaveNote("a".to_owned())]),
+            Risk::R3
+        );
         assert_eq!(rules.classify(&[]), Risk::R5);
     }
 }

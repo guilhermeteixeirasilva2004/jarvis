@@ -6,7 +6,7 @@ use jarvis_kernel::{ActionId, Clock, Effect, Risk, ToolName};
 use crate::audit::detail;
 use crate::{
     Answer, ApprovalPrompt, ApprovalRequest, AuditError, AuditEvent, AuditEventKind, AuditLog,
-    DecidedBy, Rules,
+    DecidedBy, Rules, Undo,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -104,10 +104,7 @@ impl<'a> Policy<'a> {
                     risk,
                     arguments: action.arguments,
                     effects: &effects,
-                    only_reads: action
-                        .effects
-                        .iter()
-                        .all(|effect| matches!(effect, Effect::ReadPath(_))),
+                    undo: Undo::of(action.effects),
                 };
                 let answer = self.prompt.ask(request, is_cancelled);
                 let waited = self.clock.monotonic().saturating_sub(started);

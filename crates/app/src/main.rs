@@ -8,9 +8,11 @@ use jarvis_app::SystemClock;
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
 use jarvis_app::model_file::{self, ModelFileError};
+use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
 use jarvis_app::startup;
 use jarvis_kernel::Clock;
+use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
 use jarvis_telemetry::TelemetryError;
 
@@ -28,6 +30,8 @@ enum AppError {
     Database(#[from] DatabaseError),
     #[error(transparent)]
     Sessions(#[from] SessionError),
+    #[error(transparent)]
+    Notes(#[from] NotesError),
     #[error(transparent)]
     ModelFile(#[from] ModelFileError),
     #[error(transparent)]
@@ -73,8 +77,35 @@ fn run() -> Result<(), AppError> {
     Ok(())
 }
 
+/// Não liga a telemetria nem confere a auditoria: só mexe nas notas.
+fn notes(arguments: &[&str]) -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    database::prepare(&paths.database)?;
+    let store = SqliteMemoryStore::open(&paths.database).map_err(NotesError::from)?;
+    Notes {
+        store: &store,
+        clock: &SystemClock::new(),
+        directory: &std::env::current_dir()
+            .and_then(|dir| dir.canonicalize())
+            .map_err(NotesError::from)?,
+        home: &paths.home.canonicalize().map_err(NotesError::from)?,
+    }
+    .run(arguments, &mut std::io::stdout())?;
+    Ok(())
+}
+
 fn main() -> ExitCode {
-    match run() {
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let result = match arguments.as_slice() {
+        [] => run(),
+        ["notas", rest @ ..] => notes(rest),
+        _ => Err(NotesError::Usage.into()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("jarvisd: {error}");

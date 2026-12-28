@@ -12,4 +12,6 @@ pub enum Effect {
         program: String,
         args: Vec<String>,
     },
+    /// Texto que volta ao contexto em conversas futuras.
+    SaveNote(String),
 }
