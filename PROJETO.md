@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; próxima etapa é a medição M1 de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapa 1 concluídas; próxima é a etapa 2 de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -306,11 +306,14 @@ crates/
   telemetry/                  configuração de tracing e métricas
   app/                        composição e binário jarvisd
 cli/                 cliente em Go                                   (fase 5)
+xtask/               teste de arquitetura, chamado por `just arch`
 evals/               tarefas que medem a qualidade do agente
 fuzz/
 ```
 
 Nome dos pacotes: `jarvis-<mod>-core` e `jarvis-<mod>-adapters`. Nunca chame um pacote só de `core`, pois conflita com o `core` do Rust.
+
+Todo `core` tem um `clippy.toml` idêntico ao de `crates/kernel`, que barra E/S, ambiente e relógio da biblioteca padrão.
 
 Dois crates por módulo porque, assim, o compilador impede que o domínio importe E/S. Com pastas no mesmo crate, a regra dependeria só de disciplina.
 
@@ -618,6 +621,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 017 | Medir modelos antes da etapa 1 e fazer a inferência logo após a etapa 3 | descobrir cedo se o modelo acerta chamadas de ferramenta | etapas fora da ordem numérica | aceita |
 | 018 | `.git/` somente leitura no sandbox | `run_command` contornaria a proibição de escrita | git que grava só na fase 2 | aceita |
 | 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | aceita |
+| 020 | Em `core` e `kernel`, só bibliotecas externas de uma lista permitida (`xtask/src/rules.rs`) | lista de proibidas deixa passar a que ninguém lembrou | incluir biblioteca pura exige editar a lista | aceita |
 
 Todas são de 2026-12-28.
 
