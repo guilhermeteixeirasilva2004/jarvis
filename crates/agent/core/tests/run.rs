@@ -5,7 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use jarvis_agent_core::{ErrorCode, Flow, Message, ModelError, StepStatus, StopReason, ToolStatus};
+use jarvis_agent_core::{Flow, Message, ModelError, StepStatus, StopReason, ToolStatus};
+use jarvis_kernel::ErrorCode;
 use support::{World, call, raw, text};
 
 const MINUTE: Duration = Duration::from_secs(60);

@@ -1,0 +1,14 @@
+[package]
+name = "jarvis-policy-core"
+description = "Níveis de risco, aprovação e auditoria"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jarvis-kernel.workspace = true
+
+[lints]
+workspace = true

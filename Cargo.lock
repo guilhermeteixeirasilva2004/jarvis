@@ -282,6 +282,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-policy-core"
+version = "0.0.1"
+dependencies = [
+ "jarvis-kernel",
+]
+
+[[package]]
 name = "jarvis-telemetry"
 version = "0.0.1"
 dependencies = [
@@ -292,6 +299,14 @@ dependencies = [
  "thiserror",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "jarvis-tools-core"
+version = "0.0.1"
+dependencies = [
+ "jarvis-kernel",
+ "thiserror",
 ]
 
 [[package]]

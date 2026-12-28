@@ -11,7 +11,7 @@ mod run;
 
 pub use action::{Action, Arguments, InvalidReply, ProposedAction};
 pub use context::{ContextBudget, PROMPT_VERSION};
-pub use outcome::{ErrorCode, Execution, Flow, StopReason, ToolError, ToolOutcome, ToolStatus};
+pub use outcome::{Execution, Flow, StopReason, ToolOutcome, ToolStatus};
 pub use ports::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelOutput, ModelReply,
     ModelRequest, ModelRole, Randomness, SessionStore, StoreError, ToolExecutor, ToolSpec, Usage,

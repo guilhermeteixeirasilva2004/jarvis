@@ -1,0 +1,15 @@
+/// O que uma ação vai tocar, dito pela ferramenta a partir dos argumentos. A
+/// ferramenta descreve; quem dá o nível de risco é a política.
+///
+/// Os textos vêm do modelo: são dados não confiáveis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    /// Caminho relativo ao projeto, ou absoluto.
+    ReadPath(String),
+    WritePath(String),
+    /// Programa e lista de argumentos, sem shell.
+    RunProgram {
+        program: String,
+        args: Vec<String>,
+    },
+}

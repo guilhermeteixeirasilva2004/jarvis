@@ -196,7 +196,7 @@ fn escape_data_tags(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ErrorCode, ToolError};
+    use jarvis_kernel::{ErrorCode, ToolError};
 
     const DOCUMENT: &str = include_str!("../../../../docs/PROMPT.md");
 
