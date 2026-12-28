@@ -1,0 +1,238 @@
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use jarvis_agent_core::{
+    Action, Agent, CallLimits, CancelToken, ContextBudget, ErrorCode, Execution, Flow, Limits,
+    Message, ModelError, ModelGateway, ModelOutput, ModelReply, ModelRequest, Ports, Randomness,
+    RequestTooLarge, SessionStore, StepRecord, StepStatus, StopReason, StoreError, TaskRecord,
+    TaskReport, ToolError, ToolExecutor, ToolOutcome, ToolSpec, Usage,
+};
+use jarvis_kernel::{Clock, ManualClock, SessionId, TaskId, Timestamp};
+
+type Reply = Result<ModelOutput, ModelError>;
+
+pub fn text(content: &str) -> Reply {
+    Ok(ModelOutput::Text(content.to_owned()))
+}
+
+pub fn raw(json: &str) -> Reply {
+    Ok(ModelOutput::ToolCall {
+        json: json.to_owned(),
+    })
+}
+
+pub fn call(tool: &str, argument: u32) -> Reply {
+    raw(&format!(
+        r#"{{"tool":"{tool}","arguments":{{"n":{argument}}}}}"#
+    ))
+}
+
+/// Devolve as respostas do roteiro e guarda o que recebeu.
+pub struct ScriptedModel {
+    replies: RefCell<VecDeque<Reply>>,
+    requests: RefCell<Vec<Vec<Message>>>,
+    time_left: RefCell<Vec<Duration>>,
+    pub takes: Duration,
+    pub cancels: Option<CancelToken>,
+}
+
+impl ScriptedModel {
+    pub fn requests(&self) -> Vec<Vec<Message>> {
+        self.requests.borrow().clone()
+    }
+
+    pub fn time_left(&self) -> Vec<Duration> {
+        self.time_left.borrow().clone()
+    }
+
+    pub fn saw(&self, request: usize, needle: &str) -> bool {
+        self.requests()[request]
+            .iter()
+            .any(|message| match message {
+                Message::System(text) | Message::User(text) | Message::ToolResult { text, .. } => {
+                    text.contains(needle)
+                }
+                Message::ToolCall(_) => false,
+            })
+    }
+}
+
+pub struct FakeTools {
+    executed: Cell<usize>,
+    pub content: String,
+    /// Acrescenta o número da execução, para cada resultado ser diferente.
+    pub numbered: bool,
+    pub error: Option<ErrorCode>,
+    pub flow: Flow,
+    pub waits: Duration,
+}
+
+#[derive(Default)]
+pub struct FakeStore {
+    writes: Cell<usize>,
+    statuses: RefCell<Vec<StepStatus>>,
+    finished: RefCell<Vec<StopReason>>,
+    /// Número da gravação que falha, a partir de 1.
+    pub fails_at: Option<usize>,
+}
+
+impl FakeStore {
+    fn write(&self) -> Result<(), StoreError> {
+        self.writes.set(self.writes.get() + 1);
+        if self.fails_at == Some(self.writes.get()) {
+            return Err(StoreError("disco cheio".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+impl SessionStore for FakeStore {
+    fn start_task(&self, _: &TaskRecord) -> Result<(), StoreError> {
+        self.write()
+    }
+
+    fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
+        self.write()?;
+        self.statuses.borrow_mut().push(step.status);
+        assert_eq!(self.statuses.borrow().len(), step.step as usize);
+        Ok(())
+    }
+
+    fn finish_task(&self, _: TaskId, reason: StopReason, _: Timestamp) -> Result<(), StoreError> {
+        self.write()?;
+        self.finished.borrow_mut().push(reason);
+        Ok(())
+    }
+}
+
+struct Counter(Cell<u8>);
+
+impl Randomness for Counter {
+    fn bytes(&self) -> [u8; 10] {
+        self.0.set(self.0.get().wrapping_add(1));
+        [self.0.get(); 10]
+    }
+}
+
+pub struct World {
+    clock: ManualClock,
+    pub cancel: CancelToken,
+    pub model: ScriptedModel,
+    pub tools: FakeTools,
+    pub store: FakeStore,
+}
+
+/// Junta o adaptador falso ao relógio que ele faz andar.
+struct Timed<'a, T>(&'a T, &'a ManualClock);
+
+impl ModelGateway for Timed<'_, ScriptedModel> {
+    fn complete(
+        &self,
+        request: ModelRequest<'_>,
+        limits: CallLimits<'_>,
+    ) -> Result<ModelReply, ModelError> {
+        let model = self.0;
+        model.requests.borrow_mut().push(request.messages.to_vec());
+        model.time_left.borrow_mut().push(limits.time_left);
+        self.1.advance(model.takes);
+        if let Some(cancel) = &model.cancels {
+            cancel.cancel();
+        }
+        let output = model
+            .replies
+            .borrow_mut()
+            .pop_front()
+            .expect("o laço pediu mais respostas que o roteiro")?;
+        Ok(ModelReply {
+            output,
+            usage: Usage::default(),
+        })
+    }
+}
+
+impl ToolExecutor for Timed<'_, FakeTools> {
+    fn available(&self) -> Vec<ToolSpec> {
+        vec![]
+    }
+
+    fn execute(&self, _: &Action, _: CallLimits<'_>) -> Execution {
+        let tools = self.0;
+        tools.executed.set(tools.executed.get() + 1);
+        self.1.advance(tools.waits);
+        Execution {
+            outcome: ToolOutcome {
+                content: if tools.numbered {
+                    format!("{} {}", tools.content, tools.executed.get())
+                } else {
+                    tools.content.clone()
+                },
+                error: tools.error.map(|code| ToolError {
+                    code,
+                    message: "motivo".to_owned(),
+                }),
+                ..ToolOutcome::default()
+            },
+            waited_for_user: tools.waits,
+            flow: tools.flow,
+        }
+    }
+}
+
+impl World {
+    pub fn new(replies: impl IntoIterator<Item = Reply>) -> Self {
+        Self {
+            clock: ManualClock::new(Timestamp::from_millis(1_798_416_000_000)),
+            cancel: CancelToken::default(),
+            model: ScriptedModel {
+                replies: RefCell::new(replies.into_iter().collect()),
+                requests: RefCell::default(),
+                time_left: RefCell::default(),
+                takes: Duration::ZERO,
+                cancels: None,
+            },
+            tools: FakeTools {
+                executed: Cell::new(0),
+                content: "conteúdo".to_owned(),
+                numbered: false,
+                error: None,
+                flow: Flow::Continue,
+                waits: Duration::ZERO,
+            },
+            store: FakeStore::default(),
+        }
+    }
+
+    pub fn run(&self) -> TaskReport {
+        self.try_run("pedido").unwrap()
+    }
+
+    pub fn try_run(&self, request: &str) -> Result<TaskReport, RequestTooLarge> {
+        let random = Counter(Cell::new(0));
+        let agent = Agent {
+            ports: Ports {
+                model: &Timed(&self.model, &self.clock),
+                tools: &Timed(&self.tools, &self.clock),
+                store: &self.store,
+                clock: &self.clock,
+                random: &random,
+            },
+            limits: Limits::default(),
+            budget: ContextBudget::default(),
+        };
+        let session = SessionId::from_parts(self.clock.now(), random.bytes());
+        agent.run(session, request, &self.cancel)
+    }
+
+    pub fn executed(&self) -> usize {
+        self.tools.executed.get()
+    }
+
+    pub fn statuses(&self) -> Vec<StepStatus> {
+        self.store.statuses.borrow().clone()
+    }
+
+    pub fn finished(&self) -> Vec<StopReason> {
+        self.store.finished.borrow().clone()
+    }
+}

@@ -211,10 +211,13 @@ name = "jarvis-agent-core"
 version = "0.0.1"
 dependencies = [
  "jarvis-kernel",
+ "metrics",
+ "metrics-exporter-prometheus",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
