@@ -103,7 +103,7 @@ O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapad
 | `completed` | concluído | o modelo respondeu sem pedir ferramenta |
 | `step_limit` | limite de passos | 25 passos |
 | `time_limit` | limite de tempo | 15 minutos, sem contar espera por você |
-| `no_progress` | sem progresso | mesma ferramenta e mesmo `arguments_hash` 3 vezes seguidas |
+| `no_progress` | sem progresso | mesma ferramenta e mesmo `arguments_hash` 3 vezes seguidas, ou 3 vezes com o mesmo resultado sem nenhuma novidade no meio (par de ação e resultado inédito) |
 | `invalid_output` | resposta inválida | 3 respostas inválidas seguidas |
 | `model_unavailable` | modelo indisponível | tentativas esgotadas |
 | `denied` | interrompido por você | você escolheu parar em uma aprovação |

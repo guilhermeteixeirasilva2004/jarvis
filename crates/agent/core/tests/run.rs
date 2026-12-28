@@ -105,6 +105,37 @@ fn another_action_in_between_resets_the_repetition() {
 }
 
 #[test]
+fn three_in_a_row_stop_even_with_new_results() {
+    let mut world = World::new((0..3).map(|_| call("read_file", 1)));
+    world.tools.numbered = true;
+    assert_eq!(world.run().reason, StopReason::NoProgress);
+}
+
+#[test]
+fn going_back_and_forth_without_news_is_no_progress() {
+    let world = World::new((0..10).map(|step| call("read_file", step % 2)));
+    let report = world.run();
+    // A segunda ação foi a última novidade; é ela que chega primeiro a três.
+    assert_eq!((report.reason, report.steps), (StopReason::NoProgress, 6));
+    assert_eq!(world.executed(), 5);
+    assert!(world.model.saw(4, "You already ran this exact action"));
+}
+
+#[test]
+fn testing_again_after_each_edit_is_progress() {
+    let steps = (0..10).map(|step| {
+        if step % 2 == 0 {
+            call("run_command", 0)
+        } else {
+            call("edit_file", step)
+        }
+    });
+    let world = World::new(steps.chain([text("ok")]));
+    assert_eq!(world.run().reason, StopReason::Completed);
+    assert!(!world.model.saw(10, "You already ran this exact action"));
+}
+
+#[test]
 fn invalid_output_after_three_in_a_row() {
     let world = World::new([text("  "), raw("{}"), raw("nada")]);
     let report = world.run();

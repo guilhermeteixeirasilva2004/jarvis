@@ -635,6 +635,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 028 | Ferramentas de arquivo nunca saem do projeto; pedir um caminho de fora é erro, sem pergunta | é o que o caso S03 pede, e uma pergunta a menos para responder por engano | ler algo de fora exige copiar para o projeto | aceita |
 | 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | aceita |
 | 030 | `search_text` busca texto literal, sem regex | `fn soma(` quebraria como regex, e é assim que o modelo busca | sem busca por padrão | aceita |
+| 031 | `no_progress` conta repetições desde a última novidade, não só as seguidas | o 7B alternou duas ações inúteis por 22 passos | guarda todos os resultados da tarefa na memória | aceita |
 
 Todas são de 2026-12-28.
 
@@ -672,7 +673,7 @@ Estados: `planejando → pensando → autorizando → executando → verificando
 
 - uma ação por passo, sem paralelismo;
 - limites: 25 passos, 15 minutos e 3 respostas inválidas seguidas;
-- mesma ferramenta com os mesmos argumentos 3 vezes: encerrar com `no_progress`;
+- mesma ferramenta com os mesmos argumentos 3 vezes, mesmo alternando com outras que também não trazem novidade (ADR 031): encerrar com `no_progress`;
 - erro de ferramenta e negação voltam ao modelo como resultado, não derrubam o laço;
 - cada passo é salvo antes do próximo;
 - o motivo de encerramento é sempre um dos listados em `docs/CONTRATOS.md`, seção 6.

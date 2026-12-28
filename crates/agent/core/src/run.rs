@@ -13,7 +13,7 @@ use crate::{
     SessionStore, StepRecord, StepStatus, StopReason, TaskRecord, ToolExecutor, ToolOutcome, Usage,
 };
 
-/// Repetições seguidas da mesma ação que encerram a tarefa.
+/// A mesma ação, tantas vezes sem nada de novo, encerra a tarefa.
 const MAX_REPEATS: u32 = 3;
 
 #[derive(Clone, Copy)]
@@ -87,7 +87,7 @@ impl Agent<'_> {
             waited_for_user: Duration::ZERO,
             step: 0,
             invalid_replies: 0,
-            last_action: None,
+            history: History::default(),
             turns: Vec::new(),
             answer: None,
         };
@@ -106,11 +106,67 @@ impl Agent<'_> {
     }
 }
 
-/// Última ação executada, para perceber repetição.
-struct LastAction {
+/// Uma ação e o resultado que ela já deu.
+struct Seen {
     proposal: ProposedAction,
     outcome: ToolOutcome,
+    /// Quantas vezes desde a última novidade.
     times: u32,
+}
+
+/// O que já aconteceu na tarefa, para perceber quando ela anda em círculos.
+///
+/// Novidade é um par de ação e resultado que ainda não tinha aparecido. Testar,
+/// editar e testar de novo com a mesma falha não é repetição: a edição no meio
+/// foi novidade. Alternar duas ações que só devolvem o que já se sabia é.
+#[derive(Default)]
+struct History {
+    seen: Vec<Seen>,
+    /// Última ação e quantas vezes seguidas ela veio, com qualquer resultado.
+    last: Option<(ProposedAction, u32)>,
+}
+
+impl History {
+    fn is_stuck(&self, proposal: &ProposedAction) -> bool {
+        let in_a_row = self
+            .last
+            .as_ref()
+            .filter(|(last, _)| last == proposal)
+            .map_or(0, |(_, times)| *times);
+        let without_news = self
+            .seen
+            .iter()
+            .filter(|seen| seen.proposal == *proposal)
+            .map(|seen| seen.times)
+            .max()
+            .unwrap_or(0);
+        in_a_row.max(without_news) + 1 >= MAX_REPEATS
+    }
+
+    /// Devolve se a ação repetiu o mesmo resultado sem nada de novo no meio.
+    fn record(&mut self, proposal: &ProposedAction, outcome: &ToolOutcome) -> bool {
+        self.last = match self.last.take() {
+            Some((last, times)) if last == *proposal => Some((last, times + 1)),
+            _ => Some((proposal.clone(), 1)),
+        };
+        let known = self
+            .seen
+            .iter_mut()
+            .find(|seen| seen.proposal == *proposal && seen.outcome == *outcome);
+        if let Some(seen) = known {
+            seen.times += 1;
+            return seen.times > 1;
+        }
+        for seen in &mut self.seen {
+            seen.times = 0;
+        }
+        self.seen.push(Seen {
+            proposal: proposal.clone(),
+            outcome: outcome.clone(),
+            times: 1,
+        });
+        false
+    }
 }
 
 struct Run<'a> {
@@ -122,7 +178,7 @@ struct Run<'a> {
     waited_for_user: Duration,
     step: u32,
     invalid_replies: u32,
-    last_action: Option<LastAction>,
+    history: History,
     turns: Vec<Turn>,
     answer: Option<String>,
 }
@@ -207,12 +263,7 @@ impl Run<'_> {
         if let ControlFlow::Break(reason) = self.check_limits() {
             return self.refuse(Some(action), reason, meter);
         }
-        let times = 1 + self
-            .last_action
-            .as_ref()
-            .filter(|last| last.proposal == action.proposal)
-            .map_or(0, |last| last.times);
-        if times >= MAX_REPEATS {
+        if self.history.is_stuck(&action.proposal) {
             return self.refuse(Some(action), StopReason::NoProgress, meter);
         }
 
@@ -241,18 +292,9 @@ impl Run<'_> {
             Flow::Halt => return ControlFlow::Break(StopReason::InternalError),
         }
 
-        let same_result = times > 1
-            && self
-                .last_action
-                .as_ref()
-                .is_some_and(|last| last.outcome == outcome);
+        let same_result = self.history.record(&proposal, &outcome);
         self.turns
-            .push(Turn::acted(proposal.clone(), &outcome, same_result));
-        self.last_action = Some(LastAction {
-            proposal,
-            outcome,
-            times,
-        });
+            .push(Turn::acted(proposal, &outcome, same_result));
         ControlFlow::Continue(())
     }
 
