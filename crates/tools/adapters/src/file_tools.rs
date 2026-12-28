@@ -1,5 +1,5 @@
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolOutput};
+use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -157,7 +157,7 @@ impl Tool for FileTool<'_> {
 
     fn effects(&self, arguments: &str) -> Result<Vec<Effect>, ToolError> {
         let workspace = &self.files.workspace;
-        let read = |path: &str| Ok(Effect::ReadPath(declare(workspace.resolve(path)?)));
+        let read = |path: &str| Ok(Effect::ReadPath(workspace.target(path)?));
         let effect = match self.operation {
             Operation::List => read(&parse::<ListArguments>(arguments)?.path),
             Operation::Read => {
@@ -186,21 +186,26 @@ impl Tool for FileTool<'_> {
             }
             Operation::Edit => {
                 let path = parse::<EditArguments>(arguments)?.path;
-                Ok(Effect::WritePath(declare(workspace.resolve(&path)?)))
+                Ok(Effect::WritePath(workspace.target(&path)?))
             }
         }?;
         Ok(vec![effect])
     }
 
-    fn run(&self, action: Authorized<'_>, limits: RunLimits<'_>) -> Result<ToolOutput, ToolError> {
+    fn run(
+        &self,
+        action: Authorized<'_>,
+        limits: RunLimits<'_>,
+    ) -> Result<ToolOutput, ToolFailure> {
         let files = self.files;
         let arguments = action.arguments();
         if let Operation::Create = self.operation {
             let path = files.workspace.authorized_new(&action)?;
-            return files.create(&path, &parse::<CreateArguments>(arguments)?.content);
+            let content = parse::<CreateArguments>(arguments)?.content;
+            return Ok(files.create(&path, &content)?);
         }
         let path = files.workspace.authorized(&action)?;
-        match self.operation {
+        let output = match self.operation {
             Operation::List | Operation::Create => files.list(&path, limits),
             Operation::Read => {
                 let wanted: ReadArguments = parse(arguments)?;
@@ -214,6 +219,7 @@ impl Tool for FileTool<'_> {
                 let wanted: EditArguments = parse(arguments)?;
                 files.edit(action.id(), &path, &wanted.old, &wanted.new)
             }
-        }
+        }?;
+        Ok(output)
     }
 }

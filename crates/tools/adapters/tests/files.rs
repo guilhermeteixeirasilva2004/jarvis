@@ -91,6 +91,12 @@ fn the_policy_sees_where_a_link_really_goes() {
         read(absolute.to_str().unwrap()),
         [Effect::ReadPath("src/lib.rs".to_owned())]
     );
+    project.write("prod", "senha");
+    project.link("prod", ".env");
+    // Nem uma política que aceitasse isto abriria o arquivo.
+    let env = project.code("read_file", &json!({"path": ".env"}));
+    assert_eq!(env, ErrorCode::Unavailable);
+    assert_eq!(project.declared(), [Effect::ReadPath(".env".to_owned())]);
     // Sem o `./`, a política leria isto como a pasta de outra pessoa.
     assert_eq!(read("./~a"), [Effect::ReadPath("./~a".to_owned())]);
 

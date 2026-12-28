@@ -27,6 +27,24 @@ pub struct ToolCall {
 pub struct ToolOutput {
     pub text: String,
     pub truncated: bool,
+    /// Hash da saída completa em disco, quando houve corte.
+    pub artifact: Option<String>,
+}
+
+/// Um comando pode falhar e ainda assim ter o que mostrar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolFailure {
+    pub error: ToolError,
+    pub output: ToolOutput,
+}
+
+impl From<ToolError> for ToolFailure {
+    fn from(error: ToolError) -> Self {
+        Self {
+            error,
+            output: ToolOutput::default(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -43,5 +61,6 @@ pub trait Tool {
     fn effects(&self, arguments: &str) -> Result<Vec<Effect>, ToolError>;
 
     /// Só é alcançável com uma autorização, que só o `ToolService` cria.
-    fn run(&self, action: Authorized<'_>, limits: RunLimits<'_>) -> Result<ToolOutput, ToolError>;
+    fn run(&self, action: Authorized<'_>, limits: RunLimits<'_>)
+    -> Result<ToolOutput, ToolFailure>;
 }

@@ -12,7 +12,9 @@ use jarvis_app::{GuardedTools, PolicyBridge, project};
 use jarvis_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
 use jarvis_policy_adapters::SqliteAuditLog;
 use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolOutput, ToolService};
+use jarvis_tools_core::{
+    Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput, ToolService,
+};
 
 pub struct World {
     base: PathBuf,
@@ -46,7 +48,7 @@ impl Tool for FakeCommand<'_> {
         Ok(vec![Effect::RunProgram { program, args }])
     }
 
-    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<ToolOutput, ToolError> {
+    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<ToolOutput, ToolFailure> {
         self.0.ran.borrow_mut().push(action.arguments().to_owned());
         if self.0.breaks_while_running {
             self.0.break_audit();

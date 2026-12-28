@@ -116,7 +116,7 @@ impl Project {
         service
             .execute(&call, limits)
             .result
-            .map_err(|error| (error.code, error.message))
+            .map_err(|failure| (failure.error.code, failure.error.message))
     }
 
     pub fn text(&self, tool: &str, arguments: &serde_json::Value) -> String {

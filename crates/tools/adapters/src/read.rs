@@ -22,6 +22,7 @@ impl Lines {
             output: ToolOutput {
                 text: String::new(),
                 truncated: false,
+                artifact: None,
             },
             max_bytes,
             shown: 0,
@@ -103,6 +104,7 @@ impl FileTools {
             return Ok(ToolOutput {
                 text: "the file is empty\n".to_owned(),
                 truncated: false,
+                artifact: None,
             });
         }
         let total = text.lines().count();
@@ -128,6 +130,7 @@ impl FileTools {
                     line.len()
                 ),
                 truncated: true,
+                artifact: None,
             });
         }
         let next = start_line + lines.shown;

@@ -3,7 +3,7 @@ use std::time::Duration;
 use jarvis_kernel::{ActionId, Clock, Effect, ErrorCode, ToolError, ToolName};
 
 use crate::permission::Permission;
-use crate::{RunLimits, Tool, ToolCall, ToolDefinition, ToolOutput};
+use crate::{RunLimits, Tool, ToolCall, ToolDefinition, ToolFailure, ToolOutput};
 
 /// O que a política precisa saber para decidir.
 #[derive(Debug, Clone, Copy)]
@@ -62,7 +62,7 @@ pub enum Flow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolReport {
-    pub result: Result<ToolOutput, ToolError>,
+    pub result: Result<ToolOutput, ToolFailure>,
     pub waited_for_user: Duration,
     pub flow: Flow,
 }
@@ -73,7 +73,8 @@ impl ToolReport {
             result: Err(ToolError {
                 code,
                 message: message.to_owned(),
-            }),
+            }
+            .into()),
             waited_for_user: Duration::ZERO,
             flow: Flow::Continue,
         }
@@ -103,7 +104,7 @@ impl ToolService<'_> {
         let report = self.guarded(call, limits);
         let result = match &report.result {
             Ok(_) => "ok",
-            Err(error) => error.code.as_str(),
+            Err(failure) => failure.error.code.as_str(),
         };
         // Nome que o modelo inventou não vira rótulo.
         let tool = if result == ErrorCode::UnknownTool.as_str() {
@@ -114,7 +115,8 @@ impl ToolService<'_> {
         let spent = self.clock.monotonic().saturating_sub(started);
         metrics::histogram!("jarvis_tool_duration_seconds", "tool" => tool.clone())
             .record(spent.saturating_sub(report.waited_for_user).as_secs_f64());
-        if report.result.as_ref().is_ok_and(|output| output.truncated) {
+        let (Ok(output) | Err(ToolFailure { output, .. })) = &report.result;
+        if output.truncated {
             metrics::counter!("jarvis_tool_output_truncated_total", "tool" => tool.clone())
                 .increment(1);
         }
@@ -165,7 +167,8 @@ impl ToolService<'_> {
             None => Err(ToolError {
                 code: ErrorCode::Unavailable,
                 message: "the permission expired; ask again".to_owned(),
-            }),
+            }
+            .into()),
         };
         let recorded = self.guard.record_result(request, result.is_ok());
         ToolReport {

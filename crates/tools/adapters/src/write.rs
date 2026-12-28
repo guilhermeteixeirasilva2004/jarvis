@@ -12,6 +12,7 @@ fn done(text: String) -> ToolOutput {
     ToolOutput {
         text,
         truncated: false,
+        artifact: None,
     }
 }
 

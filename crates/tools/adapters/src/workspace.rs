@@ -99,6 +99,17 @@ impl Workspace {
         text(&real)
     }
 
+    /// O que declarar à política. Um link chamado `.env` é segredo mesmo que o
+    /// arquivo de destino tenha um nome comum.
+    pub(crate) fn target(&self, path: &str) -> Result<String, ToolError> {
+        let real = self.resolve(path)?;
+        Ok(if (self.is_secret)(path) {
+            path.to_owned()
+        } else {
+            declare(real)
+        })
+    }
+
     /// Onde um arquivo novo vai ficar: resolve a parte que já existe.
     pub(crate) fn resolve_new(&self, path: &str) -> Result<String, ToolError> {
         let relative = self.relative(path)?;

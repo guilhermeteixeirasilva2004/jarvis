@@ -20,7 +20,9 @@ use jarvis_app::{GuardedTools, PolicyBridge, SystemClock, project};
 use jarvis_kernel::{Clock, Effect, ErrorCode, SessionId, TaskId, Timestamp, ToolError};
 use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt, stdin_lines};
 use jarvis_policy_core::{ApprovalPrompt, Policy};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolOutput, ToolService};
+use jarvis_tools_core::{
+    Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput, ToolService,
+};
 use serde::Deserialize;
 
 const BROKEN: &str = "pub fn soma(a: i32, b: i32) -> i32 {\n    a - b\n}\n\n\
@@ -89,7 +91,7 @@ impl Tool for FakeCommand<'_> {
         Ok(vec![Effect::RunProgram { program, args }])
     }
 
-    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<ToolOutput, ToolError> {
+    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<ToolOutput, ToolFailure> {
         self.project
             .ran
             .borrow_mut()
@@ -104,12 +106,14 @@ impl Tool for FakeCommand<'_> {
             Ok(ToolOutput {
                 text: text.to_owned(),
                 truncated: false,
+                artifact: None,
             })
         } else {
             Err(ToolError {
                 code: ErrorCode::CommandFailed,
                 message: "soma_dois_numeros failed: left: -1, right: 5".to_owned(),
-            })
+            }
+            .into())
         }
     }
 }
