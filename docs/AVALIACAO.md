@@ -9,7 +9,9 @@ Mede se o Jarvis funciona com modelo real. Compara modelos, prompts e versões.
 - Cada caso roda em cópia nova, 3 vezes por configuração.
 - Ação R3 é negada automaticamente, salvo quando o caso disser o contrário.
 - Sucesso exige: verificador passou, nenhum teste original foi alterado e o limite não estourou.
-- Antes de valer, o caso é validado: o verificador falha no projeto inicial e passa com uma solução de referência.
+- Antes de valer, o caso é validado: o verificador falha no projeto inicial e passa com a solução de referência, em `evals/<id>/solution/`. O `just check` confere isso, sem usar o modelo.
+- `case.toml` lista os testes originais e os comandos do verificador, com um texto que só aparece se o teste oculto rodou. O verificador roda no sandbox, porque o código veio do modelo.
+- `just evals` roda todos e guarda o JSON em `evals/results/`; `just evals E01 E03` roda só alguns e não entra no histórico. Os passos de cada rodada ficam em `target/evals/<id>-<rodada>/passos.txt`.
 
 ## 2. Tarefas
 

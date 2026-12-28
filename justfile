@@ -57,6 +57,11 @@ conversar pasta:
 prova-modelo:
     cargo run --quiet --locked -p jarvis-app --example prova_modelo
 
+# Dá nota ao Jarvis em tarefas reais, 3 vezes cada; precisa do `just modelo` ligado.
+# Sem casos, roda todos e guarda o resultado em `evals/results/`.
+evals *casos:
+    cargo run --quiet --locked -p jarvis-app --example evals -- {{ casos }}
+
 # Direção das dependências e arquivos de lint
 arch:
     cargo run --quiet --locked -p xtask -- arch
