@@ -107,6 +107,9 @@ O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapad
 | `model_unavailable` | modelo indisponível | tentativas esgotadas |
 | `denied` | interrompido por você | você escolheu parar em uma aprovação |
 | `cancelled` | cancelado | Ctrl+C ou `jarvis stop` |
+| `internal_error` | erro interno | a auditoria ou o banco não gravou; nada mais executa |
+
+Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação recusada por limite ou repetição fica salva como passo, sem executar. Pedido que não cabe no contexto é recusado antes de começar, sem criar tarefa.
 
 `completed` significa que o modelo encerrou, não que acertou. O verificador da tarefa é quem diz se deu certo.
 
@@ -114,13 +117,13 @@ O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapad
 
 | Porta | Operações | Garantias testadas no contrato |
 |---|---|---|
-| `ModelGateway` | `complete(papel, mensagens, ferramentas) → texto ou ação + uso` | respeita timeout; nunca devolve ação fora do formato |
-| `ToolExecutor` | `available()`, `execute(ação) → resultado` | erro vira resultado, não falha do laço |
+| `ModelGateway` | `complete(papel, mensagens, ferramentas, limites) → texto ou JSON da ação + uso` | respeita o tempo restante e o cancelamento; quem valida a ação é o núcleo |
+| `ToolExecutor` | `available()`, `execute(ação, limites) → resultado, espera por você e continuar, parar ou travar` | erro vira resultado, não falha do laço; auditoria falhou é travar |
 | `ToolSource` | `list()`, `call(nome, argumentos, Permission)` | sem `Permission` não compila |
 | `PolicyGuard` | `authorize(ação) → decisão` | desconhecido é negado; falha interna é negada |
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
 | `AuditLog` | `append(evento)`, `verify()` | ordem mantida; adulteração detectada |
-| `SessionStore` | `append(passo)`, `load(sessão)` | o que foi confirmado sobrevive a queda |
+| `SessionStore` | `start_task(tarefa)`, `append(passo)`, `finish_task(tarefa, motivo)`, `load(sessão)` na etapa 8 | o que foi confirmado sobrevive a queda |
 | `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `delete(id)` | respeita projeto e limite |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |

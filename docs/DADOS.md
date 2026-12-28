@@ -32,7 +32,7 @@ CREATE TABLE agent_tasks (
   model       TEXT NOT NULL,
   prompt_version TEXT NOT NULL,
   stop_reason TEXT CHECK (stop_reason IN ('completed','step_limit','time_limit','no_progress',
-              'invalid_output','model_unavailable','denied','cancelled')),
+              'invalid_output','model_unavailable','denied','cancelled','internal_error')),
   started_at  TEXT NOT NULL,
   finished_at TEXT
 ) STRICT;
