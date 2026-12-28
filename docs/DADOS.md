@@ -130,7 +130,7 @@ max_minutes = 15
 max_invalid_outputs = 3
 
 [context]
-window_tokens = 16384
+window_tokens = 32768
 reserve_output_tokens = 3000
 max_tool_output_bytes = 8192
 

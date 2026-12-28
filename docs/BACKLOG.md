@@ -22,10 +22,17 @@ llama-bench -m <modelo>.gguf -ngl 99 -p 512,4096 -n 64
 
 Depois, com `llama-server` e o mesmo contexto, envie os mesmos 20 pedidos de chamada de ferramenta a cada modelo e conte as válidas e corretas. Se o 9B não couber na VRAM com 16 mil tokens, reduza o contexto e anote.
 
-| Modelo | Lote (tokens/s) | Geração (tokens/s) | VRAM | Contexto | Chamadas corretas |
+Resultado em 2026-12-28, llama.cpp b13758 (CUDA 12.8), contexto de 16.384. Velocidade: 3 repetições; chamadas: 1 rodada, temperatura 0. VRAM total, com cerca de 440 MiB do desktop.
+
+| Modelo | Lote 512 / 4096 (tokens/s) | Geração (tokens/s) | VRAM | Corretas, com esquema imposto | Corretas, formato nativo |
 |---|---|---|---|---|---|
-| Qwen2.5-Coder-7B | | | | | /20 |
-| Qwen3.5-9B | | | | | /20 |
+| Qwen2.5-Coder-7B | 777 / 663 | 36,8 | 5.748 MiB | 19/20 | 0/20 |
+| Qwen3.5-9B | 689 / 657 | 29,9 | 6.087 MiB | 15/20 | 13/20 |
+
+- O 7B escreve a chamada como texto em bloco markdown; `tool_choice: required` não corrigiu. Ele só serve com `response_format` por esquema JSON.
+- Todos os erros com esquema foram "olhar antes de agir" (listar, ler ou buscar), não chamada malformada. Um passo só não mede se isso ajuda; os `evals/` medem.
+- Depois da M1, o 7B foi medido com janela de 32.768: 6.814 MiB de VRAM, 31 tokens/s com 7,4 mil tokens lidos. O 9B não foi testado nessa janela.
+- A GPU chegou a 83 °C e o driver sinalizou redução por temperatura.
 
 Leitura: vence quem acertar mais chamadas, desde que gere pelo menos 5 tokens/s. A medição do 14B está na seção 5.3.1 do `PROJETO.md` e fica para depois da fase 1.
 

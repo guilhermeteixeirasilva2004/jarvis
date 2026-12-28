@@ -184,20 +184,60 @@ Registrar: tokens/s, tempo até o primeiro token, taxa de aceitação, aceitos p
 
 **Onde o algoritmo mora.** A API HTTP do `llama-server` não oferece o controle do laço de verificação que um algoritmo próprio exige. Ele fica em um processo separado, `jarvis-infer`, que usa a biblioteca do llama.cpp e expõe a mesma API. O `unsafe` fica isolado lá, e o Jarvis só troca o endereço.
 
-**Pendente:** descrição do algoritmo do Guilherme e os números do teste original. Será refeito com o Claude Code.
+**Medições de 2026-12-28** (7B como alvo no lugar do 14B, 3B na GPU, llama.cpp b13758, 1 rodada, temperatura 0, até 128 tokens por pedido):
+
+| Configuração | Geração (tokens/s) |
+|---|---|
+| 7B na RAM | 6,8 |
+| 7B na RAM + 3B, 3 / 6 / 10 palpites | 12,6 / 10,1 / 8,2 |
+| 7B na GPU | 39,9 |
+| 7B + 3B na GPU, 3 / 6 palpites | 34,3 / 28,8 |
+| texto de 7,4 mil tokens: 7B na GPU | 31,0 |
+| texto de 7,4 mil tokens: 7B na RAM, sem / com 3B (6 palpites) | 4,4 / 3,6 |
+
+Aceitação com 10 palpites: código 63%, JSON 71%, texto 27%.
+
+**A conta.** Um token do 7B na RAM leva ~147 ms, mas o lote não sai pelo mesmo preço: descontado o 3B (~14 ms por token), conferir custa ~50 ms por token (estimado dos pedidos de código). Rodada de 10 palpites com 100% de acerto:
+
+| Cenário | Rodada | Tokens/s |
+|---|---|---|
+| hipótese original: 3B em 300 ms, conferência em 150 ms | 450 ms | ~24 |
+| 3B medido (140 ms), conferência em 150 ms | 290 ms | ~38 |
+| em paralelo, 3B medido, conferência em 150 ms | 150 ms | ~67 |
+| em paralelo, conferência real (~500 ms) | 500 ms | ~20 |
+
+O gargalo é a conferência, não o 3B. O alvo do algoritmo é baixá-la de ~500 para ~150 ms.
+
+**Algoritmo próprio, proposta do Guilherme:**
+
+1. **Bloco dinâmico.** Começa com 3 a 4 palpites e cresce conforme a aceitação; encolhe quando há recusa. Efeito esperado de aquecimento: sem desvio acentuado de assunto, o modelo menor passa a acertar quase tudo.
+2. **Paralelo.** Enquanto o alvo confere um bloco, o drafter já escreve o seguinte. A rodada custa só o mais lento dos dois. Uma recusa descarta também o bloco adiantado.
+
+**Estado da hipótese:** o acerto de quase 100% vem de um teste anterior do Guilherme, sem números registrados. As medições acima usaram bloco fixo e respostas curtas, então não a confirmam nem a descartam.
+
+**Limite do bloco dinâmico sozinho:** com ~50 ms por token na conferência e ~14 ms no 3B, nem bloco infinito com 100% de acerto passa de ~16 tokens/s; em paralelo, ~20. Para vencer o 7B na GPU, ele precisa vir junto de uma conferência mais barata.
+
+**Como testar, depois da fase 1:**
+
+- respostas de 1.000 tokens ou mais, registrando a aceitação por posição, para ver se o aquecimento aparece;
+- bloco fixo de 3, 6 e 10 contra o dinâmico, com os mesmos prompts;
+- casos com e sem mudança brusca de assunto;
+- tempo de conferência para lotes de 1, 4, 8, 16 e 32 tokens, na CPU e com pesos enviados por PCIe.
 
 ### 5.4 Orçamento de contexto
 
-Contexto é o recurso mais escasso. Para uma janela de 16 mil tokens:
+Contexto é o recurso mais escasso. Para a janela de 32 mil tokens (ADR 019):
 
 | Parte | Limite |
 |---|---|
 | instruções e regras | 1.000 |
 | ferramentas relevantes para o passo | 1.500 |
 | plano e estado | 1.000 |
-| trechos de código e memória | 6.000 |
-| histórico recente | 3.500 |
+| trechos de código e memória | 15.000 |
+| histórico recente | 10.500 |
 | reserva para a resposta | 3.000 |
+
+A janela é o teto, não a meta: ler 32 mil tokens leva cerca de 50 s nesta GPU (estimado de 619 tokens/s medidos).
 
 Regras: enviar só as ferramentas do passo atual; cortar a saída de ferramenta mantendo início, fim e erros; guardar a saída completa em disco e passar uma referência; resumir o histórico ao atingir 75%.
 
@@ -558,6 +598,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 016 | Um modelo só na GPU (7B ou 9B); 14B adiado | a máquina tem 16 GB de RAM, não 48 | menos qualidade por resposta | aceita |
 | 017 | Medir modelos antes da etapa 1 e fazer a inferência logo após a etapa 3 | descobrir cedo se o modelo acerta chamadas de ferramenta | etapas fora da ordem numérica | aceita |
 | 018 | `.git/` somente leitura no sandbox | `run_command` contornaria a proibição de escrita | git que grava só na fase 2 | aceita |
+| 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | aceita |
 
 Todas são de 2026-12-28.
 
@@ -565,7 +606,7 @@ Todas são de 2026-12-28.
 
 1. Qual modelo vira o principal: Qwen2.5-Coder-7B ou Qwen3.5-9B? Primeira escolha na M1, confirmação por `evals/`.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
-   - Falta registrar como funciona o algoritmo próprio.
+   - O algoritmo próprio está descrito na 5.3.1; falta medir o aquecimento e baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
 4. Haverá voz? Se sim, ela entra como mais um adaptador de interface depois da fase 5.
 
