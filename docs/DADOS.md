@@ -186,6 +186,6 @@ Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaix
 
 ## 6. Compilar sem rede
 
-O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. A compilação roda depois, sem ela.
+O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. O `.cargo/config.toml` do projeto não vale durante o `cargo fetch` (ADR 039). A compilação roda depois, sem ela.
 
 O que é baixado fica em `~/.local/share/jarvis/cache/`, só leitura fora do download. O seu `~/.cargo` não é usado nem alterado. Ainda não há limpeza desse cache.

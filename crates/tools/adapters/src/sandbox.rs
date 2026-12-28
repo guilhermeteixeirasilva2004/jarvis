@@ -188,9 +188,23 @@ impl Sandbox {
         line.add(["--die-with-parent", "--new-session", "--clearenv"]);
         self.mounts(&mut line, launch);
         self.environment(&mut line, launch.downloads);
-        line.add([OsStr::new("--chdir"), launch.root.as_os_str()]);
+        // O Cargo lê a configuração da pasta onde roda, e ela pode mandar executar
+        // um programa. Com rede, ele roda em uma pasta vazia, fora do projeto.
+        let elsewhere = launch.downloads && launch.program == "cargo";
+        let directory = if elsewhere {
+            OsStr::new("/tmp")
+        } else {
+            launch.root.as_os_str()
+        };
+        line.add([OsStr::new("--chdir"), directory]);
         line.add(["--", launch.program]);
         line.add(launch.args);
+        if elsewhere {
+            line.add([
+                OsStr::new("--manifest-path"),
+                launch.root.join("Cargo.toml").as_os_str(),
+            ]);
+        }
         line.0
     }
 
@@ -212,8 +226,8 @@ impl Sandbox {
         for path in system {
             line.add(["--ro-bind-try", path, path]);
         }
-        if let Some((root, _)) = go() {
-            line.add(["--ro-bind", root, root]);
+        if let Some(root) = go().and_then(|(root, _)| outside_usr(Path::new(root))) {
+            line.bind("--ro-bind", &root, &root);
         }
         for dir in [".rustup", ".cargo/bin"] {
             let path = self.settings.home.join(dir);
@@ -310,6 +324,14 @@ fn go() -> Option<(&'static str, &'static str)> {
         .copied()
 }
 
+/// `/usr` já está montado. Se o Go está nele, não há o que fazer; se é um link
+/// para fora, falta o destino.
+fn outside_usr(root: &Path) -> Option<PathBuf> {
+    root.canonicalize()
+        .ok()
+        .filter(|real| !real.starts_with("/usr"))
+}
+
 /// O padrão do usuário, e não o que o projeto pede em `rust-toolchain.toml`.
 fn default_toolchain(home: &Path) -> Option<String> {
     let text = fs::read_to_string(home.join(".rustup/settings.toml")).ok()?;
@@ -353,4 +375,21 @@ fn collect(reader: &mut impl Read, flooded: &AtomicBool) -> io::Result<Vec<u8>> 
         io::copy(reader, &mut io::sink())?;
     }
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linked_go_is_mounted_where_it_really_is() {
+        assert_eq!(outside_usr(Path::new("/usr/bin")), None);
+        assert_eq!(outside_usr(Path::new("/bin")), None);
+        assert_eq!(outside_usr(Path::new("/nao-existe")), None);
+        let link = std::env::temp_dir().join(format!("jarvis-go-{}", std::process::id()));
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink("/etc", &link).unwrap();
+        assert_eq!(outside_usr(&link), Some(PathBuf::from("/etc")));
+        fs::remove_file(link).unwrap();
+    }
 }

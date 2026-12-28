@@ -116,7 +116,9 @@ impl Tool for RunCommand<'_> {
 
         let mut output = self.commands.present(&finished.output);
         for name in disarmed {
-            let note = format!("[a new .git is not allowed; it was renamed to {name}]\n");
+            let note = format!(
+                "[a new git repository is not allowed; part of it was renamed to {name}]\n"
+            );
             output.text.push_str(&note);
         }
         match self.commands.failure(finished.end, limits) {

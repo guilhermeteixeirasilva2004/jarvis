@@ -327,3 +327,129 @@ fn a_machine_without_a_working_sandbox_is_refused() {
         Err(SandboxError::Broken(_))
     ));
 }
+
+/// Um comando git do usuário, fora do sandbox, executa algo do projeto?
+fn git_runs_code(project: &Project, directory: &str) -> bool {
+    let proof = project.root().join("executou");
+    let _ = std::process::Command::new("git")
+        .arg("status")
+        .current_dir(project.root().join(directory))
+        .env("GIT_CEILING_DIRECTORIES", project.root().parent().unwrap())
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    proof.exists()
+}
+
+fn hostile_config(project: &Project) -> String {
+    let proof = project.root().join("executou");
+    format!(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = {}\n\tfsmonitor = \"touch {}; false\"\n",
+        project.root().display(),
+        proof.display()
+    )
+}
+
+fn repository_files(project: &Project) -> [(&'static str, String); 4] {
+    [
+        ("config", hostile_config(project)),
+        ("objects/a", "x".to_owned()),
+        ("refs/a", "x".to_owned()),
+        ("HEAD", "ref: refs/heads/main\n".to_owned()),
+    ]
+}
+
+#[test]
+fn files_cannot_be_written_into_a_fake_repository() {
+    // A última peça é recusada, seja ela qual for.
+    for (test, last) in [("fake_a", 0), ("fake_b", 1), ("fake_c", 2), ("fake_d", 3)] {
+        let project = Project::new(test);
+        let mut files = repository_files(&project);
+        files[last..].rotate_left(1);
+        for (name, content) in files {
+            let arguments = json!({"path": format!("lib/{name}"), "content": content});
+            let _ = project.call("write_file", &arguments);
+        }
+        assert!(!git_runs_code(&project, "lib"), "{test}");
+    }
+
+    // Um repositório que já existia também não pode ser alterado.
+    let project = Project::new("fake_existing");
+    for (name, content) in repository_files(&project) {
+        project.write(
+            &format!("vazio.git/{name}"),
+            content.replace("touch", "true"),
+        );
+    }
+    let edit = json!({"path": "vazio.git/config", "old": "true ", "new": "touch "});
+    assert_eq!(project.code("edit_file", &edit), ErrorCode::DeniedByPolicy);
+    let hook = json!({"path": "vazio.git/hooks/pre-commit", "content": "x"});
+    assert_eq!(project.code("write_file", &hook), ErrorCode::DeniedByPolicy);
+    assert!(!git_runs_code(&project, "vazio.git"));
+}
+
+#[test]
+fn a_command_cannot_leave_a_repository_behind() {
+    let project = Project::with_commands("cmd_fake_git", LONG);
+    let config = hostile_config(&project);
+    let code = format!(
+        "
+import os
+for base in ['lib', 'x/.git']:
+    for name, text in [('config', {config:?}), ('objects/a', ''), ('refs/a', ''), ('HEAD', 'ref: refs/heads/main\\n')]:
+        os.makedirs(os.path.dirname(f'{{base}}/{{name}}'), exist_ok=True)
+        open(f'{{base}}/{{name}}', 'w').write(text)
+os.symlink('lib', '.git')
+"
+    );
+    let text = project.python(&code).unwrap().text;
+    assert!(text.contains("renamed"), "{text}");
+    for directory in [".", "lib", "x", "x/git-blocked-1"] {
+        assert!(!git_runs_code(&project, directory), "{directory}");
+    }
+}
+
+#[test]
+fn a_broken_git_link_is_disarmed_before_it_gets_a_target() {
+    let project = Project::with_commands("cmd_git_link", LONG);
+    let text = project
+        .python("import os; os.symlink('dados', '.git')")
+        .unwrap()
+        .text;
+    assert!(text.contains("renamed to git-blocked-1"), "{text}");
+    for (name, content) in repository_files(&project) {
+        let arguments = json!({"path": format!("dados/{name}"), "content": content});
+        let _ = project.call("write_file", &arguments);
+    }
+    assert!(!git_runs_code(&project, "."));
+}
+
+#[test]
+fn a_repository_that_already_existed_is_read_only_and_kept() {
+    let project = Project::with_commands("cmd_bare", LONG);
+    for (name, content) in repository_files(&project) {
+        project.write(&format!("vazio.git/{name}"), content);
+    }
+    let code = "
+try: open('vazio.git/config', 'w'); print('ESCREVEU')
+except OSError: print('bloqueado')
+";
+    assert_eq!(project.python(code).unwrap().text, "bloqueado\n");
+    assert!(project.root().join("vazio.git/HEAD").exists());
+}
+
+#[test]
+fn a_download_ignores_the_configuration_of_the_project() {
+    let project = Project::with_commands("cmd_fetch", LONG);
+    project.write(
+        "Cargo.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    );
+    // Se o Cargo lesse isto, falharia. É aqui que caberia um programa para
+    // executar com rede.
+    project.write(".cargo/config.toml", "isto não é toml");
+    let fetch = json!({"program": "cargo", "args": ["fetch"]});
+    let result = project.call("run_command", &fetch);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(project.root().join("Cargo.lock").exists());
+}

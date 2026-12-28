@@ -623,7 +623,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 010 | Speculative decoding próprio em processo separado (`jarvis-infer`) | isola `unsafe` e quedas; mesma API do `llama-server` | mais um binário para manter | adiada para depois da fase 1 |
 | 011 | Gravar nota na memória pede aprovação | evita injeção de prompt permanente | mais confirmações | aceita |
 | 012 | Ferramentas com nome e descrição em inglês | modelos pequenos tendem a acertar mais | dois idiomas no projeto | aceita |
-| 013 | GitHub privado até a fase 1 funcionar | errar sem exposição | sem contribuição externa | aceita |
+| 013 | GitHub privado até a fase 1 funcionar | errar sem exposição | sem contribuição externa | substituída pela 038 |
 | 014 | Apache 2.0 se o código for aberto | permissiva e com cláusula de patentes | outros podem fechar derivados | aceita |
 | 015 | Branch curta, PR e CI obrigatório, versões 0.x | revisão e histórico limpos | mais passos por mudança | aceita |
 | 016 | Um modelo só na GPU (7B ou 9B); 14B adiado | a máquina tem 16 GB de RAM, não 48 | menos qualidade por resposta | aceita |
@@ -648,6 +648,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 035 | SQLite também para as próximas memórias; busca por significado (fase 5) dentro dele ou em um índice ao lado, sem servidor de banco nem Docker | um usuário e uma máquina: volume pequeno, e a RAM já é disputada pelo modelo e pelo `cargo` | rever se houver várias máquinas, muita escrita simultânea ou milhões de vetores; a troca fica atrás de `MemoryStore` | aceita |
 | 036 | Notas do contexto: as que combinam com o pedido e, até completar 5, as mais recentes | só por palavras, uma preferência como "responda curto" quase nunca apareceria | pode entrar nota sem relação com o pedido | aceita |
 | 037 | A conversa anterior leva as ações de cada pedido, sem o resultado delas | só com pedidos e respostas, o 7B passou a dizer que fez sem usar ferramenta; como bloco de dados, alterou arquivos sem pedido | gasta um pouco mais de contexto; medido com poucas conversas | aceita |
+| 038 | Repositório público já, com Apache 2.0 (ADR 014) | decisão do autor | falhas ficam visíveis: corrigir antes de documentar | aceita |
+| 039 | Com rede, o Cargo roda em uma pasta vazia, com `--manifest-path` | o `.cargo/config.toml` do projeto pode mandar executar um programa | registro próprio configurado no projeto não funciona no download | aceita |
+| 040 | Repositório git é reconhecido pela estrutura, e não só pelo nome `.git` | qualquer pasta com `HEAD`, `objects` e `refs` pode executar código no próximo comando git | repositório bare dentro do projeto fica só leitura | aceita |
 
 Todas são de 2026-12-28.
 
@@ -749,7 +752,7 @@ Regras:
 - `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
 - `write_file` só cria arquivo novo (ADR 029). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
 - `list_files` e `search_text` pulam `.git`, o que o `.gitignore` ignora e arquivos de credenciais, e não seguem links.
-- Escrita em `.git/` é negada, pois um hook do git executa código.
+- Escrita em `.git/`, ou em qualquer pasta que o git aceite como repositório, é negada, pois a configuração e os hooks do git executam código.
 - Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.
 - `run_command` só aceita programas da lista permitida e não usa shell.
 

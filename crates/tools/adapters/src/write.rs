@@ -32,6 +32,7 @@ impl FileTools {
 
     pub(crate) fn create(&self, path: &str, content: &str) -> Result<ToolOutput, ToolError> {
         self.check_size(content)?;
+        self.workspace.refuse_repository(Path::new(path))?;
         let dir = &self.workspace.dir;
         if let Some(parent) = Path::new(path).parent()
             && !parent.as_os_str().is_empty()
@@ -67,6 +68,7 @@ impl FileTools {
         old: &str,
         new: &str,
     ) -> Result<ToolOutput, ToolError> {
+        self.workspace.refuse_repository(Path::new(path))?;
         let current = self.workspace.read_text(path, self.limits.max_file_bytes)?;
         let permissions = self
             .workspace
