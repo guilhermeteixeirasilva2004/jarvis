@@ -2,8 +2,8 @@
 
 use crate::{Message, PastTask, ProposedAction, ToolOutcome, ToolSpec, ToolStatus};
 
-pub const PROMPT_VERSION: &str = "v1";
-const INSTRUCTIONS: &str = include_str!("prompt/v1.txt");
+pub const PROMPT_VERSION: &str = "v2";
+const INSTRUCTIONS: &str = include_str!("prompt/v2.txt");
 
 const REPEATED: &str =
     "You already ran this exact action and got the same result. Try something different.";

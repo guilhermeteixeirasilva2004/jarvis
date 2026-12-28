@@ -391,3 +391,32 @@ fn unknown_or_missing_arguments_are_refused() {
         assert_eq!(project.code(tool, &arguments), ErrorCode::InvalidArguments);
     }
 }
+
+#[test]
+fn a_new_module_comes_with_a_reminder_to_declare_it() {
+    let project = Project::new("modules");
+    project.write("src/a.rs", "mod dentro;\n");
+    let created = |path: &str| {
+        let text = project.text("write_file", &json!({"path": path, "content": "x\n"}));
+        text.lines().nth(1).map(str::to_owned)
+    };
+    let note = |parent: &str, module: &str| {
+        Some(format!(
+            "note: this file is not compiled until {parent} has: mod {module}; \
+             and what other files use from it must be pub"
+        ))
+    };
+    assert_eq!(created("src/primo.rs"), note("src/lib.rs", "primo"));
+    assert_eq!(created("src/b/mod.rs"), note("src/lib.rs", "b"));
+    assert_eq!(created("src/a/fora.rs"), note("src/a.rs", "fora"));
+    for silent in [
+        "src/a/dentro.rs",
+        "src/main.rs",
+        "src/bin/x.rs",
+        "tests/x.rs",
+        "src/x.txt",
+        "x.rs",
+    ] {
+        assert_eq!(created(silent), None, "{silent}");
+    }
+}

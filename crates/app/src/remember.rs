@@ -74,7 +74,7 @@ impl Tool for Remember<'_> {
             message: error.to_string(),
         })?;
         Ok(ToolOutput {
-            text: format!("saved as note {id}\n"),
+            text: format!("guardado na nota {id}\n"),
             ..ToolOutput::default()
         })
     }

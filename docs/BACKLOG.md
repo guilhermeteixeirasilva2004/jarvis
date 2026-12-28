@@ -90,6 +90,21 @@ Poucos testes à mão, com o 7B e um projeto novo:
 - **`edit_file` é onde ele mais trava.** Em arquivo que ele precisa crescer, manda o trecho antigo vazio, com `\n` literal ou em uma linha só, e repete o mesmo erro até `no_progress`.
 - **Do segundo pedido em diante, dizia que fez sem fazer.** Na mesma conversa de 5 pedidos, 3 vezes: a troca de um texto saiu em 0 de 3, e a nota foi salva em 1 de 3. Com as ações no histórico (ADR 037), 3 de 3 nas duas. É uma conversa só, e curta; repetir nos `evals/`.
 
+### Streaming, notas e edição (2026-12-28)
+
+Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função sempre em português"; em outra conversa, perguntar a língua dos nomes, criar `src/primo.rs` e usá-lo no `main.rs`.
+
+| | Antes | Depois |
+|---|---|---|
+| resposta sobre a nota contradiz a nota | 1 de 5 | 0 de 5 |
+| `mod primo;` declarado no `main.rs` | 0 de 5 | 3 de 5 |
+| programa final compila | 0 de 5 | 0 de 5 |
+
+- **O programa final continua sem compilar.** Em 3 das 5, falta só o `pub` na função, mesmo com o aviso. O modelo não compila antes de responder, e às vezes diz que compilou.
+- A primeira edição erra em 5 de 5, antes e depois. Um texto de erro que só mostrava o trecho certo fez o modelo desistir em 2 de 5; dizendo qual é o próximo passo, em 0 de 5.
+- Com o aviso `saved as note N`, 1 de 5 respostas saiu em inglês. Com o aviso em português, 0 de 8.
+- `just modelo-ram`: 6,7 tokens/s de escrita e 38 de leitura, contra 39,7 e 511 na GPU (1 rodada). Com os dois servidores ligados sobraram 4,6 GB de RAM e o swap encheu.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

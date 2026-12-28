@@ -6,6 +6,7 @@ use jarvis_kernel::{ActionId, ErrorCode, ToolError};
 use jarvis_tools_core::ToolOutput;
 
 use crate::file_tools::FileTools;
+use crate::find;
 use crate::workspace::{exists, io_error, refuse};
 
 fn done(text: String) -> ToolOutput {
@@ -55,10 +56,51 @@ impl FileTools {
             let _ = dir.remove_file(path);
             return Err(io_error(&error));
         }
-        Ok(done(format!(
-            "created {path} with {} lines\n",
-            content.lines().count()
-        )))
+        let mut text = format!("created {path} with {} lines\n", content.lines().count());
+        if let Some((module, parent)) = self.undeclared_module(path) {
+            text.push_str(&format!(
+                "note: this file is not compiled until {parent} has: mod {module}; \
+                 and what other files use from it must be pub\n"
+            ));
+        }
+        Ok(done(text))
+    }
+
+    /// Um `.rs` novo fica de fora da compilação até alguém o declarar. Devolve o
+    /// módulo e o arquivo que deveria declará-lo.
+    fn undeclared_module(&self, path: &str) -> Option<(String, String)> {
+        let path = Path::new(path);
+        let name = path.file_name()?.to_str()?.strip_suffix(".rs")?;
+        let directory = path.parent()?;
+        if !directory.starts_with("src") || directory.starts_with("src/bin") {
+            return None;
+        }
+        // `mod.rs` é declarado pelo nome da pasta dele.
+        let (module, directory) = match name {
+            "main" | "lib" if directory == Path::new("src") => return None,
+            "mod" => (directory.file_name()?.to_str()?, directory.parent()?),
+            _ => (name, directory),
+        };
+        let parents = if directory == Path::new("src") {
+            vec![directory.join("main.rs"), directory.join("lib.rs")]
+        } else {
+            vec![directory.join("mod.rs"), directory.with_extension("rs")]
+        };
+        let declaration = format!("mod {module};");
+        let mut parent = None;
+        for file in parents {
+            let Ok(text) = self
+                .workspace
+                .read_text(file.to_str()?, self.limits.max_file_bytes)
+            else {
+                continue;
+            };
+            if text.contains(&declaration) {
+                return None;
+            }
+            parent = parent.or_else(|| file.to_str().map(str::to_owned));
+        }
+        Some((module.to_owned(), parent?))
     }
 
     pub(crate) fn edit(
@@ -83,7 +125,7 @@ impl FileTools {
                 "this file is read-only",
             ));
         }
-        let edited = replace_once(&current, old, new)?;
+        let (edited, exact) = replace_once(&current, old, new, spaces_matter(path))?;
         self.check_size(&edited)?;
 
         self.snapshots
@@ -97,7 +139,11 @@ impl FileTools {
             })?;
         self.replace(action, path, &edited, permissions)
             .map_err(|error| io_error(&error))?;
-        Ok(done(format!("edited {path}\n")))
+        Ok(done(if exact {
+            format!("edited {path}\n")
+        } else {
+            format!("edited {path}; the old text matched only without counting spaces\n")
+        }))
     }
 
     /// Grava ao lado e troca de uma vez: quem ler vê a versão antiga inteira ou
@@ -123,10 +169,28 @@ impl FileTools {
     }
 }
 
-/// Troca o único lugar onde `old` aparece.
-fn replace_once(text: &str, old: &str, new: &str) -> Result<String, ToolError> {
-    if old.is_empty() {
-        return Err(refuse(ErrorCode::InvalidArguments, "old must not be empty"));
+/// Nestes arquivos, o recuo muda o significado.
+fn spaces_matter(path: &str) -> bool {
+    let path = Path::new(path);
+    let extension = path.extension().and_then(|text| text.to_str());
+    matches!(extension, Some("py" | "yaml" | "yml" | "mk" | "md"))
+        || path.file_name().is_some_and(|name| name == "Makefile")
+}
+
+/// Troca o único lugar onde `old` aparece. Se não aparecer igual, aceita um
+/// único lugar que só difira em espaços. O segundo valor diz se era igual.
+fn replace_once(
+    text: &str,
+    old: &str,
+    new: &str,
+    spaces_matter: bool,
+) -> Result<(String, bool), ToolError> {
+    if old.trim().is_empty() {
+        return Err(refuse(
+            ErrorCode::InvalidArguments,
+            "old must not be empty; nothing was changed. Call read_file, then call edit_file \
+             again with old being all the lines that the new code replaces",
+        ));
     }
     if old == new {
         return Err(refuse(
@@ -136,25 +200,51 @@ fn replace_once(text: &str, old: &str, new: &str) -> Result<String, ToolError> {
     }
     // O modelo escreve `\n` mesmo quando o arquivo usa `\r\n`.
     let windows = text.contains("\r\n") && !old.contains('\r');
-    let (old, new) = if windows {
-        (old.replace('\n', "\r\n"), new.replace('\n', "\r\n"))
+    let adapt = |part: &str| {
+        if windows {
+            part.replace('\n', "\r\n")
+        } else {
+            part.to_owned()
+        }
+    };
+    if let Some(edited) = replace_exact(text, &adapt(old), &adapt(new))? {
+        return Ok((edited, true));
+    }
+    // Às vezes ele escapa duas vezes, e a quebra de linha chega como `\` e `n`.
+    let (old, new) = if old.contains("\\n") && !old.contains('\n') {
+        let unescape = |part: &str| part.replace("\\n", "\n").replace("\\\"", "\"");
+        (unescape(old), unescape(new))
     } else {
         (old.to_owned(), new.to_owned())
     };
+    if let Some(edited) = replace_exact(text, &adapt(&old), &adapt(&new))? {
+        return Ok((edited, true));
+    }
+    if !spaces_matter && let Some(place) = find::ignoring_spaces(text, &old) {
+        let mut edited = text.to_owned();
+        edited.replace_range(place, &adapt(new.trim()));
+        return Ok((edited, false));
+    }
+    let hint = find::closest(text, &old).map_or_else(
+        || "Call read_file, then call edit_file again with text copied from it".to_owned(),
+        |lines| format!("Call edit_file again now, with old being exactly these lines:\n{lines}"),
+    );
+    Err(refuse(
+        ErrorCode::NotFound,
+        format!("old text not found; nothing was changed. {hint}"),
+    ))
+}
+
+/// `None` se `old` não aparece; erro se aparece mais de uma vez.
+fn replace_exact(text: &str, old: &str, new: &str) -> Result<Option<String>, ToolError> {
     // Conta também os que se sobrepõem, porque qualquer um serviria.
     let places = text
         .char_indices()
-        .filter(|(index, _)| {
-            text.get(*index..)
-                .is_some_and(|rest| rest.starts_with(&old))
-        })
+        .filter(|(index, _)| text.get(*index..).is_some_and(|rest| rest.starts_with(old)))
         .count();
     match places {
-        1 => Ok(text.replacen(&old, &new, 1)),
-        0 => Err(refuse(
-            ErrorCode::NotFound,
-            "old text not found; read the file and copy the text exactly",
-        )),
+        0 => Ok(None),
+        1 => Ok(Some(text.replacen(old, new, 1))),
         _ => Err(refuse(
             ErrorCode::MatchNotUnique,
             format!("old text found {places} times; add more context"),
@@ -169,7 +259,9 @@ mod tests {
     #[test]
     fn replaces_only_a_single_match() {
         let code = |text: &str, old: &str, new: &str| {
-            replace_once(text, old, new).map_err(|error| error.code)
+            replace_once(text, old, new, false)
+                .map(|(edited, _)| edited)
+                .map_err(|error| error.code)
         };
         assert_eq!(code("a - b", "-", "+"), Ok("a + b".to_owned()));
         assert_eq!(code("é ação", "ação", "x"), Ok("é x".to_owned()));
@@ -183,8 +275,49 @@ mod tests {
     #[test]
     fn windows_line_endings_are_kept() {
         assert_eq!(
-            replace_once("a\r\nb\r\nc\r\n", "a\nb", "x\ny").unwrap(),
-            "x\r\ny\r\nc\r\n"
+            replace_once("a\r\nb\r\nc\r\n", "a\nb", "x\ny", false).unwrap(),
+            ("x\r\ny\r\nc\r\n".to_owned(), true)
         );
+    }
+
+    const MAIN: &str = "fn main() {\n    oi(\"a\");\n}\n";
+
+    #[test]
+    fn a_badly_copied_text_is_still_found() {
+        let edited = |old: &str, new: &str| replace_once(MAIN, old, new, false).unwrap();
+        // Quebra de linha escapada duas vezes.
+        assert_eq!(
+            edited(r#"fn main() {\n    oi(\"a\");\n}"#, r"fn main() {\n}"),
+            ("fn main() {\n}\n".to_owned(), true)
+        );
+        // Tudo em uma linha só.
+        assert_eq!(
+            edited("fn main() { oi(\"a\"); }", "fn b() {\n}\n"),
+            ("fn b() {\n}\n".to_owned(), false)
+        );
+    }
+
+    #[test]
+    fn indentation_counts_where_it_has_meaning() {
+        let python = "if a:\n    b()\n";
+        let error = replace_once(python, "if a: b()", "c()", true).unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotFound);
+        assert!(
+            error.message.ends_with("lines:\nif a:"),
+            "{}",
+            error.message
+        );
+        for path in ["a.py", "b/c.yml", "Makefile"] {
+            assert!(spaces_matter(path), "{path}");
+        }
+        assert!(!spaces_matter("src/main.rs"));
+    }
+
+    #[test]
+    fn the_error_shows_what_to_copy() {
+        let error = |old: &str| replace_once(MAIN, old, "x", false).unwrap_err().message;
+        assert!(error("fn main() -> i32 {").ends_with("lines:\nfn main() {"));
+        assert!(error("struct Cliente;").contains("Call read_file"));
+        assert!(error(" \n").contains("must not be empty"));
     }
 }
