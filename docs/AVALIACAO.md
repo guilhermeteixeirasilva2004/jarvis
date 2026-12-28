@@ -66,3 +66,4 @@ Modelo e SHA-256, versão do prompt, commit, contexto, taxa de sucesso, passos, 
 
 | Data | Modelo | Prompt | Commit | Sucesso | Tempo médio |
 |---|---|---|---|---|---|
+| 2026-12-28 | qwen2.5-coder-7b-instruct-q4_k_m | v2 | 376d2ad | 3/15 | 6 s |

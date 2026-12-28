@@ -164,6 +164,15 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 - Na conversa real, com o 7B: cancelar uma resposta, um comando e uma pergunta de permissão levou de 4 a 16 ms (meta: abaixo de 1 s). O arquivo que o comando cancelado criou saiu com `jarvisd desfazer`.
 - Fechar o terminal no meio de um comando não deixa processo rodando.
 
+### Primeiros `evals/` (2026-12-28)
+
+7B com o prompt v2: 3 de 15. E03 (Python) passou em 3 de 3; E01, E02, E04 e E05, em nenhuma. As falhas são do modelo, não do verificador:
+
+- **Procura a palavra do pedido em vez de olhar o projeto.** Em 6 das 9 rodadas de E01, E02 e E05, buscou "panic" ou "error" no código, não achou e desistiu em até 3 passos, sem listar os arquivos nem compilar. Em outras 2, respondeu sem usar ferramenta nenhuma.
+- **Não percebe a linguagem.** No E04, escreveu Python em um projeto Rust, em 3 de 3.
+- **Chama `python`, que não está na lista permitida.** A recusa não diz que `python3` está, e ele desiste.
+- **Edição que duplica código.** Na única rodada longa (E02, 23 passos), trocou só a primeira linha da função pela função inteira e não se recuperou.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
