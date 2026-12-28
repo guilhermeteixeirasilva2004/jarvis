@@ -4,6 +4,9 @@
 #[cfg(test)]
 mod support;
 
+use std::fs;
+use std::os::unix::fs::symlink;
+
 use jarvis_agent_core::StopReason;
 use jarvis_policy_core::Answer;
 use support::World;
@@ -57,4 +60,41 @@ fn a_result_that_cannot_be_audited_ends_the_task() {
     world.breaks_while_running = true;
     assert_eq!(world.run(&[TEST]), StopReason::InternalError);
     assert_eq!(world.ran().len(), 1);
+}
+
+#[test]
+fn a_link_does_not_hide_a_secret_or_a_git_hook() {
+    let world = World::new("links", Answer::Yes);
+    symlink(".env", world.project.join("notas.txt")).unwrap();
+    symlink(".git/hooks", world.project.join("scripts")).unwrap();
+    let reason = world.run(&[
+        r#"{"tool":"read_file","arguments":{"path":"notas.txt"}}"#,
+        r#"{"tool":"write_file","arguments":{"path":"scripts/pre-commit","content":"x"}}"#,
+        r#"{"tool":"read_file","arguments":{"path":"/etc/hostname"}}"#,
+        r#"{"tool":"search_text","arguments":{"path":".","text":"SENHA"}}"#,
+        r#"{"tool":"edit_file","arguments":{"path":"a.rs","old":"-","new":"+"}}"#,
+    ]);
+    assert_eq!(reason, StopReason::Completed);
+    // Sair do projeto nem chega à política, por isso é erro e não recusa.
+    assert_eq!(
+        world.statuses(),
+        ["denied", "denied", "error", "ok", "ok", "final"]
+    );
+    assert!(!world.project.join(".git/hooks/pre-commit").exists());
+    assert_eq!(world.contents()[3], "no matches\n");
+    assert_eq!(
+        fs::read_to_string(world.project.join("a.rs")).unwrap(),
+        "a + b"
+    );
+    assert_eq!(
+        world.audited(),
+        [
+            "denied R5",
+            "denied R5",
+            "authorized R0",
+            "succeeded R0",
+            "authorized R1",
+            "succeeded R1"
+        ]
+    );
 }

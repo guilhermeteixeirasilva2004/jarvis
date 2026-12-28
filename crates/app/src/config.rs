@@ -43,6 +43,7 @@ pub struct Config {
     pub server: Server,
     pub model: Model,
     pub policy: PolicyConfig,
+    pub max_tool_output_bytes: usize,
     pub log_level: Level,
 }
 
@@ -158,6 +159,7 @@ impl Default for RawAgent {
 struct RawContext {
     window_tokens: u32,
     reserve_output_tokens: u32,
+    max_tool_output_bytes: usize,
 }
 
 impl Default for RawContext {
@@ -166,6 +168,7 @@ impl Default for RawContext {
         Self {
             window_tokens: budget.window_tokens,
             reserve_output_tokens: budget.reserve_output_tokens,
+            max_tool_output_bytes: 8_192,
         }
     }
 }
@@ -283,7 +286,13 @@ impl RawConfig {
             "context.reserve_output_tokens",
             "deve ficar entre 256 e metade da janela",
         )?;
+        ensure(
+            (1_024..=65_536).contains(&context.max_tool_output_bytes),
+            "context.max_tool_output_bytes",
+            "deve ficar entre 1024 e 65536",
+        )?;
         Ok(Config {
+            max_tool_output_bytes: context.max_tool_output_bytes,
             limits: Limits {
                 max_steps: agent.max_steps,
                 max_duration: Duration::from_secs(agent.max_minutes * 60),
@@ -486,6 +495,10 @@ mod tests {
             (
                 "[context]\nreserve_output_tokens = 16385\n",
                 "context.reserve_output_tokens",
+            ),
+            (
+                "[context]\nmax_tool_output_bytes = 1023\n",
+                "context.max_tool_output_bytes",
             ),
             (
                 "[models]\nconnect_timeout_ms = 99\n",

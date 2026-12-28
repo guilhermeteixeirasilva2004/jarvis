@@ -10,7 +10,7 @@
 | `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
 | `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
-| `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados | `0600` |
+| `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados; o nome é o `action_id`, e o caminho está na auditoria | `0600` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
 | `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
@@ -129,7 +129,7 @@ A limpeza roda ao iniciar e nunca durante uma tarefa.
 
 ## 5. Configuração
 
-Hoje valem `[agent]`, `[context]` sem `max_tool_output_bytes`, `[models]`, `[policy]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
+Hoje valem `[agent]`, `[context]`, `[models]`, `[policy]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
 
 Campo desconhecido ou valor fora da faixa impede o início, com mensagem clara. Todos têm padrão, exceto o arquivo do modelo.
 

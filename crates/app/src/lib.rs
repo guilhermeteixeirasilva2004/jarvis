@@ -4,6 +4,7 @@ mod bridges;
 pub mod config;
 pub mod model_file;
 pub mod paths;
+pub mod project;
 mod system_clock;
 
 pub use bridges::{GuardedTools, PolicyBridge};

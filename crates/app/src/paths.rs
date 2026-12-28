@@ -5,6 +5,7 @@ use std::path::PathBuf;
 pub struct Paths {
     pub home: PathBuf,
     pub audit: PathBuf,
+    pub snapshots: PathBuf,
     pub config_file: PathBuf,
     pub models: PathBuf,
     pub state: PathBuf,
@@ -17,6 +18,7 @@ impl Paths {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         home.is_absolute().then(|| Self {
             audit: home.join(".local/share/jarvis/audit"),
+            snapshots: home.join(".local/share/jarvis/snapshots"),
             config_file: home.join(".config/jarvis/config.toml"),
             models: home.join(".local/share/jarvis/models"),
             state: home.join(".local/state/jarvis"),

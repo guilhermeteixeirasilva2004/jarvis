@@ -7,18 +7,22 @@ use jarvis_agent_core::{
     ModelReply, ModelRequest, Ports, Randomness, SessionStore, StepRecord, StopReason, StoreError,
     TaskRecord, Usage,
 };
-use jarvis_app::{GuardedTools, PolicyBridge};
+use jarvis_app::config::Config;
+use jarvis_app::{GuardedTools, PolicyBridge, project};
 use jarvis_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
 use jarvis_policy_adapters::SqliteAuditLog;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy, Rules};
+use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
 use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolOutput, ToolService};
 
 pub struct World {
+    base: PathBuf,
     audit_dir: PathBuf,
+    pub project: PathBuf,
     answer: Answer,
     replies: RefCell<Vec<String>>,
     ran: RefCell<Vec<String>>,
     statuses: RefCell<Vec<&'static str>>,
+    contents: RefCell<Vec<String>>,
     counter: Cell<u8>,
     /// A auditoria falha entre a autorização e o resultado.
     pub breaks_while_running: bool,
@@ -71,6 +75,7 @@ impl SessionStore for World {
 
     fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
         self.statuses.borrow_mut().push(step.status.as_str());
+        self.contents.borrow_mut().push(step.content.clone());
         Ok(())
     }
 
@@ -94,14 +99,21 @@ impl ApprovalPrompt for World {
 
 impl World {
     pub fn new(test: &str, answer: Answer) -> Self {
-        let audit_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("loop_{test}"));
-        let _ = fs::remove_dir_all(&audit_dir);
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("loop_{test}"));
+        let _ = fs::remove_dir_all(&base);
+        let project = base.join("projeto");
+        fs::create_dir_all(project.join(".git/hooks")).unwrap();
+        fs::write(project.join(".env"), "SENHA=1").unwrap();
+        fs::write(project.join("a.rs"), "a - b").unwrap();
         Self {
-            audit_dir,
+            audit_dir: base.join("auditoria"),
+            base,
+            project,
             answer,
             replies: RefCell::default(),
             ran: RefCell::default(),
             statuses: RefCell::default(),
+            contents: RefCell::default(),
             counter: Cell::new(0),
             breaks_while_running: false,
         }
@@ -117,11 +129,14 @@ impl World {
         *self.replies.borrow_mut() = actions.iter().rev().map(|a| (*a).to_owned()).collect();
         let clock = ManualClock::new(Timestamp::from_millis(1_798_416_000_000));
         let audit = SqliteAuditLog::open(&self.audit_dir).unwrap();
-        let rules = Rules {
-            workspace: "/home/u/p".to_owned(),
-            home: "/home/u".to_owned(),
-            allowed_programs: vec!["cargo".to_owned(), "git".to_owned()],
-        };
+        let config = Config::parse(&format!(
+            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
+            "a".repeat(64)
+        ))
+        .unwrap();
+        let home = Path::new("/home/u");
+        let (files, rules) =
+            project::open(&self.project, home, &self.base.join("copias"), &config).unwrap();
         let guard = PolicyBridge(Policy::new(rules, self, &audit, &clock));
         let definition = ToolDefinition {
             name: "run_command".parse().unwrap(),
@@ -129,7 +144,11 @@ impl World {
             input_schema: "{}".to_owned(),
         };
         let tools = GuardedTools(ToolService {
-            tools: vec![Box::new(FakeCommand(self, definition))],
+            tools: {
+                let mut tools = files.tools().unwrap();
+                tools.push(Box::new(FakeCommand(self, definition)));
+                tools
+            },
             guard: &guard,
             clock: &clock,
         });
@@ -157,6 +176,10 @@ impl World {
 
     pub fn statuses(&self) -> Vec<&'static str> {
         self.statuses.borrow().clone()
+    }
+
+    pub fn contents(&self) -> Vec<String> {
+        self.contents.borrow().clone()
     }
 
     pub fn audited(&self) -> Vec<String> {

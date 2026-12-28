@@ -18,6 +18,7 @@ jarvis-kernel.workspace = true
 jarvis-policy-adapters.workspace = true
 jarvis-policy-core.workspace = true
 jarvis-telemetry.workspace = true
+jarvis-tools-adapters.workspace = true
 jarvis-tools-core.workspace = true
 metrics.workspace = true
 serde.workspace = true

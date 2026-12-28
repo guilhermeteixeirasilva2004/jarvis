@@ -37,8 +37,8 @@ O núcleo transforma em ação interna:
 | `description` | inglês, até 200 caracteres; de MCP, cortada nesse limite |
 | `input_schema` | JSON Schema; objeto, sem campos extras, até 5 campos nas próprias |
 | `effects(argumentos)` | valida os argumentos e lista tudo que a ação vai tocar, sem efeito nenhum; lista vazia é R5 |
-| `timeout_ms` | obrigatório |
-| `max_output_bytes` | obrigatório |
+| tempo | quem executa processo tem limite de tempo; ferramenta de arquivo é limitada por tamanho e quantidade |
+| saída | cortada em `max_tool_output_bytes`, com aviso de quanto faltou e como continuar |
 | `idempotent` | se pode repetir sozinha depois de falha |
 
 ## 3. Resultado de ferramenta
@@ -90,7 +90,7 @@ O núcleo transforma em ação interna:
 | `ask` | mostra a ação exata e espera |
 | `deny` | devolve `denied_by_policy` |
 
-`Permission` contém `action_id`, `arguments_hash` e validade de 60 s. É de uso único, não serializável e só pode ser criada em `tools/core`.
+`Permission` contém `action_id`, `arguments_hash` e validade de 60 s. Leva também os efeitos autorizados: a ferramenta age sobre esses caminhos, já com links resolvidos, e não sobre o texto dos argumentos. É de uso único, não serializável e só pode ser criada em `tools/core`.
 
 Respostas à pergunta: **sim** (só esta ação), **não** (volta `denied_by_user`), **parar** (encerra a tarefa com `denied`). Sem resposta em 5 minutos conta como não.
 

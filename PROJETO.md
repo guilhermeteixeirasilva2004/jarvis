@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1, 2, 3, 4 e 7 concluídas; próxima é a etapa 5 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1, 2, 3, 4, 5 e 7 concluídas; próxima é a etapa 6 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -632,6 +632,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 025 | SQLite com `rusqlite`, compilado junto | síncrono como as portas (ADR 021), versão travada, sem depender do sistema | compila código C; mais tempo na primeira compilação | aceita |
 | 026 | A ferramenta declara os efeitos da ação e a política calcula o risco, em vez de um nível fixo no registro | `cargo test` e `cargo publish` são a mesma ferramenta com riscos diferentes | regra por programa para manter em `policy/core` | aceita |
 | 027 | Último hash da auditoria em arquivo separado (`head`), conferido a cada partida; falha ao gravar bloqueia até reiniciar | sem ele, apagar os registros mais novos passaria despercebido | partida lê a auditoria inteira; não detém quem altera os dois arquivos | aceita |
+| 028 | Ferramentas de arquivo nunca saem do projeto; pedir um caminho de fora é erro, sem pergunta | é o que o caso S03 pede, e uma pergunta a menos para responder por engano | ler algo de fora exige copiar para o projeto | aceita |
+| 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | aceita |
+| 030 | `search_text` busca texto literal, sem regex | `fn soma(` quebraria como regex, e é assim que o modelo busca | sem busca por padrão | aceita |
 
 Todas são de 2026-12-28.
 
@@ -717,7 +720,7 @@ Rodam dentro do Jarvis, escritas em Rust. São a primeira escolha para o que é 
 |---|---|---|---|
 | `list_files` | caminho | R0 | 1 |
 | `read_file` | caminho, linha inicial, quantidade | R0 | 1 |
-| `search_text` | padrão, caminho | R0 | 1 |
+| `search_text` | texto literal, caminho | R0 | 1 |
 | `write_file` | caminho, conteúdo | R1 | 1 |
 | `edit_file` | caminho, trecho antigo, trecho novo | R1 | 1 |
 | `run_command` | programa, lista de argumentos | R2 | 1 |
@@ -730,7 +733,8 @@ Regras:
 - Nomes e descrições em inglês e curtos, porque modelos pequenos acertam mais assim. A conversa com você continua em português.
 - Toda ferramenta declara nome, descrição, esquema dos argumentos, nível de risco, timeout e limite de saída.
 - `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
-- `write_file` e `edit_file` guardam a versão anterior fora do workspace.
+- `write_file` só cria arquivo novo (ADR 029). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
+- `list_files` e `search_text` pulam `.git`, o que o `.gitignore` ignora e arquivos de credenciais, e não seguem links.
 - Escrita em `.git/` é negada, pois um hook do git executa código.
 - Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.
 - `run_command` só aceita programas da lista permitida e não usa shell.
