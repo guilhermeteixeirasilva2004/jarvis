@@ -27,6 +27,14 @@ modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8
         -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
         -ngl 99 -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
 
+# O mesmo modelo só na RAM e no processador, bem mais lento. Desligue o outro
+# antes: os dois usam a mesma porta.
+modelo-ram arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080" nucleos="10":
+    LD_LIBRARY_PATH="{{ llama }}/llama-b13758" \
+    "{{ llama }}/llama-b13758/llama-server" --device none -t "{{ nucleos }}" \
+        -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
+        -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
+
 # Conversa com o Jarvis em um projeto; ele altera os arquivos de lá.
 # Precisa do `just modelo` ligado em outro terminal.
 conversar pasta:

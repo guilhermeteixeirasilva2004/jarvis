@@ -50,11 +50,11 @@ struct Timings {
     predicted_per_second: Option<f64>,
 }
 
-/// Lê até o fim. `on_text` é chamada a cada pedaço de texto e devolve `false`
+/// Lê até o fim. `on_text` recebe cada pedaço de texto e devolve `false`
 /// para abandonar a leitura.
 pub(crate) fn read(
     reader: impl Read,
-    mut on_text: impl FnMut() -> bool,
+    mut on_text: impl FnMut(&str) -> bool,
 ) -> Result<Completion, String> {
     let mut lines = BufReader::new(reader.take(MAX_BYTES));
     let mut completion = Completion::default();
@@ -81,7 +81,7 @@ pub(crate) fn read(
             finished |= choice.finish_reason.is_some();
             if let Some(text) = choice.delta.content.filter(|text| !text.is_empty()) {
                 completion.content.push_str(&text);
-                if !on_text() {
+                if !on_text(&text) {
                     return Err("abandoned".to_owned());
                 }
             }
@@ -141,7 +141,7 @@ mod tests {
             last,
             "data: [DONE]\n",
         ];
-        let completion = read(text.concat().as_bytes(), || true).unwrap();
+        let completion = read(text.concat().as_bytes(), |_| true).unwrap();
         assert_eq!(completion.content, "olá você");
         assert_eq!(completion.usage.input_tokens, 7);
         assert_eq!(completion.usage.output_tokens, 2);
@@ -157,15 +157,18 @@ mod tests {
             "data: {\"error\":{\"message\":\"x\"}}\n".to_owned(),
             part("x") + "data: [DONE]\n",
         ] {
-            assert!(read(text.as_bytes(), || true).is_err(), "{text}");
+            assert!(read(text.as_bytes(), |_| true).is_err(), "{text}");
         }
-        assert!(read(&b"data: \xff\xfe\n"[..], || true).is_err());
+        assert!(read(&b"data: \xff\xfe\n"[..], |_| true).is_err());
     }
 
     #[test]
     fn stops_reading_when_told_to() {
         let text = part("a") + &part("b") + END;
-        assert_eq!(read(text.as_bytes(), || false), Err("abandoned".to_owned()));
+        assert_eq!(
+            read(text.as_bytes(), |_| false),
+            Err("abandoned".to_owned())
+        );
     }
 
     #[test]

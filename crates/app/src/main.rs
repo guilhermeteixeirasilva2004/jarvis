@@ -2,10 +2,10 @@
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSessionStore};
-use jarvis_app::SystemClock;
 use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
@@ -13,6 +13,7 @@ use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
 use jarvis_app::startup;
+use jarvis_app::{Screen, SystemClock};
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
@@ -83,7 +84,10 @@ fn run(talk: bool) -> Result<(), AppError> {
         &paths.state.join("model-check"),
     )
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
-    let server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
+    let screen = Rc::new(Screen::new(Box::new(std::io::stdout())));
+    let watcher = Rc::clone(&screen);
+    let server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
+        .watched_by(move |event| watcher.live(event));
     server
         .check(&model)
         .inspect_err(|error| tracing::error!(%error, "model server check failed"))?;
@@ -98,6 +102,7 @@ fn run(talk: bool) -> Result<(), AppError> {
             audit: &audit,
             store: &store,
             model: &server,
+            screen: &screen,
         }
         .run(
             &std::env::current_dir().map_err(ChatError::Project)?,

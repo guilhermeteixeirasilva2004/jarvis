@@ -1,12 +1,14 @@
+use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use jarvis_agent_adapters::{LlamaServer, LlamaSettings, Retry};
+use jarvis_agent_adapters::{Live, LlamaServer, LlamaSettings, Retry};
 use jarvis_agent_core::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelReply, ModelRequest,
     ModelRole, ToolSpec,
@@ -167,6 +169,15 @@ impl Client {
         Self {
             server: LlamaServer::new(settings, Arc::new(SteppingClock(AtomicU64::new(0)))),
         }
+    }
+
+    /// Guarda o que apareceria na tela.
+    pub fn watched(server: &FakeServer) -> (Self, Rc<RefCell<Vec<Live>>>) {
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let seen = Rc::clone(&events);
+        let client = Self::new(server).server;
+        let server = client.watched_by(move |event| seen.borrow_mut().push(event.clone()));
+        (Self { server }, events)
     }
 
     pub fn ask(&self) -> Result<ModelReply, ModelError> {

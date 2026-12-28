@@ -10,10 +10,12 @@ pub mod notes;
 pub mod paths;
 pub mod project;
 mod remember;
+mod screen;
 pub mod startup;
 mod system_clock;
 
 pub use bridges::{GuardedTools, PolicyBridge};
 pub use conversation::Conversation;
 pub use remember::Remember;
+pub use screen::Screen;
 pub use system_clock::SystemClock;

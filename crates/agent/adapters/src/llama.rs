@@ -12,6 +12,7 @@ use jarvis_kernel::Clock;
 use serde::Deserialize;
 
 use crate::breaker::Breaker;
+use crate::live::{Live, Reader};
 use crate::stream::{self, Completion};
 use crate::{request, request::InvalidSchema};
 
@@ -67,7 +68,11 @@ pub struct LlamaServer {
     agent: ureq::Agent,
     clock: Arc<dyn Clock>,
     breaker: Mutex<Breaker>,
+    watcher: Option<Watcher>,
 }
+
+/// Quem acompanha a resposta sendo escrita. Roda na thread do pedido.
+type Watcher = Box<dyn Fn(&Live)>;
 
 /// Por que uma tentativa falhou.
 enum Failure {
@@ -87,7 +92,7 @@ impl Drop for AbandonOnDrop {
 }
 
 enum Event {
-    FirstText,
+    Text(String),
     Finished(Result<Completion, Failure>),
 }
 
@@ -108,6 +113,9 @@ impl LlamaServer {
             .timeout_connect(Some(settings.connect_timeout))
             .http_status_as_error(false)
             .max_redirects(0)
+            // Uma conexão guardada pode já ter sido fechada pelo servidor, e
+            // descobrir isso gastaria uma tentativa.
+            .max_idle_connections(0)
             // Sem isto, uma variável como HTTP_PROXY tiraria o pedido da máquina.
             .proxy(None)
             .build()
@@ -117,6 +125,20 @@ impl LlamaServer {
             agent,
             clock,
             breaker: Mutex::default(),
+            watcher: None,
+        }
+    }
+
+    /// Chama `watcher` a cada pedaço das próximas respostas.
+    #[must_use]
+    pub fn watched_by(mut self, watcher: impl Fn(&Live) + 'static) -> Self {
+        self.watcher = Some(Box::new(watcher));
+        self
+    }
+
+    fn tell(&self, event: &Live) {
+        if let Some(watcher) = &self.watcher {
+            watcher(event);
         }
     }
 
@@ -212,7 +234,10 @@ impl LlamaServer {
         budget: Duration,
         limits: CallLimits<'_>,
     ) -> Result<Completion, Failure> {
-        let (sender, events) = mpsc::sync_channel(2);
+        self.tell(&Live::Started);
+        let mut reader = Reader::default();
+        let mut first = true;
+        let (sender, events) = mpsc::sync_channel(64);
         let started = self.clock.monotonic();
         let post = self
             .agent
@@ -244,11 +269,24 @@ impl LlamaServer {
                 return Err(Failure::Permanent("timed out".to_owned()));
             }
             match events.recv_timeout(TICK) {
-                Ok(Event::FirstText) => {
-                    metrics::histogram!("jarvis_llm_ttft_seconds", "model" => self.label())
-                        .record(elapsed.as_secs_f64());
+                Ok(Event::Text(text)) => {
+                    if std::mem::take(&mut first) {
+                        metrics::histogram!("jarvis_llm_ttft_seconds", "model" => self.label())
+                            .record(elapsed.as_secs_f64());
+                    }
+                    if let Some(event) = reader.push(&text) {
+                        self.tell(&event);
+                    }
                 }
-                Ok(Event::Finished(result)) => return result,
+                Ok(Event::Finished(result)) => {
+                    if let Ok(completion) = &result {
+                        self.tell(&Live::Finished {
+                            reading: completion.prompt_per_second,
+                            writing: completion.generated_per_second,
+                        });
+                    }
+                    return result;
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
                     return Err(Failure::Transient("the reader stopped".to_owned()));
@@ -351,12 +389,9 @@ fn perform(
             Failure::Permanent(reason)
         });
     }
-    let mut first = true;
-    stream::read(response.into_body().into_reader(), || {
-        if std::mem::take(&mut first) {
-            let _ = events.send(Event::FirstText);
-        }
-        !abandoned.load(Ordering::Relaxed)
+    stream::read(response.into_body().into_reader(), |text| {
+        // Se ninguém mais escuta, o envio falha e a leitura para.
+        !abandoned.load(Ordering::Relaxed) && events.send(Event::Text(text.to_owned())).is_ok()
     })
     .map_err(Failure::Transient)
 }

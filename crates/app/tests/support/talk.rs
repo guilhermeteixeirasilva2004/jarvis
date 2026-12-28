@@ -1,6 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 
 use jarvis_agent_adapters::SqliteSessionStore;
@@ -9,7 +11,7 @@ use jarvis_agent_core::{
     ModelOutput, ModelReply, ModelRequest, Ports, Randomness, StopReason, Usage,
 };
 use jarvis_app::chat::converse;
-use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, database};
+use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, Screen, database};
 use jarvis_kernel::{ManualClock, SessionId, Timestamp};
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::SqliteAuditLog;
@@ -26,6 +28,18 @@ pub struct World {
     asked: RefCell<Vec<String>>,
     status_when_asked: RefCell<Vec<String>>,
     counter: Cell<u8>,
+}
+
+struct Shared(Rc<RefCell<Vec<u8>>>);
+
+impl Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Uma sessão aberta.
@@ -99,9 +113,14 @@ impl Talk<'_> {
             keyboard.send((*line).to_owned()).unwrap();
         }
         drop(keyboard);
-        let mut screen = Vec::new();
-        converse(&self.conversation, &typed, &mut screen).unwrap();
-        String::from_utf8(screen).unwrap()
+        let screen = Rc::new(RefCell::default());
+        converse(
+            &self.conversation,
+            &typed,
+            &Screen::new(Box::new(Shared(Rc::clone(&screen)))),
+        )
+        .unwrap();
+        String::from_utf8(screen.take()).unwrap()
     }
 
     /// O que o modelo leu por último, sem as instruções.

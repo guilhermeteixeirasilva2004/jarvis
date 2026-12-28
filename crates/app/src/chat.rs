@@ -1,6 +1,6 @@
 //! `jarvisd conversar`: pedidos digitados no terminal, no projeto da pasta atual.
 
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -20,11 +20,11 @@ use jarvis_tools_core::ToolService;
 use crate::config::Config;
 use crate::paths::Paths;
 use crate::project::Project;
-use crate::{Conversation, GuardedTools, PolicyBridge, Remember};
+use crate::screen::visible;
+use crate::{Conversation, GuardedTools, PolicyBridge, Remember, Screen};
 
 /// Linhas coladas chegam juntas; esta pausa separa um pedido do próximo.
 const PASTE_GAP: Duration = Duration::from_millis(60);
-const MAX_ARGUMENTS: usize = 300;
 const MAX_ERROR: usize = 600;
 
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +51,7 @@ pub struct Chat<'a> {
     pub audit: &'a SqliteAuditLog,
     pub store: &'a SqliteSessionStore,
     pub model: &'a dyn ModelGateway,
+    pub screen: &'a Screen,
 }
 
 impl Chat<'_> {
@@ -59,12 +60,12 @@ impl Chat<'_> {
         let project =
             Project::open(directory, self.paths, self.config).map_err(ChatError::Project)?;
         let workspace = project.rules.workspace.clone();
-        let mut screen = io::stdout();
-        writeln!(screen, "Projeto: {}", escape_for_terminal(&workspace))?;
+        let screen = self.screen;
+        screen.line(&format!("Projeto: {}", escape_for_terminal(&workspace)));
         if let Err(error) = &project.commands {
-            writeln!(screen, "Sem sandbox, nenhum programa vai rodar: {error}")?;
+            screen.line(&format!("Sem sandbox, nenhum programa vai rodar: {error}"));
         }
-        writeln!(screen, "Digite um pedido, ou \"sair\".")?;
+        screen.line("Digite um pedido, ou \"sair\".");
 
         let memory = SqliteMemoryStore::open(&self.paths.database)?;
         let prompt = TerminalPrompt::new(
@@ -99,7 +100,7 @@ impl Chat<'_> {
                 ports: Ports {
                     model: self.model,
                     tools: &tools,
-                    store: &ShowSteps(self.store),
+                    store: &ShowSteps(self.store, screen),
                     clock: self.clock,
                     random: &random,
                 },
@@ -110,7 +111,7 @@ impl Chat<'_> {
             memory: &memory,
             project: workspace,
         };
-        converse(&conversation, lines, &mut screen)?;
+        converse(&conversation, lines, screen)?;
         Ok(())
     }
 }
@@ -119,13 +120,13 @@ impl Chat<'_> {
 pub fn converse(
     conversation: &Conversation<'_>,
     lines: &Receiver<String>,
-    screen: &mut dyn Write,
+    screen: &Screen,
 ) -> io::Result<()> {
     loop {
-        write!(screen, "\nvocê> ")?;
-        screen.flush()?;
+        screen.ask()?;
         let Ok(mut request) = lines.recv() else {
-            return writeln!(screen);
+            screen.line("");
+            return Ok(());
         };
         while let Ok(line) = lines.recv_timeout(PASTE_GAP) {
             request.push('\n');
@@ -139,21 +140,13 @@ pub fn converse(
         }
         let text = match conversation.ask(request, &CancelToken::default()) {
             Ok(report) => match report.answer {
-                Some(answer) => safe_lines(&answer),
+                Some(answer) => answer,
                 None => format!("[parou: {}]", explain(report.reason)),
             },
             Err(error) => format!("[pedido grande demais: {error}]"),
         };
-        writeln!(screen, "\njarvis> {text}")?;
+        screen.finish(&text);
     }
-}
-
-/// O texto vem do modelo ou de um arquivo: só a quebra de linha passa.
-fn safe_lines(text: &str) -> String {
-    text.lines()
-        .map(|line| escape_for_terminal(&line.replace('\t', "    ")))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn shorten(text: &str, limit: usize) -> String {
@@ -179,20 +172,7 @@ const fn explain(reason: StopReason) -> &'static str {
 }
 
 /// Mostra cada passo na hora, além de salvar.
-struct ShowSteps<'a>(&'a SqliteSessionStore);
-
-/// A ação, antes de executar.
-fn started(step: &StepRecord) -> String {
-    step.action.as_ref().map_or_else(String::new, |action| {
-        let arguments = shorten(action.proposal.arguments.as_json(), MAX_ARGUMENTS);
-        format!(
-            "  {}. {} {}",
-            step.step,
-            action.proposal.tool,
-            escape_for_terminal(&arguments)
-        )
-    })
-}
+struct ShowSteps<'a>(&'a SqliteSessionStore, &'a Screen);
 
 /// O resultado. Resposta final não aparece aqui, e sim depois de `jarvis>`.
 fn finished(step: &StepRecord) -> Option<String> {
@@ -205,13 +185,8 @@ fn finished(step: &StepRecord) -> Option<String> {
         StepStatus::Tool(ToolStatus::Error) => "erro",
         StepStatus::Rejected => "não executada",
     };
-    let detail = safe_lines(&shorten(&step.content, MAX_ERROR)).replace('\n', "\n     ");
+    let detail = visible(shorten(&step.content, MAX_ERROR).trim_end(), "     ");
     Some(format!("     {result}: {detail}"))
-}
-
-fn show(text: &str) {
-    // Uma tela fechada não pode derrubar a tarefa no meio.
-    let _ = writeln!(io::stdout(), "{text}");
 }
 
 impl SessionStore for ShowSteps<'_> {
@@ -224,15 +199,13 @@ impl SessionStore for ShowSteps<'_> {
     }
 
     fn begin(&self, step: &StepRecord) -> Result<(), StoreError> {
-        self.0.begin(step)?;
-        show(&started(step));
-        Ok(())
+        self.0.begin(step)
     }
 
     fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
         self.0.append(step)?;
         if let Some(text) = finished(step) {
-            show(&text);
+            self.1.line(&text);
         }
         Ok(())
     }
@@ -250,34 +223,20 @@ impl SessionStore for ShowSteps<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_agent_core::{Action, ProposedAction, Usage};
-    use jarvis_kernel::ActionId;
+    use jarvis_agent_core::Usage;
 
     #[test]
-    fn steps_are_shown_short_and_without_control_characters() {
-        let at = Timestamp::from_millis(1);
-        let task = TaskId::from_parts(at, [1; 10]);
-        let json = format!(
-            r#"{{"tool":"read_file","arguments":{{"path":"{}\u202e"}}}}"#,
-            "x".repeat(250)
-        );
+    fn results_are_shown_short_and_without_control_characters() {
         let mut step = StepRecord {
-            task,
+            task: TaskId::from_parts(Timestamp::from_millis(1), [1; 10]),
             step: 2,
-            action: Some(Action {
-                id: ActionId::from_parts(at, [1; 10]),
-                task,
-                step: 2,
-                proposal: ProposedAction::parse(&json).unwrap(),
-            }),
+            action: None,
             status: StepStatus::Tool(ToolStatus::Error),
             content: format!("a\n\u{1b}[2J{}", "y".repeat(900)),
             artifact: None,
             usage: Usage::default(),
             duration: Duration::from_millis(1_500),
         };
-        assert!(started(&step).starts_with("  2. read_file {\"path\":\"xxx"));
-        assert!(!started(&step).contains('\u{202e}'));
         let error = finished(&step).unwrap();
         assert!(error.starts_with("     erro: a\n     \\u{1b}[2Jyyy") && error.ends_with('…'));
         step.status = StepStatus::Tool(ToolStatus::Ok);

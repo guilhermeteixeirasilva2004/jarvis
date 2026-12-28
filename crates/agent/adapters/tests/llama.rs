@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use jarvis_agent_adapters::CheckError;
+use jarvis_agent_adapters::{CheckError, Live};
 use jarvis_agent_core::{CancelToken, ModelError, ModelOutput, ProposedAction};
 use support::{Client, FakeServer, Reply, answer, bad_request, props, unavailable};
 
@@ -130,4 +130,26 @@ fn check_compares_model_and_window() {
     assert!(matches!(result, Err(CheckError::SmallWindow { .. })));
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::Offline(..))));
+}
+
+#[test]
+fn the_reply_can_be_watched_and_each_attempt_starts_over() {
+    let server = FakeServer::start([Reply::Close, answer(r#"{"answer":"olá"}"#)]);
+    let (client, events) = Client::watched(&server);
+    assert_eq!(
+        client.ask().unwrap().output,
+        ModelOutput::Text("olá".to_owned())
+    );
+    assert_eq!(
+        *events.borrow(),
+        [
+            Live::Started,
+            Live::Started,
+            Live::Answer("olá".to_owned()),
+            Live::Finished {
+                reading: None,
+                writing: None
+            },
+        ]
+    );
 }
