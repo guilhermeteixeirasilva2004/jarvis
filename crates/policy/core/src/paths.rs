@@ -113,7 +113,9 @@ pub(crate) fn reaches_forbidden(rules: &Rules, text: &str) -> bool {
             .any(|piece| classify(rules, piece, Access::Read) == Risk::R5)
 }
 
-fn mentions_secret(text: &str) -> bool {
+/// O texto cita um arquivo ou pasta de credenciais?
+#[must_use]
+pub fn mentions_secret(text: &str) -> bool {
     pieces(text).flat_map(|piece| piece.split('/')).any(|name| {
         let name = name.to_ascii_lowercase();
         SECRET_NAMES.contains(&name.as_str()) || is_env_file(&name)
