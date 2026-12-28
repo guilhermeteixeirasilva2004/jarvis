@@ -119,3 +119,26 @@ fn typed_requests_are_answered_until_the_user_leaves() {
     });
     assert_eq!(world.count("agent_tasks"), 1);
 }
+
+#[test]
+fn ctrl_c_cancels_the_task_and_a_second_one_leaves() {
+    let world = World::new("ctrl_c", Answer::Yes);
+    let results = "SELECT group_concat(stop_reason) FROM agent_tasks";
+    world.talk(1, "a", |talk| {
+        // O que já estava digitado não vira um pedido depois do cancelamento.
+        let screen = talk.type_and_press(&["um"], &[1]);
+        assert_eq!(screen.matches("[parou: cancelado por você]").count(), 1);
+        assert_eq!(screen.matches("você> ").count(), 1 + 1, "{screen}");
+    });
+    assert_eq!(world.text(results), "cancelled");
+    world.talk(2, "a", |talk| {
+        let screen = talk.type_and_press(&["três"], &[2]);
+        assert!(screen.contains("cancelado por você"));
+        assert_eq!(screen.matches("você> ").count(), 1, "{screen}");
+    });
+    assert_eq!(world.text(results), "cancelled,cancelled");
+    world.talk(3, "a", |talk| {
+        talk.type_lines(&["quatro"]);
+        assert!(talk.press_leaves(), "a tarefa já tinha acabado");
+    });
+}

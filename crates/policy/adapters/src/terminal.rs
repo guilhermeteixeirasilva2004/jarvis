@@ -68,6 +68,7 @@ impl<'a> TerminalPrompt<'a> {
     fn wait(&self, started: Duration, is_cancelled: &dyn Fn() -> bool) -> io::Result<Answer> {
         loop {
             if is_cancelled() {
+                self.show("\n")?;
                 return Ok(Answer::No);
             }
             if self.clock.monotonic().saturating_sub(started) >= self.timeout {

@@ -6,6 +6,7 @@ pub mod config;
 mod conversation;
 pub mod database;
 pub mod gpu;
+mod interrupts;
 pub mod memory;
 pub mod model_file;
 pub mod notes;
@@ -19,6 +20,7 @@ pub mod undo;
 
 pub use bridges::{GuardedTools, PolicyBridge};
 pub use conversation::Conversation;
+pub use interrupts::Interrupts;
 pub use remember::Remember;
 pub use screen::Screen;
 pub use system_clock::SystemClock;

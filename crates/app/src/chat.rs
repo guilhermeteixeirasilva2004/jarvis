@@ -2,13 +2,13 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use jarvis_agent_adapters::{SessionError, SqliteSessionStore, SystemRandom};
 use jarvis_agent_core::{
-    Agent, CancelToken, ModelGateway, PastTask, Ports, Randomness, SessionStore, StepRecord,
-    StepStatus, StopReason, StoreError, TaskRecord, ToolStatus,
+    Agent, ModelGateway, PastTask, Ports, Randomness, SessionStore, StepRecord, StepStatus,
+    StopReason, StoreError, TaskRecord, ToolStatus,
 };
 use jarvis_kernel::{Clock, SessionId, TaskId, Timestamp, ToolNameError};
 use jarvis_memory_adapters::SqliteMemoryStore;
@@ -23,10 +23,12 @@ use crate::paths::Paths;
 use crate::project::Project;
 use crate::screen::visible;
 use crate::undo::changed;
-use crate::{Conversation, GuardedTools, PolicyBridge, Remember, Screen};
+use crate::{Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen};
 
 /// Linhas coladas chegam juntas; esta pausa separa um pedido do próximo.
 const PASTE_GAP: Duration = Duration::from_millis(60);
+/// De quanto em quanto tempo a espera por um pedido confere o Ctrl+C.
+const POLL: Duration = Duration::from_millis(50);
 const MAX_ERROR: usize = 600;
 
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +56,7 @@ pub struct Chat<'a> {
     pub store: &'a SqliteSessionStore,
     pub model: &'a dyn ModelGateway,
     pub screen: &'a Screen,
+    pub interrupts: &'a Interrupts,
 }
 
 impl Chat<'_> {
@@ -67,7 +70,7 @@ impl Chat<'_> {
         if let Err(error) = &project.commands {
             screen.line(&format!("Sem sandbox, nenhum programa vai rodar: {error}"));
         }
-        screen.line("Digite um pedido, ou \"sair\".");
+        screen.line("Digite um pedido, ou \"sair\". Ctrl+C cancela a tarefa.");
 
         let memory = SqliteMemoryStore::open(&self.paths.database)?;
         let prompt = TerminalPrompt::new(
@@ -113,20 +116,21 @@ impl Chat<'_> {
             memory: &memory,
             project: workspace,
         };
-        converse(&conversation, lines, screen)?;
+        converse(&conversation, lines, screen, self.interrupts)?;
         Ok(())
     }
 }
 
-/// Lê pedidos até `sair` ou o fim da entrada.
+/// Lê pedidos até `sair`, o fim da entrada ou um Ctrl+C sem tarefa.
 pub fn converse(
     conversation: &Conversation<'_>,
     lines: &Receiver<String>,
     screen: &Screen,
+    interrupts: &Interrupts,
 ) -> io::Result<()> {
-    loop {
+    while !interrupts.is_leaving() {
         screen.ask()?;
-        let Ok(mut request) = lines.recv() else {
+        let Some(mut request) = next_line(lines, interrupts) else {
             screen.line("");
             return Ok(());
         };
@@ -140,15 +144,34 @@ pub fn converse(
             "sair" => return Ok(()),
             _ => {}
         }
-        let text = match conversation.ask(request, &CancelToken::default()) {
+        let task = interrupts.begin_task();
+        let result = conversation.ask(request, &task);
+        interrupts.end_task();
+        if task.is_cancelled() {
+            // O que foi digitado antes de cancelar não vira o próximo pedido.
+            while lines.try_recv().is_ok() {}
+        }
+        match result {
             Ok(report) => match report.answer {
-                Some(answer) => answer,
-                None => format!("[parou: {}]", explain(report.reason)),
+                Some(answer) => screen.finish(&answer),
+                None => screen.stop(&format!("parou: {}", explain(report.reason))),
             },
-            Err(error) => format!("[pedido grande demais: {error}]"),
-        };
-        screen.finish(&text);
+            Err(error) => screen.stop(&format!("pedido grande demais: {error}")),
+        }
     }
+    Ok(())
+}
+
+/// `None` se é hora de sair.
+fn next_line(lines: &Receiver<String>, interrupts: &Interrupts) -> Option<String> {
+    while !interrupts.is_leaving() {
+        match lines.recv_timeout(POLL) {
+            Ok(line) => return Some(line),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    None
 }
 
 fn shorten(text: &str, limit: usize) -> String {
@@ -171,7 +194,7 @@ const fn explain(reason: StopReason) -> &'static str {
              placa para voltar. Feche o que usa a placa de vídeo e rode `just modelo`"
         }
         StopReason::Denied => "interrompido por você",
-        StopReason::Cancelled => "cancelado",
+        StopReason::Cancelled => "cancelado por você",
         StopReason::InternalError => "erro interno; veja os logs e reinicie",
     }
 }

@@ -175,6 +175,40 @@ fn cancelling_stops_the_program() {
     assert!(started.elapsed() < Duration::from_secs(15));
 }
 
+/// O terminal manda o Ctrl+C para o grupo inteiro. No mesmo grupo, o programa
+/// morreria antes de o Jarvis cancelar, e pareceria uma falha dele.
+#[test]
+fn a_program_does_not_receive_the_ctrl_c_of_the_terminal() {
+    let project = Project::with_commands("cmd_group", LONG);
+    let go = project.root().join("siga");
+    let watcher = std::thread::spawn(move || {
+        let deadline = Instant::now() + LONG;
+        let own = std::process::id().to_string();
+        let groups = loop {
+            assert!(Instant::now() < deadline, "o programa não apareceu");
+            let groups: Vec<_> = fs::read_dir("/proc")
+                .unwrap()
+                .filter_map(|entry| fs::read_to_string(entry.unwrap().path().join("stat")).ok())
+                .filter_map(|stat| {
+                    let fields: Vec<_> = stat.rsplit(')').next()?.split_whitespace().collect();
+                    (fields[1] == own).then(|| fields[2].to_owned())
+                })
+                .collect();
+            if !groups.is_empty() {
+                break groups;
+            }
+        };
+        let stat = fs::read_to_string("/proc/self/stat").unwrap();
+        fs::write(go, "").unwrap();
+        let own_group = stat.rsplit(')').next().unwrap().split_whitespace().nth(2);
+        (groups, own_group.unwrap().to_owned())
+    });
+    let wait = "import os, time\nwhile not os.path.exists('siga'): time.sleep(0.01)";
+    project.python(wait).unwrap();
+    let (groups, own) = watcher.join().unwrap();
+    assert!(!groups.contains(&own), "{groups:?} {own}");
+}
+
 #[test]
 fn memory_and_processes_are_limited() {
     let project = Project::with_commands("cmd_limits", LONG);

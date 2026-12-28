@@ -68,6 +68,13 @@ impl Screen {
         inner.output.flush()
     }
 
+    /// Fecha um pedido que não chegou a uma resposta. O que apareceu até ali não
+    /// conta como uma.
+    pub(crate) fn stop(&self, why: &str) {
+        self.0.borrow_mut().answered = false;
+        self.finish(&format!("[{why}]"));
+    }
+
     /// Fecha o pedido. Só escreve a resposta se ela não apareceu aos poucos.
     pub(crate) fn finish(&self, answer: &str) {
         let mut inner = self.0.borrow_mut();
@@ -198,6 +205,16 @@ mod tests {
             text,
             "  1. a {x\n     y}\n     ok\n  2. b {x\n     y}\n     ok\n"
         );
+    }
+
+    #[test]
+    fn a_cancelled_answer_says_so() {
+        let text = shown(|screen| {
+            screen.live(&Live::Started);
+            screen.live(&Live::Answer("met".to_owned()));
+            screen.stop("parou");
+        });
+        assert_eq!(text, "\njarvis> met\n\njarvis> [parou]\n");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
 use jarvis_app::startup;
-use jarvis_app::{Screen, SystemClock, undo};
+use jarvis_app::{Interrupts, Screen, SystemClock, undo};
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
@@ -131,6 +131,7 @@ fn run(talk: bool) -> Result<(), AppError> {
             store: &store,
             model: &server,
             screen: &screen,
+            interrupts: &Interrupts::listen().map_err(ChatError::Terminal)?,
         }
         .run(
             &std::env::current_dir().map_err(ChatError::Project)?,

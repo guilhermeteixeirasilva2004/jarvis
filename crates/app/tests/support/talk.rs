@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
 
 use jarvis_agent_adapters::SqliteSessionStore;
 use jarvis_agent_core::{
@@ -11,7 +11,9 @@ use jarvis_agent_core::{
     ModelOutput, ModelReply, ModelRequest, Ports, Randomness, StopReason, Usage,
 };
 use jarvis_app::chat::converse;
-use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, Screen, database};
+use jarvis_app::{
+    Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, database,
+};
 use jarvis_kernel::{ManualClock, SessionId, Timestamp};
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::SqliteAuditLog;
@@ -50,6 +52,11 @@ pub struct Talk<'a> {
 
 #[derive(Default)]
 struct Scripted {
+    interrupts: Interrupts,
+    /// Quantos Ctrl+C chegam durante cada resposta, da última para a primeira.
+    presses: RefCell<Vec<u8>>,
+    /// Digita mais uma linha logo antes do primeiro Ctrl+C.
+    keyboard: RefCell<Option<Sender<String>>>,
     replies: RefCell<Vec<String>>,
     seen: RefCell<String>,
 }
@@ -69,6 +76,13 @@ impl ModelGateway for Scripted {
             })
             .collect::<Vec<_>>()
             .join("\n");
+        let presses = self.presses.borrow_mut().pop().unwrap_or(0);
+        if let Some(keyboard) = self.keyboard.take().filter(|_| presses > 0) {
+            keyboard.send("digitado cedo demais".to_owned()).unwrap();
+        }
+        for _ in 0..presses {
+            assert!(!self.interrupts.press());
+        }
         let output = self.replies.borrow_mut().pop().map_or_else(
             || ModelOutput::Text("fim".to_owned()),
             |json| ModelOutput::ToolCall { json },
@@ -106,18 +120,36 @@ impl Talk<'_> {
             .reason
     }
 
+    /// Digita cada linha, com tantos Ctrl+C durante cada resposta do modelo.
+    pub fn type_and_press(&self, lines: &[&str], presses: &[u8]) -> String {
+        *self.model.presses.borrow_mut() = presses.iter().rev().copied().collect();
+        self.type_lines(lines)
+    }
+
+    /// Um Ctrl+C depois de tudo sai da conversa?
+    pub fn press_leaves(&self) -> bool {
+        self.model.interrupts.press();
+        self.model.interrupts.is_leaving()
+    }
+
     /// Digita cada linha e devolve a tela.
     pub fn type_lines(&self, lines: &[&str]) -> String {
         let (keyboard, typed) = channel();
         for line in lines {
             keyboard.send((*line).to_owned()).unwrap();
         }
-        drop(keyboard);
+        // Guardado, o teclado aberto faria a conversa esperar para sempre.
+        if !self.model.presses.borrow().is_empty() {
+            *self.model.keyboard.borrow_mut() = Some(keyboard);
+        } else {
+            drop(keyboard);
+        }
         let screen = Rc::new(RefCell::default());
         converse(
             &self.conversation,
             &typed,
             &Screen::new(Box::new(Shared(Rc::clone(&screen)))),
+            &self.model.interrupts,
         )
         .unwrap();
         String::from_utf8(screen.take()).unwrap()

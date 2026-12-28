@@ -659,6 +659,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 045 | `just modelo` encolhe primeiro o contexto (até 16 mil) e depois as camadas na placa; o `jarvisd` usa a janela que o servidor abriu | liga mesmo com a placa ocupada | a conta foi medida só com o 7B; não volta ao normal sozinho | aceita |
 | 046 | Copiar o projeto antes de cada comando e guardar só o que mudou; `jarvisd desfazer` volta uma ação por vez | um comando R2 podia apagar o projeto sem pergunta e sem cópia | ocupa disco (até 5 GB) e ~0,2 s por comando com 3 mil arquivos; o que mudou depois da ação nunca é sobrescrito | aceita |
 | 047 | Landlock e seccomp dentro do `bwrap`, aplicados pelo próprio `jarvisd` em um modo interno (`landlock` e `seccompiler`) | se o `bwrap` falhar, o comando ainda não sai das pastas dele nem alcança as partes do kernel com mais falhas; um segundo binário poderia ficar desatualizado | exige Linux 6.12 em `x86_64`, senão nenhum comando roda; o seccomp lista o proibido, não o permitido; ~2 ms por comando | aceita; encerra a DT-006 |
+| 048 | Ctrl+C cancela a tarefa; um segundo, ou um sem tarefa, sai (`signal-hook`). Os comandos rodam em outro grupo de processos | o terminal manda o Ctrl+C ao grupo inteiro, e o comando morreria antes de o Jarvis cancelar, parecendo falha | a cópia do projeto, antes de um comando, não é interrompida: com 20 mil arquivos, o cancelamento pode esperar alguns segundos; um terceiro Ctrl+C encerra à força | aceita |
 
 Todas são de 2026-12-28.
 

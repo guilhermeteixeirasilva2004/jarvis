@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -145,6 +146,12 @@ impl Sandbox {
         time_left: Duration,
         is_cancelled: &dyn Fn() -> bool,
     ) -> io::Result<Finished> {
+        if is_cancelled() {
+            return Ok(Finished {
+                end: End::Cancelled,
+                output: Vec::new(),
+            });
+        }
         let deadline = Instant::now() + time_left.min(self.settings.timeout);
         let (mut reader, writer) = io::pipe()?;
         let mut child = {
@@ -155,7 +162,9 @@ impl Sandbox {
                 .env("XDG_RUNTIME_DIR", &self.settings.runtime)
                 .stdin(Stdio::null())
                 .stdout(writer.try_clone()?)
-                .stderr(writer);
+                .stderr(writer)
+                // O Ctrl+C do terminal vai só para o Jarvis, que encerra o programa.
+                .process_group(0);
             // As pontas de escrita fecham aqui; sobram só as do programa.
             command.spawn()?
         };

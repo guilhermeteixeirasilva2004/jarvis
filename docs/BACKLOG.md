@@ -159,6 +159,11 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 - `cargo`, `go` e `python3` seguem funcionando nos testes; na conversa real, o 7B rodou `cargo test`.
 - Mudou para o comando: listar `/` ou a pasta pessoal agora dá "permissão negada". Depuradores (`gdb`, `strace`) e `perf` não funcionam no sandbox.
 
+### Ctrl+C (2026-12-28)
+
+- Na conversa real, com o 7B: cancelar uma resposta, um comando e uma pergunta de permissão levou de 4 a 16 ms (meta: abaixo de 1 s). O arquivo que o comando cancelado criou saiu com `jarvisd desfazer`.
+- Fechar o terminal no meio de um comando não deixa processo rodando.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
