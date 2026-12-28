@@ -124,7 +124,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `PolicyGuard` | `authorize(ação) → decisão e espera por você`, `record_result(ação, deu certo)` | desconhecido é negado; falha interna é negada |
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
 | `AuditLog` | `append(evento)`; abrir já confere a corrente inteira | ordem mantida; adulteração detectada |
-| `SessionStore` | `start_task(tarefa)`, `append(passo)`, `finish_task(tarefa, motivo)`, `load(sessão)` na etapa 8 | o que foi confirmado sobrevive a queda |
+| `SessionStore` | `load(sessão)`, `start_task(tarefa)`, `begin(passo)` antes de executar, `append(passo)`, `finish_task(tarefa, motivo)` | o que foi confirmado sobrevive a queda |
 | `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `delete(id)` | respeita projeto e limite |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
@@ -139,4 +139,4 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 6. Gravar `succeeded` ou `failed`. Falhou a gravação: encerrar a tarefa e bloquear novas ações.
 7. Salvar o passo.
 
-Queda entre 3 e 6 deixa a ação como `unknown`. Ao voltar, o Jarvis não repete: mostra a ação e pergunta.
+Antes do passo 2, a ação já está salva como `unknown`, e o passo 7 a completa. Uma queda no meio deixa essa marca. Ao voltar, o Jarvis não repete: mostra a ação e avisa que ela pode ou não ter acontecido.

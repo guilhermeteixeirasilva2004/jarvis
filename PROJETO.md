@@ -302,7 +302,7 @@ crates/
   policy/{core,adapters}      permissões, aprovações, auditoria
   coding/{core,adapters}      projetos, compilar, testar, git        (fase 2)
   apps/{core,adapters}        softwares de terceiros                 (fase 3)
-  memory/{core,adapters}      sessão e notas; RAG na fase 5
+  memory/{core,adapters}      notas; RAG na fase 5 (a sessão é da porta `SessionStore`, em `agent`)
   telemetry/                  configuração de tracing e métricas
   app/                        composição e binário jarvisd
 cli/                 cliente em Go                                   (fase 5)

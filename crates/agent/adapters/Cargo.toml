@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-agent-adapters"
-description = "Adaptadores do agente: llama-server e aleatoriedade"
+description = "Adaptadores do agente: llama-server, sessões em SQLite e aleatoriedade"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish.workspace = true
 jarvis-agent-core.workspace = true
 jarvis-kernel.workspace = true
 metrics.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

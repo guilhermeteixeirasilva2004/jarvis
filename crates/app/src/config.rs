@@ -80,13 +80,19 @@ pub struct Model {
 }
 
 impl Config {
+    /// Nome do modelo como aparece nas métricas e nas tarefas salvas.
+    #[must_use]
+    pub fn model_name(&self) -> String {
+        self.model.file.trim_end_matches(".gguf").to_owned()
+    }
+
     #[must_use]
     pub fn llama_settings(&self) -> LlamaSettings {
         LlamaSettings {
             address: self.server.address,
             connect_timeout: self.server.connect_timeout,
             request_timeout: self.server.request_timeout,
-            model: self.model.file.trim_end_matches(".gguf").to_owned(),
+            model: self.model_name(),
             temperature: self.model.temperature,
             window_tokens: self.budget.window_tokens,
             retry: Retry::default(),

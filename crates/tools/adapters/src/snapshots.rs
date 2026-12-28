@@ -3,7 +3,9 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use jarvis_kernel::ActionId;
+use jarvis_kernel::{ActionId, Timestamp};
+
+use crate::expire;
 
 /// Versão anterior de cada arquivo editado, fora do projeto. O nome é o ID da
 /// ação; o caminho do arquivo está na auditoria, com o mesmo ID.
@@ -14,6 +16,11 @@ impl Snapshots {
         DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
         fs::set_permissions(dir, Permissions::from_mode(0o700))?;
         Ok(Self(dir.to_owned()))
+    }
+
+    /// Apaga o que é de antes de `cutoff`. Devolve quantos apagou.
+    pub fn delete_before(&self, cutoff: Timestamp) -> io::Result<usize> {
+        expire::delete_before(&self.0, cutoff)
     }
 
     /// `Ok` quer dizer que a cópia já está no disco.

@@ -6,6 +6,7 @@
 |---|---|---|
 | `~/.config/jarvis/config.toml` | configuração | `0600` |
 | `~/.local/share/jarvis/jarvis.db` | sessões, passos, notas | `0600` |
+| `~/.local/share/jarvis/jarvis.db.vN.bak` | cópia feita antes de atualizar o banco da versão N | `0600` |
 | `~/.local/share/jarvis/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
 | `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
 | `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
@@ -41,6 +42,7 @@ CREATE TABLE agent_tasks (
   started_at  TEXT NOT NULL,
   finished_at TEXT
 ) STRICT;
+CREATE INDEX agent_tasks_session ON agent_tasks(session_id, started_at);
 
 CREATE TABLE agent_steps (
   task_id     TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE,
@@ -81,6 +83,8 @@ CREATE TRIGGER memory_notes_au AFTER UPDATE ON memory_notes BEGIN
   INSERT INTO memory_notes_fts(rowid, body) VALUES (new.id, new.body);
 END;
 ```
+
+Um passo que executa algo é gravado como `unknown` antes da ação e completado depois. Tarefa sem `finished_at` na partida foi cortada por uma queda: o Jarvis avisa, encerra com `internal_error` e deixa o passo como `unknown`.
 
 O prefixo da tabela indica o módulo dono. Nenhum outro módulo lê ou escreve nela. `project` nulo significa nota global. IDs de nota são inteiros porque a busca textual exige.
 
@@ -126,7 +130,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 | auditoria | 1 ano |
 | notas | até você apagar |
 
-A limpeza roda ao iniciar e nunca durante uma tarefa.
+A limpeza roda ao iniciar e nunca durante uma tarefa. Sessões contam do fim de cada tarefa; artefatos, do último uso. A da auditoria ainda não existe.
 
 ## 5. Configuração
 

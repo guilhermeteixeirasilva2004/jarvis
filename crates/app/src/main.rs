@@ -3,11 +3,13 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use jarvis_agent_adapters::{CheckError, LlamaServer};
+use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSessionStore};
 use jarvis_app::SystemClock;
 use jarvis_app::config::{Config, ConfigError};
+use jarvis_app::database::{self, DatabaseError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::paths::Paths;
+use jarvis_app::startup;
 use jarvis_kernel::Clock;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
 use jarvis_telemetry::TelemetryError;
@@ -22,6 +24,10 @@ enum AppError {
     Telemetry(#[from] TelemetryError),
     #[error(transparent)]
     Audit(#[from] OpenAuditError),
+    #[error(transparent)]
+    Database(#[from] DatabaseError),
+    #[error(transparent)]
+    Sessions(#[from] SessionError),
     #[error(transparent)]
     ModelFile(#[from] ModelFileError),
     #[error(transparent)]
@@ -40,6 +46,14 @@ fn run() -> Result<(), AppError> {
     // Vem antes de tudo: com a auditoria alterada, o Jarvis não trabalha.
     let _audit = SqliteAuditLog::open(&paths.audit)
         .inspect_err(|error| tracing::error!(%error, "audit check failed"))?;
+
+    database::prepare(&paths.database)
+        .inspect_err(|error| tracing::error!(%error, "database is not usable"))?;
+    let store = SqliteSessionStore::open(&paths.database, config.model_name())?;
+    for task in startup::recover(&store, clock.as_ref())? {
+        eprintln!("{}", startup::warning(&task));
+    }
+    startup::delete_expired(&paths, &store, clock.now());
 
     let model = paths.models.join(&config.model.file);
     model_file::verify(

@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use jarvis_kernel::{TaskId, Timestamp, ToolName};
+use jarvis_kernel::{SessionId, TaskId, Timestamp, ToolName};
 
-use crate::{Action, Execution, ProposedAction, StepRecord, StopReason, TaskRecord};
+use crate::{Action, Execution, PastTask, ProposedAction, StepRecord, StopReason, TaskRecord};
 
 /// Pedido de cancelamento, compartilhado entre a interface e quem executa.
 #[derive(Debug, Clone, Default)]
@@ -43,8 +43,13 @@ pub enum ModelRole {
 pub enum Message {
     System(String),
     User(String),
+    /// Resposta final de um pedido anterior.
+    Answer(String),
     ToolCall(ProposedAction),
-    ToolResult { tool: ToolName, text: String },
+    ToolResult {
+        tool: ToolName,
+        text: String,
+    },
 }
 
 /// Ferramenta como o modelo a vê.
@@ -114,7 +119,13 @@ pub struct StoreError(pub String);
 
 /// O que foi confirmado com `Ok` sobrevive a uma queda.
 pub trait SessionStore {
+    /// Pedidos anteriores da sessão, do mais antigo para o mais novo.
+    fn load(&self, session: SessionId) -> Result<Vec<PastTask>, StoreError>;
     fn start_task(&self, task: &TaskRecord) -> Result<(), StoreError>;
+    /// Chamado antes de uma ação ter efeito, para que uma queda no meio dela
+    /// deixe rastro.
+    fn begin(&self, step: &StepRecord) -> Result<(), StoreError>;
+    /// Salva o passo concluído, no lugar do que `begin` deixou.
     fn append(&self, step: &StepRecord) -> Result<(), StoreError>;
     fn finish_task(
         &self,

@@ -3,6 +3,7 @@
 
 mod artifacts;
 mod commands;
+mod expire;
 mod file_tools;
 mod protect;
 mod read;

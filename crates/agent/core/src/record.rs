@@ -19,6 +19,9 @@ pub struct TaskRecord {
 pub enum StepStatus {
     /// Uma ação foi proposta e teve este resultado.
     Tool(ToolStatus),
+    /// Vai ser executada. Se for isto que ficou salvo, houve uma queda, e não se
+    /// sabe se a ação aconteceu.
+    Unknown,
     /// Resposta inválida, ou ação que o núcleo não deixou executar.
     Rejected,
     /// Resposta final do modelo.
@@ -30,10 +33,19 @@ impl StepStatus {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Tool(status) => status.as_str(),
+            Self::Unknown => "unknown",
             Self::Rejected => "error",
             Self::Final => "final",
         }
     }
+}
+
+/// Pedido anterior da mesma sessão.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PastTask {
+    pub request: String,
+    /// `None` se a tarefa não chegou ao fim.
+    pub answer: Option<String>,
 }
 
 /// Uma volta do laço: toda chamada ao modelo conta como passo.

@@ -52,7 +52,7 @@ impl Project {
     }
 
     pub fn with_limits(test: &str, limits: FileLimits) -> Self {
-        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("tools_{test}"));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("projeto/src")).unwrap();
         fs::create_dir_all(base.join("fora")).unwrap();

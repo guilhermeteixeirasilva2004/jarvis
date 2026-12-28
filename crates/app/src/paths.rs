@@ -4,6 +4,8 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
     pub home: PathBuf,
+    /// Sessões, passos e notas.
+    pub database: PathBuf,
     pub audit: PathBuf,
     pub snapshots: PathBuf,
     pub artifacts: PathBuf,
@@ -20,6 +22,7 @@ impl Paths {
     pub fn new(home: PathBuf, runtime: PathBuf) -> Self {
         let data = home.join(".local/share/jarvis");
         Self {
+            database: data.join("jarvis.db"),
             audit: data.join("audit"),
             snapshots: data.join("snapshots"),
             artifacts: data.join("artifacts"),

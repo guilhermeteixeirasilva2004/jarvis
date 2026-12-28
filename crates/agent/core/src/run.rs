@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Clock, SessionId, TaskId};
 
-use crate::context::{self, Turn};
+use crate::context::{self, Opening, Turn};
 use crate::{
     Action, CallLimits, CancelToken, ContextBudget, Flow, InvalidReply, ModelError, ModelGateway,
     ModelOutput, ModelReply, ModelRequest, ModelRole, PROMPT_VERSION, ProposedAction, Randomness,
@@ -59,6 +59,14 @@ pub struct TaskReport {
     pub answer: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct TaskInput<'a> {
+    pub session: SessionId,
+    pub request: &'a str,
+    /// Notas de memória. Entram como dados, nunca como instruções.
+    pub notes: &'a [String],
+}
+
 /// O pedido nunca é cortado, então um que não cabe é recusado antes de começar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the request does not fit in the model context")]
@@ -67,12 +75,13 @@ pub struct RequestTooLarge;
 impl Agent<'_> {
     pub fn run(
         &self,
-        session: SessionId,
-        request: &str,
+        input: TaskInput<'_>,
         cancel: &CancelToken,
     ) -> Result<TaskReport, RequestTooLarge> {
         let ports = self.ports;
-        if !context::request_fits(self.budget, request, &ports.tools.available()) {
+        let past = ports.store.load(input.session);
+        let opening = Opening::new(input.request, input.notes, past.as_deref().unwrap_or(&[]));
+        if !context::fits(self.budget, &opening, &ports.tools.available()) {
             return Err(RequestTooLarge);
         }
         let task = TaskId::from_parts(ports.clock.now(), ports.random.bytes());
@@ -80,7 +89,7 @@ impl Agent<'_> {
         tracing::info!(prompt_version = PROMPT_VERSION, "task started");
         let mut run = Run {
             agent: self,
-            request,
+            opening,
             cancel,
             task,
             started: ports.clock.monotonic(),
@@ -93,12 +102,13 @@ impl Agent<'_> {
         };
         let record = TaskRecord {
             id: task,
-            session,
-            request: request.to_owned(),
+            session: input.session,
+            request: input.request.to_owned(),
             prompt_version: PROMPT_VERSION,
             started_at: ports.clock.now(),
         };
-        let reason = match ports.store.start_task(&record) {
+        let started = past.and_then(|_| ports.store.start_task(&record));
+        let reason = match started {
             Ok(()) => run.until_stop(),
             Err(error) => store_failed(&error),
         };
@@ -171,7 +181,7 @@ impl History {
 
 struct Run<'a> {
     agent: &'a Agent<'a>,
-    request: &'a str,
+    opening: Opening,
     cancel: &'a CancelToken,
     task: TaskId,
     started: Duration,
@@ -232,7 +242,7 @@ impl Run<'_> {
         let steps_left = self.agent.limits.max_steps - self.step + 1;
         let messages = context::build(
             self.agent.budget,
-            self.request,
+            &self.opening,
             &tools,
             &self.turns,
             steps_left,
@@ -267,6 +277,16 @@ impl Run<'_> {
             return self.refuse(Some(action), StopReason::NoProgress, meter);
         }
 
+        let pending = self.record(
+            Some(action.clone()),
+            StepStatus::Unknown,
+            String::new(),
+            None,
+            meter,
+        );
+        if let Err(error) = self.agent.ports.store.begin(&pending) {
+            return ControlFlow::Break(store_failed(&error));
+        }
         let execution = {
             let _span = tracing::info_span!(
                 "tool", action_id = %action.id, tool = %action.proposal.tool
@@ -351,20 +371,30 @@ impl Run<'_> {
         artifact: Option<String>,
         meter: StepMeter,
     ) -> ControlFlow<StopReason> {
-        let duration = self
-            .agent
-            .ports
-            .clock
-            .monotonic()
-            .saturating_sub(meter.started);
+        let record = self.record(action, status, content, artifact, meter);
         tracing::info!(
             status = status.as_str(),
-            duration_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+            duration_ms = u64::try_from(record.duration.as_millis()).unwrap_or(u64::MAX),
             input_tokens = meter.usage.input_tokens,
             output_tokens = meter.usage.output_tokens,
             "step finished"
         );
-        let record = StepRecord {
+        match self.agent.ports.store.append(&record) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(error) => ControlFlow::Break(store_failed(&error)),
+        }
+    }
+
+    fn record(
+        &self,
+        action: Option<Action>,
+        status: StepStatus,
+        content: String,
+        artifact: Option<String>,
+        meter: StepMeter,
+    ) -> StepRecord {
+        let now = self.agent.ports.clock.monotonic();
+        StepRecord {
             task: self.task,
             step: self.step,
             action,
@@ -372,11 +402,7 @@ impl Run<'_> {
             content,
             artifact,
             usage: meter.usage,
-            duration,
-        };
-        match self.agent.ports.store.append(&record) {
-            Ok(()) => ControlFlow::Continue(()),
-            Err(error) => ControlFlow::Break(store_failed(&error)),
+            duration: now.saturating_sub(meter.started),
         }
     }
 

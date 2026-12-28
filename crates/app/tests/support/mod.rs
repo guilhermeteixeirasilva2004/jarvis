@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use jarvis_agent_core::{
     Agent, CallLimits, CancelToken, ContextBudget, Limits, ModelError, ModelGateway, ModelOutput,
-    ModelReply, ModelRequest, Ports, Randomness, SessionStore, StepRecord, StopReason, StoreError,
-    TaskRecord, Usage,
+    ModelReply, ModelRequest, PastTask, Ports, Randomness, SessionStore, StepRecord, StopReason,
+    StoreError, TaskInput, TaskRecord, Usage,
 };
 use jarvis_app::config::Config;
 use jarvis_app::paths::Paths;
@@ -74,6 +74,14 @@ impl ModelGateway for World {
 }
 
 impl SessionStore for World {
+    fn load(&self, _: SessionId) -> Result<Vec<PastTask>, StoreError> {
+        Ok(vec![])
+    }
+
+    fn begin(&self, _: &StepRecord) -> Result<(), StoreError> {
+        Ok(())
+    }
+
     fn start_task(&self, _: &TaskRecord) -> Result<(), StoreError> {
         Ok(())
     }
@@ -181,7 +189,14 @@ impl World {
         };
         let session = SessionId::from_parts(Timestamp::from_millis(1), [1; 10]);
         agent
-            .run(session, "pedido", &CancelToken::default())
+            .run(
+                TaskInput {
+                    session,
+                    request: "pedido",
+                    notes: &[],
+                },
+                &CancelToken::default(),
+            )
             .unwrap()
             .reason
     }

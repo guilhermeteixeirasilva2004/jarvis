@@ -406,6 +406,7 @@ dependencies = [
  "jarvis-agent-core",
  "jarvis-kernel",
  "metrics",
+ "rusqlite",
  "serde",
  "serde_json",
  "thiserror",

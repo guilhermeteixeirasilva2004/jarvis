@@ -18,7 +18,7 @@ mod support {
     use super::*;
 
     pub fn fresh_home(test: &str) -> PathBuf {
-        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("jarvisd_{test}"));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();
         home
@@ -108,7 +108,8 @@ fn writes_a_json_log_and_a_metric() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(messages.len(), 3);
+    assert_eq!(messages.len(), 4);
+    assert!(messages.contains(&"database migrated".to_owned()));
     assert!(messages.contains(&"model server ready".to_owned()));
     assert!(messages.contains(&"jarvisd started".to_owned()));
     assert!(messages.contains(&"jarvisd stopped".to_owned()));
@@ -184,4 +185,30 @@ fn refuses_to_start_with_a_changed_audit() {
     let head = home.join(".local/share/jarvis/audit/head");
     fs::write(head, format!("1 {}\n", "0".repeat(64))).unwrap();
     assert!(stderr(&jarvisd(&home)).contains("auditoria foi alterada"));
+}
+
+#[test]
+fn warns_about_an_action_cut_by_a_crash_only_once() {
+    let home = ready_home("crash");
+    serve_props(&home);
+    assert!(jarvisd(&home).status.success());
+    let database = home.join(".local/share/jarvis/jarvis.db");
+    rusqlite::Connection::open(database)
+        .unwrap()
+        .execute_batch(
+            r#"INSERT INTO agent_sessions VALUES ('s', '/p', '2999-01-01T00:00:00.000Z');
+            INSERT INTO agent_tasks VALUES
+              ('t', 's', 'arruma', 'm', 'v1', NULL, '2999-01-01T00:00:00.000Z', NULL);
+            INSERT INTO agent_steps VALUES
+              ('t', 1, 'a', 'run_command', '{"program":"cargo"}', 'unknown', '', NULL, 0, 0, 0);"#,
+        )
+        .unwrap();
+    let warnings = |home: &Path| {
+        let output = jarvisd(home);
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let warning = warnings(&home);
+    assert!(warning.contains("arruma") && warning.contains(r#"run_command {"program":"cargo"}"#));
+    assert_eq!(warnings(&home), "");
 }

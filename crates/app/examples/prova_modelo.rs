@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use jarvis_agent_adapters::{LlamaServer, SystemRandom};
 use jarvis_agent_core::{
-    Agent, CancelToken, Ports, Randomness, SessionStore, StepRecord, StepStatus, StopReason,
-    StoreError, TaskRecord, ToolStatus,
+    Agent, CancelToken, PastTask, Ports, Randomness, SessionStore, StepRecord, StepStatus,
+    StopReason, StoreError, TaskInput, TaskRecord, ToolStatus,
 };
 use jarvis_app::config::Config;
 use jarvis_app::paths::Paths;
@@ -64,6 +64,14 @@ struct PrintSteps {
 }
 
 impl SessionStore for PrintSteps {
+    fn load(&self, _: SessionId) -> Result<Vec<PastTask>, StoreError> {
+        Ok(vec![])
+    }
+
+    fn begin(&self, _: &StepRecord) -> Result<(), StoreError> {
+        Ok(())
+    }
+
     fn start_task(&self, task: &TaskRecord) -> Result<(), StoreError> {
         println!("\npedido: {}", task.request);
         Ok(())
@@ -134,7 +142,14 @@ impl Trial<'_> {
             budget: self.config.budget,
         };
         let session = SessionId::from_parts(self.clock.now(), self.random.bytes());
-        let report = agent.run(session, request, &CancelToken::default())?;
+        let report = agent.run(
+            TaskInput {
+                session,
+                request,
+                notes: &[],
+            },
+            &CancelToken::default(),
+        )?;
         Ok((report.reason, steps))
     }
 }
