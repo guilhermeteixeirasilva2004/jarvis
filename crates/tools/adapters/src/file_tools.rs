@@ -1,10 +1,12 @@
+use std::rc::Rc;
+
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
 use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::workspace::{declare, refuse};
-use crate::{Snapshots, Workspace};
+use crate::{History, Workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileLimits {
@@ -28,7 +30,7 @@ impl Default for FileLimits {
 
 pub struct FileTools {
     pub workspace: Workspace,
-    pub snapshots: Snapshots,
+    pub history: Rc<History>,
     pub limits: FileLimits,
 }
 
@@ -202,7 +204,7 @@ impl Tool for FileTool<'_> {
         if let Operation::Create = self.operation {
             let path = files.workspace.authorized_new(&action)?;
             let content = parse::<CreateArguments>(arguments)?.content;
-            return Ok(files.create(&path, &content)?);
+            return Ok(files.create(action.id(), &path, &content)?);
         }
         let path = files.workspace.authorized(&action)?;
         let output = match self.operation {

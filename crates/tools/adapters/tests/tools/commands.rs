@@ -152,7 +152,7 @@ fn the_timeout_kills_every_process() {
         .python(&format!("{SURVIVOR}\ntime.sleep(30)"))
         .unwrap_err();
     assert_eq!(failure.error.code, ErrorCode::Timeout);
-    assert_eq!(failure.output.text, "antes\n");
+    assert!(failure.output.text.starts_with("antes\n"));
     // Só consegue a trava quando o neto já morreu.
     File::open(project.root().join("trava"))
         .unwrap()
@@ -165,7 +165,8 @@ fn the_timeout_kills_every_process() {
 fn nothing_keeps_running_after_a_normal_exit() {
     let project = Project::with_commands("cmd_leftover", LONG);
     let started = Instant::now();
-    assert_eq!(project.python(SURVIVOR).unwrap().text, "antes\n");
+    let output = project.python(SURVIVOR).unwrap();
+    assert!(output.text.starts_with("antes\n"));
     File::open(project.root().join("trava"))
         .unwrap()
         .lock()

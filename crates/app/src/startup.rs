@@ -5,7 +5,7 @@ use std::io;
 use jarvis_agent_adapters::{Interrupted, SessionError, SqliteSessionStore};
 use jarvis_kernel::{Clock, Timestamp};
 use jarvis_policy_core::escape_for_terminal;
-use jarvis_tools_adapters::{Artifacts, Snapshots};
+use jarvis_tools_adapters::{Artifacts, History};
 
 use crate::paths::Paths;
 
@@ -13,6 +13,7 @@ use crate::paths::Paths;
 const SESSION_DAYS: u64 = 90;
 const ARTIFACT_DAYS: u64 = 14;
 const SNAPSHOT_DAYS: u64 = 30;
+const MAX_SNAPSHOT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 /// Quanto dos argumentos de uma ação aparece no aviso.
 const MAX_SHOWN: usize = 300;
 
@@ -75,10 +76,9 @@ pub fn delete_expired(paths: &Paths, store: &SqliteSessionStore, now: Timestamp)
         ),
         (
             "snapshots",
-            files(
-                Snapshots::open(&paths.snapshots)
-                    .and_then(|dir| dir.delete_before(now.minus_days(SNAPSHOT_DAYS))),
-            ),
+            files(History::open(&paths.snapshots).and_then(|history| {
+                history.prune(now.minus_days(SNAPSHOT_DAYS), MAX_SNAPSHOT_BYTES)
+            })),
         ),
     ];
     for (kind, result) in results {

@@ -19,6 +19,8 @@ pub enum Undo {
     /// A ação só lê.
     NotNeeded,
     DeleteNote,
+    /// Os arquivos do projeto voltam; o que saiu dele, não.
+    RestoreFiles,
     Impossible,
 }
 
@@ -34,6 +36,11 @@ impl Undo {
             .all(|effect| matches!(effect, Effect::SaveNote(_)))
         {
             Self::DeleteNote
+        } else if effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::RunProgram { .. }))
+        {
+            Self::RestoreFiles
         } else {
             Self::Impossible
         }

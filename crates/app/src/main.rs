@@ -15,11 +15,13 @@ use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
 use jarvis_app::startup;
-use jarvis_app::{Screen, SystemClock};
+use jarvis_app::{Screen, SystemClock, undo};
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
+use jarvis_policy_core::mentions_secret;
 use jarvis_telemetry::TelemetryError;
+use jarvis_tools_adapters::{History, Workspace};
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
@@ -49,6 +51,8 @@ enum AppError {
     ModelServer(#[from] CheckError),
     #[error(transparent)]
     Memory(#[from] MemoryError),
+    #[error("não consegui desfazer: {0}")]
+    Undo(std::io::Error),
     #[error("não consegui ler o arquivo do modelo: {0}")]
     ModelSize(std::io::Error),
     #[error("não consegui gravar as métricas: {0}")]
@@ -58,6 +62,7 @@ enum AppError {
 const USAGE: &str = "uso:
   jarvisd            confere o ambiente e encerra
   jarvisd conversar  conversa no projeto da pasta atual
+  jarvisd desfazer   volta a última ação no projeto da pasta atual
   jarvisd notas      vê e muda as notas
   jarvisd limites    limita a RAM do modelo e dos comandos
   jarvisd ajuste     diz quanto do modelo cabe na placa agora";
@@ -174,6 +179,24 @@ fn adjust() -> Result<(), AppError> {
     Ok(())
 }
 
+fn undo_last() -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    // A trava da auditoria garante que não há uma conversa mudando os arquivos.
+    let _audit = SqliteAuditLog::open(&paths.audit)?;
+    let history = History::open(&paths.snapshots).map_err(AppError::Undo)?;
+    std::env::current_dir()
+        .and_then(|directory| Workspace::open(&directory, mentions_secret))
+        .and_then(|workspace| {
+            undo::undo(
+                &history,
+                &workspace,
+                &mut std::io::stdin().lock(),
+                &mut std::io::stdout(),
+            )
+        })
+        .map_err(AppError::Undo)
+}
+
 /// Não liga a telemetria nem confere a auditoria: só mexe nas notas.
 fn notes(arguments: &[&str]) -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
@@ -201,6 +224,7 @@ fn main() -> ExitCode {
         [] => run(false),
         ["conversar"] => run(true),
         ["ajuste"] => adjust(),
+        ["desfazer"] => undo_last(),
         ["limites"] => limits(),
         ["notas", rest @ ..] => notes(rest),
         _ => Err(AppError::Usage),

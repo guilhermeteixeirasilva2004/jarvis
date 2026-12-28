@@ -15,6 +15,7 @@ mod remember;
 mod screen;
 pub mod startup;
 mod system_clock;
+pub mod undo;
 
 pub use bridges::{GuardedTools, PolicyBridge};
 pub use conversation::Conversation;

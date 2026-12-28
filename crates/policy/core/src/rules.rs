@@ -28,6 +28,7 @@ impl Rules {
                 Effect::RunProgram { program, args } => programs::classify(self, program, args),
                 // Um texto hostil salvo hoje voltaria em toda conversa (ADR 011).
                 Effect::SaveNote(_) => Risk::R3,
+                Effect::WithoutCopy => Risk::R4,
             })
             .max()
             .unwrap_or(Risk::R5)
@@ -39,6 +40,9 @@ impl Rules {
         match effect {
             Effect::ReadPath(path) => format!("ler {}", shown(path)),
             Effect::WritePath(path) => format!("escrever em {}", shown(path)),
+            Effect::WithoutCopy => {
+                "sem cópia do projeto antes: ele é grande demais ou a cópia falhou".to_owned()
+            }
             Effect::SaveNote(text) => format!(
                 "guardar para as próximas conversas deste projeto: \"{}\"",
                 escape_for_terminal(text)
@@ -96,6 +100,8 @@ mod tests {
             rules.classify(&[Effect::SaveNote("a".to_owned())]),
             Risk::R3
         );
+        let copyless = rules.classify(&[Effect::ReadPath("a".to_owned()), Effect::WithoutCopy]);
+        assert_eq!(copyless, Risk::R4);
         assert_eq!(rules.classify(&[]), Risk::R5);
     }
 }

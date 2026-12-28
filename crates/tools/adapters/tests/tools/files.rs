@@ -323,10 +323,8 @@ fn edits_keep_the_mode_and_the_previous_version() {
     );
     assert_eq!(fs::read_dir(project.root().join("src")).unwrap().count(), 1);
 
-    let copies: Vec<_> = fs::read_dir(project.snapshots())
-        .unwrap()
-        .flatten()
-        .collect();
+    let contents = project.snapshots().join("contents");
+    let copies: Vec<_> = fs::read_dir(contents).unwrap().flatten().collect();
     assert_eq!(copies.len(), 1);
     let saved = fs::read_to_string(copies[0].path()).unwrap();
     assert_eq!(saved, "fn soma() {\n    a - b\n}\n");

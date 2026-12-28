@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::rc::Rc;
 
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
 use jarvis_tools_core::{
@@ -7,9 +8,10 @@ use jarvis_tools_core::{
 };
 use serde::Deserialize;
 
+use crate::history::Before;
 use crate::sandbox::{End, Launch};
 use crate::workspace::refuse;
-use crate::{Artifacts, Sandbox, Workspace};
+use crate::{Artifacts, History, Sandbox, Workspace};
 
 const SCHEMA: &str = r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}}},"required":["program","args"],"additionalProperties":false}"#;
 
@@ -25,6 +27,7 @@ pub struct Commands {
     pub sandbox: Sandbox,
     pub artifacts: Artifacts,
     pub max_output_bytes: usize,
+    pub history: Rc<History>,
     /// Lida antes de cada comando.
     pub memory: Box<dyn MemoryGauge>,
     /// RAM que os comandos deixam para o resto da máquina.
@@ -92,7 +95,12 @@ impl Tool for RunCommand<'_> {
                  to download dependencies use exactly: cargo fetch, or go mod download",
             ));
         }
-        Ok(vec![effect])
+        let mut effects = vec![effect];
+        let protected = self.workspace.protected()?;
+        if !self.commands.history.can_copy(self.workspace, &protected) {
+            effects.push(Effect::WithoutCopy);
+        }
+        Ok(effects)
     }
 
     fn run(
@@ -100,7 +108,7 @@ impl Tool for RunCommand<'_> {
         action: Authorized<'_>,
         limits: RunLimits<'_>,
     ) -> Result<ToolOutput, ToolFailure> {
-        let [Effect::RunProgram { program, args }] = action.effects() else {
+        let [Effect::RunProgram { program, args }, rest @ ..] = action.effects() else {
             return Err(refuse(ErrorCode::Internal, "unexpected effects").into());
         };
         let rules = MemoryRules {
@@ -109,6 +117,22 @@ impl Tool for RunCommand<'_> {
         };
         let budget = rules.budget(self.commands.memory.as_ref())?;
         let protected = self.workspace.protected()?;
+        // Sem cópia, só se o usuário aceitou rodar assim.
+        let before = if rest.contains(&Effect::WithoutCopy) {
+            None
+        } else {
+            let title = format!("{program} {}", args.join(" "));
+            let history = &self.commands.history;
+            let before = history.before(action.id(), title, self.workspace, &protected);
+            Some(before.map_err(|error| {
+                tracing::error!(%error, "the project was not copied");
+                refuse(
+                    ErrorCode::Unavailable,
+                    "the project could not be copied first, so nothing ran; \
+                     if you call it again, the user will be asked",
+                )
+            })?)
+        };
         let launch = Launch {
             root: Path::new(self.workspace.root()),
             protected: &protected,
@@ -134,10 +158,28 @@ impl Tool for RunCommand<'_> {
             );
             output.text.push_str(&note);
         }
+        if let Some(before) = before {
+            output.text.push_str(&self.summary(before)?);
+        }
         match self.commands.failure(finished.end, limits, budget) {
             None => Ok(output),
             Some(error) => Err(ToolFailure { error, output }),
         }
+    }
+}
+
+impl RunCommand<'_> {
+    /// Uma falha aqui não perde a cópia: ela continua inteira no histórico.
+    fn summary(&self, before: Before) -> Result<String, ToolError> {
+        let now = self.workspace.protected()?;
+        let history = &self.commands.history;
+        Ok(match history.after(before, self.workspace, &now) {
+            Ok(summary) => summary.to_string(),
+            Err(error) => {
+                tracing::warn!(%error, "the changes were not listed");
+                String::new()
+            }
+        })
     }
 }
 

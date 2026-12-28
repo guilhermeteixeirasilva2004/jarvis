@@ -12,6 +12,8 @@ pub enum Effect {
         program: String,
         args: Vec<String>,
     },
+    /// Não deu para guardar o projeto antes, então não dá para desfazer.
+    WithoutCopy,
     /// Texto que volta ao contexto em conversas futuras.
     SaveNote(String),
 }

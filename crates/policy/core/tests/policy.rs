@@ -54,12 +54,14 @@ fn the_question_says_what_is_touched_and_how_to_undo() {
     let world = World::new(Answer::No);
     world.authorize(read("../x"));
     world.authorize(Effect::WritePath("/tmp/y".to_owned()));
+    world.authorize(run("git", &["push"]));
     world.authorize(Effect::SaveNote("n".to_owned()));
     assert_eq!(
         world.questions(),
         [
             ("ler /home/u/x".to_owned(), Undo::NotNeeded),
             ("escrever em /tmp/y".to_owned(), Undo::Impossible),
+            ("executar git \"push\"".to_owned(), Undo::RestoreFiles),
             (
                 "guardar para as próximas conversas deste projeto: \"n\"".to_owned(),
                 Undo::DeleteNote

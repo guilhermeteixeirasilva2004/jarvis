@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
 use jarvis_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxSettings, Snapshots, Workspace,
+    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Workspace,
 };
 use jarvis_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, MemoryGauge, MemoryUnreadable,
@@ -72,7 +72,7 @@ impl Project {
         fs::write(root.join("src/lib.rs"), "fn soma() {\n    a - b\n}\n").unwrap();
         let files = FileTools {
             workspace: Workspace::open(&root, |name| name == ".env").unwrap(),
-            snapshots: Snapshots::open(&base.join("copias")).unwrap(),
+            history: Rc::new(History::open(&base.join("copias")).unwrap()),
             limits,
         };
         Self {
@@ -107,6 +107,7 @@ impl Project {
             sandbox: Sandbox::open(settings).unwrap(),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,
+            history: Rc::clone(&project.files.history),
             memory: Box::new(FakeMemory(Rc::clone(&project.free_mb))),
             reserve_mb: 4_096,
             needs_more: Box::new(
@@ -121,6 +122,23 @@ impl Project {
             "run_command",
             &json!({"program": "python3", "args": ["-c", code]}),
         )
+    }
+
+    pub fn history(&self) -> &History {
+        &self.files.history
+    }
+
+    pub fn workspace(&self) -> &Workspace {
+        &self.files.workspace
+    }
+
+    /// Só vale antes do primeiro comando.
+    pub fn limit_copies(&mut self, max_bytes: u64) {
+        let mut history = History::open(&self.snapshots()).unwrap();
+        history.max_project_bytes = max_bytes;
+        let history = Rc::new(history);
+        self.files.history = Rc::clone(&history);
+        self.commands.as_mut().unwrap().history = history;
     }
 
     pub fn artifact(&self, name: &str) -> PathBuf {

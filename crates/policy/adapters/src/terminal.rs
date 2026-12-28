@@ -119,6 +119,7 @@ fn question(request: ApprovalRequest<'_>) -> String {
     let undo = match request.undo {
         Undo::NotNeeded => "só lê, não há o que desfazer",
         Undo::DeleteNote => "jarvisd notas apagar <número>",
+        Undo::RestoreFiles => "jarvisd desfazer, só para os arquivos do projeto",
         Undo::Impossible => "não dá para desfazer pelo Jarvis",
     };
     let mut text = format!(

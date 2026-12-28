@@ -31,10 +31,21 @@ impl FileTools {
         Ok(())
     }
 
-    pub(crate) fn create(&self, path: &str, content: &str) -> Result<ToolOutput, ToolError> {
+    pub(crate) fn create(
+        &self,
+        action: ActionId,
+        path: &str,
+        content: &str,
+    ) -> Result<ToolOutput, ToolError> {
         self.check_size(content)?;
         self.workspace.refuse_repository(Path::new(path))?;
         let dir = &self.workspace.dir;
+        let new_directories = Path::new(path)
+            .ancestors()
+            .skip(1)
+            .filter(|parent| !parent.as_os_str().is_empty() && dir.metadata(parent).is_err())
+            .map(Path::to_owned)
+            .collect::<Vec<_>>();
         if let Some(parent) = Path::new(path).parent()
             && !parent.as_os_str().is_empty()
         {
@@ -55,6 +66,16 @@ impl FileTools {
             // Um arquivo pela metade é pior que nenhum.
             let _ = dir.remove_file(path);
             return Err(io_error(&error));
+        }
+        // Nada foi perdido: sem o registro, só não dá para desfazer sozinho.
+        if let Err(error) = self.history.created(
+            action,
+            &self.workspace,
+            path,
+            content.as_bytes(),
+            new_directories.into_iter().rev().collect(),
+        ) {
+            tracing::warn!(%error, "the new file is not in the history");
         }
         let mut text = format!("created {path} with {} lines\n", content.lines().count());
         if let Some((module, parent)) = self.undeclared_module(path) {
@@ -128,8 +149,14 @@ impl FileTools {
         let (edited, exact) = replace_once(&current, old, new, spaces_matter(path))?;
         self.check_size(&edited)?;
 
-        self.snapshots
-            .save(action, current.as_bytes())
+        self.history
+            .before_edit(
+                action,
+                &self.workspace,
+                path,
+                current.as_bytes(),
+                edited.as_bytes(),
+            )
             .map_err(|error| {
                 tracing::error!(%error, "snapshot failed; the file was not edited");
                 refuse(

@@ -11,7 +11,7 @@
 | `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
 | `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
-| `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados; o nome é o `action_id`, e o caminho está na auditoria | `0600` |
+| `~/.local/share/jarvis/snapshots/` | histórico para o `jarvisd desfazer`: `contents/` (o nome é o SHA-256), `records/` (uma ação por arquivo, o nome é o `action_id`) e `indexes/` (último estado de cada projeto) | `0600` |
 | `~/.local/share/jarvis/cache/` | dependências baixadas e compilação do Go, só para o sandbox | pasta `0700` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
@@ -127,7 +127,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 |---|---|
 | sessões e passos | 90 dias |
 | artefatos | 14 dias |
-| snapshots | 30 dias |
+| snapshots | 30 dias, e no máximo 5 GB: passando disso, sai o mais antigo |
 | logs | 14 dias |
 | auditoria | 1 ano |
 | notas | até você apagar |

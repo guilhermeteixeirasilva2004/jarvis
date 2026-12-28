@@ -140,6 +140,19 @@ Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função
 - Com o 3B ocupando a placa, o `just modelo` abriu com 16 mil tokens e 27 camadas, a 26 tokens/s, e deixou 852 MiB livres.
 - Com 395 MB fora da reserva, o `cargo test` não rodou, e o modelo avisou que falta memória.
 
+### Desfazer (2026-12-28)
+
+Tempo total de um comando que não faz nada, com a cópia, compilação de desenvolvimento:
+
+| Projeto | Primeiro comando | Seguintes |
+|---|---|---|
+| 200 arquivos, 0,5 MB | 0,21 s | 0,17 s |
+| 3 mil arquivos, 44 MB | 0,85 s | 0,35 s |
+| 20 mil arquivos, 530 MB | 6,9 s | 1,8 s |
+
+- Na conversa real, o 7B apagou dois arquivos com `python3 -c`, e o `jarvisd desfazer` recuperou os dois.
+- Limites: não volta o conteúdo de segredos nem de pastas geradas, só avisa dos segredos; precisa fechar a conversa antes; ainda não há como refazer.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

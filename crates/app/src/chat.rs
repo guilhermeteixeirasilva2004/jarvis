@@ -15,12 +15,14 @@ use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_memory_core::MemoryError;
 use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt};
 use jarvis_policy_core::{Policy, escape_for_terminal};
+use jarvis_tools_adapters::History;
 use jarvis_tools_core::ToolService;
 
 use crate::config::Config;
 use crate::paths::Paths;
 use crate::project::Project;
 use crate::screen::visible;
+use crate::undo::changed;
 use crate::{Conversation, GuardedTools, PolicyBridge, Remember, Screen};
 
 /// Linhas coladas chegam juntas; esta pausa separa um pedido do próximo.
@@ -100,7 +102,7 @@ impl Chat<'_> {
                 ports: Ports {
                     model: self.model,
                     tools: &tools,
-                    store: &ShowSteps(self.store, screen),
+                    store: &ShowSteps(self.store, screen, &project.files.history),
                     clock: self.clock,
                     random: &random,
                 },
@@ -175,7 +177,7 @@ const fn explain(reason: StopReason) -> &'static str {
 }
 
 /// Mostra cada passo na hora, além de salvar.
-struct ShowSteps<'a>(&'a SqliteSessionStore, &'a Screen);
+struct ShowSteps<'a>(&'a SqliteSessionStore, &'a Screen, &'a History);
 
 /// O resultado. Resposta final não aparece aqui, e sim depois de `jarvis>`.
 fn finished(step: &StepRecord) -> Option<String> {
@@ -208,6 +210,9 @@ impl SessionStore for ShowSteps<'_> {
     fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
         self.0.append(step)?;
         if let Some(text) = finished(step) {
+            self.1.line(&text);
+        }
+        if let Some(text) = self.2.take_last().and_then(|summary| changed(&summary)) {
             self.1.line(&text);
         }
         Ok(())

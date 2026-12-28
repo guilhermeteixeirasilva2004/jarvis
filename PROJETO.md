@@ -452,7 +452,7 @@ O `.git/` do workspace é montado somente leitura no sandbox. Sem isso, `run_com
 ### 8.6 Intermediário
 
 - Auditoria só de acréscimo com hash encadeado, para detectar adulteração.
-- Snapshot em git ou cópia antes de cada escrita, com comando de desfazer.
+- Cópia do projeto antes de cada escrita e de cada comando, com `jarvisd desfazer`. Não entram `.git`, segredos nem pastas geradas (`target/`, `node_modules/`, `__pycache__`, `.venv`). Projeto com mais de 1 GB ou 50 mil arquivos: o Jarvis pergunta antes (R4).
 - SBOM por versão e licenças verificadas.
 - Bloqueio de endereços internos nas buscas web (SSRF).
 - Limite de taxa por ferramenta.
@@ -658,6 +658,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 043 | Modo ausente: sem resposta do usuário, o Jarvis segue o melhor caminho até o fim e depois tenta os outros, cada um em uma cópia do projeto | o trabalho não para em uma pergunta | gasta mais GPU, disco e tempo; exige limites de caminhos | desenho aceito, sem data (`BACKLOG.md`, seção 5) |
 | 044 | Limite de cada comando pela RAM livre, sem contar os pesos do modelo; abaixo de 1 GB, não executa | o uso do navegador varia, e o sistema conta os pesos do modelo como livres | um comando pode ser recusado com a máquina cheia | aceita |
 | 045 | `just modelo` encolhe primeiro o contexto (até 16 mil) e depois as camadas na placa; o `jarvisd` usa a janela que o servidor abriu | liga mesmo com a placa ocupada | a conta foi medida só com o 7B; não volta ao normal sozinho | aceita |
+| 046 | Copiar o projeto antes de cada comando e guardar só o que mudou; `jarvisd desfazer` volta uma ação por vez | um comando R2 podia apagar o projeto sem pergunta e sem cópia | ocupa disco (até 5 GB) e ~0,2 s por comando com 3 mil arquivos; o que mudou depois da ação nunca é sobrescrito | aceita |
 
 Todas são de 2026-12-28.
 

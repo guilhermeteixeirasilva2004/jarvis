@@ -2,11 +2,12 @@
 
 use std::io;
 use std::path::Path;
+use std::rc::Rc;
 
 use jarvis_kernel::{Effect, Risk, ToolNameError};
 use jarvis_policy_core::{Rules, mentions_secret};
 use jarvis_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxError, SandboxSettings, Snapshots,
+    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxError, SandboxSettings,
     SystemMemory, Workspace,
 };
 use jarvis_tools_core::Tool;
@@ -33,9 +34,10 @@ impl Project {
                 "a pasta pessoal não pode ser o projeto",
             ));
         }
+        let history = Rc::new(History::open(&paths.snapshots)?);
         let files = FileTools {
             workspace,
-            snapshots: Snapshots::open(&paths.snapshots)?,
+            history: Rc::clone(&history),
             limits: FileLimits {
                 max_output_bytes: config.max_tool_output_bytes,
                 ..FileLimits::default()
@@ -49,7 +51,7 @@ impl Project {
                 .to_owned(),
             allowed_programs: config.policy.allowed_programs.clone(),
         };
-        let commands = commands(paths, config, rules.clone())
+        let commands = commands(paths, config, rules.clone(), history)
             .inspect_err(|error| tracing::error!(%error, "commands are disabled"));
         Ok(Self {
             files,
@@ -67,7 +69,12 @@ impl Project {
     }
 }
 
-fn commands(paths: &Paths, config: &Config, rules: Rules) -> Result<Commands, SandboxError> {
+fn commands(
+    paths: &Paths,
+    config: &Config,
+    rules: Rules,
+    history: Rc<History>,
+) -> Result<Commands, SandboxError> {
     Ok(Commands {
         sandbox: Sandbox::open(SandboxSettings {
             home: paths.home.clone(),
@@ -80,6 +87,7 @@ fn commands(paths: &Paths, config: &Config, rules: Rules) -> Result<Commands, Sa
         })?,
         artifacts: Artifacts::open(&paths.artifacts)?,
         max_output_bytes: config.max_tool_output_bytes,
+        history,
         memory: Box::new(SystemMemory::default()),
         reserve_mb: config.reserve_mb,
         // O que é R5 segue até a política, para a recusa ficar na auditoria.

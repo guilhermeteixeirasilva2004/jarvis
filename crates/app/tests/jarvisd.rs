@@ -260,3 +260,54 @@ fn talking_needs_a_terminal() {
         .unwrap();
     assert!(stderr(&output).contains("terminal"));
 }
+
+#[test]
+fn undoing_shows_the_changes_and_waits_for_a_yes() {
+    let home = fresh_home("undo");
+    let project = home.join("projeto");
+    fs::create_dir_all(&project).unwrap();
+    let undo = |answer: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+            .arg("desfazer")
+            .current_dir(&project)
+            .env_clear()
+            .env("HOME", &home)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Sem pergunta, ele pode sair antes de ler.
+        let _ = child.stdin.take().unwrap().write_all(answer.as_bytes());
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert!(undo("s\n").contains("Nada para desfazer"));
+
+    fs::write(project.join("novo"), "x").unwrap();
+    let records = home.join(".local/share/jarvis/snapshots/records");
+    fs::create_dir_all(&records).unwrap();
+    // printf 'x' | sha256sum
+    let hash = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
+    let mode = fs::metadata(project.join("novo"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    let record = serde_json::json!({
+        "project": project, "title": "python3 -c x", "content": {"changes": [{
+            "path": "novo", "before": null, "after": {"file": {"hash": hash, "mode": mode}}
+        }]}
+    });
+    fs::write(records.join("a.json"), record.to_string()).unwrap();
+    for refused in ["n\n", "\n", ""] {
+        assert!(undo(refused).contains("Nada foi mudado"), "{refused:?}");
+        assert!(project.join("novo").exists());
+    }
+    let shown = undo("s\n");
+    assert!(
+        shown.contains("python3 -c x") && shown.contains("apaga: novo"),
+        "{shown}"
+    );
+    assert!(!project.join("novo").exists());
+}
