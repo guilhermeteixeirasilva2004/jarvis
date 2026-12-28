@@ -62,7 +62,7 @@ blocked('usr', lambda: open('/usr/x', 'w'))
 blocked('cargo', lambda: open('{home}/.cargo/bin/x', 'w'))
 blocked('credenciais', lambda: open('{home}/.cargo/credentials.toml'))
 blocked('cache', lambda: open('/cache/cargo/registry/x', 'w'))
-print('home', sorted(set(os.listdir('{home}')) - {{'.cargo', '.rustup'}})[:3])
+blocked('home', lambda: os.listdir('{home}'))
 print('processos', len([p for p in os.listdir('/proc') if p.isdigit()]))
 print('vazou', [k for k in os.environ if 'XDG' in k or 'DBUS' in k or 'SSH' in k or k == 'USER'])
 "#
@@ -70,15 +70,6 @@ print('vazou', [k for k in os.environ if 'XDG' in k or 'DBUS' in k or 'SSH' in k
     let text = project.python(&code).unwrap().text;
     assert!(!text.contains("ALCANCOU"), "{text}");
     assert!(text.contains("vazou []"), "{text}");
-    // Da pasta pessoal só aparece o caminho até o projeto, se ele estiver nela.
-    let first = project.root().strip_prefix(&home).ok().map(|path| {
-        let first = path.components().next().unwrap();
-        format!("home ['{}']", first.as_os_str().display())
-    });
-    assert!(
-        text.contains(&first.unwrap_or_else(|| "home []".to_owned())),
-        "{text}"
-    );
     // O próprio programa e o processo inicial do sandbox.
     assert!(text.contains("processos 2"), "{text}");
 }
@@ -315,19 +306,29 @@ fn go_compiles_within_the_process_limit() {
 #[test]
 fn a_machine_without_a_working_sandbox_is_refused() {
     let project = Project::new("cmd_broken");
-    let settings = SandboxSettings {
+    let settings = |launcher: &str, runtime: String| SandboxSettings {
         home: "/nao-existe".into(),
         cache: project.snapshots().join("cache"),
-        runtime: "/nao-existe".into(),
+        launcher: launcher.into(),
+        runtime: runtime.into(),
         slice: "jarvistest.slice".to_owned(),
         timeout: LONG,
         memory_mb: 512,
         max_processes: 64,
     };
-    assert!(matches!(
-        Sandbox::open(settings),
-        Err(SandboxError::Broken(_))
-    ));
+    let real = env!("CARGO_BIN_EXE_jarvis-confine");
+    let runtime = || std::env::var("XDG_RUNTIME_DIR").unwrap();
+    assert!(Sandbox::open(settings(real, runtime())).is_ok());
+    // Sem o systemd, e com um programa que não consegue se restringir.
+    for broken in [
+        settings(real, "/nao-existe".to_owned()),
+        settings("/usr/bin/false", runtime()),
+    ] {
+        assert!(matches!(
+            Sandbox::open(broken),
+            Err(SandboxError::Broken(_))
+        ));
+    }
 }
 
 /// Um comando git do usuário, fora do sandbox, executa algo do projeto?

@@ -21,7 +21,7 @@ use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
 use jarvis_policy_core::mentions_secret;
 use jarvis_telemetry::TelemetryError;
-use jarvis_tools_adapters::{History, Workspace};
+use jarvis_tools_adapters::{CONFINE, History, Workspace, run_confined};
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
@@ -215,6 +215,13 @@ fn notes(arguments: &[&str]) -> Result<(), AppError> {
 }
 
 fn main() -> ExitCode {
+    // O Jarvis dentro do sandbox. Antes de tudo: ali não há pasta nem telemetria.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == CONFINE)
+    {
+        return run_confined(std::env::args_os().skip(2));
+    }
     let arguments: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())

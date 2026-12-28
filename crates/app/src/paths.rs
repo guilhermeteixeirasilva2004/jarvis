@@ -10,6 +10,8 @@ pub struct Paths {
     pub snapshots: PathBuf,
     pub artifacts: PathBuf,
     pub cache: PathBuf,
+    /// O próprio Jarvis, que o sandbox executa para se restringir.
+    pub launcher: PathBuf,
     pub config_file: PathBuf,
     pub models: PathBuf,
     pub state: PathBuf,
@@ -27,6 +29,8 @@ impl Paths {
             snapshots: data.join("snapshots"),
             artifacts: data.join("artifacts"),
             cache: data.join("cache"),
+            // Vale mesmo se o arquivo já foi trocado por uma compilação nova.
+            launcher: "/proc/self/exe".into(),
             models: data.join("models"),
             config_file: home.join(".config/jarvis/config.toml"),
             state: home.join(".local/state/jarvis"),

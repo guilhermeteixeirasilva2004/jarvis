@@ -153,6 +153,12 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 - Na conversa real, o 7B apagou dois arquivos com `python3 -c`, e o `jarvisd desfazer` recuperou os dois.
 - Limites: não volta o conteúdo de segredos nem de pastas geradas, só avisa dos segredos; precisa fechar a conversa antes; ainda não há como refazer.
 
+### Landlock e seccomp (2026-12-28)
+
+- Custo: um comando vazio no `bwrap` foi de 5,7 para 8,0 ms (mediana de 200).
+- `cargo`, `go` e `python3` seguem funcionando nos testes; na conversa real, o 7B rodou `cargo test`.
+- Mudou para o comando: listar `/` ou a pasta pessoal agora dá "permissão negada". Depuradores (`gdb`, `strace`) e `perf` não funcionam no sandbox.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

@@ -97,6 +97,7 @@ impl Project {
         let settings = SandboxSettings {
             home: std::env::var("HOME").unwrap().into(),
             cache: project.base.join("cache"),
+            launcher: env!("CARGO_BIN_EXE_jarvis-confine").into(),
             runtime: std::env::var("XDG_RUNTIME_DIR").unwrap().into(),
             slice: slice.to_owned(),
             timeout,

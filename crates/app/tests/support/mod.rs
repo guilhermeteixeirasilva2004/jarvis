@@ -146,7 +146,8 @@ impl World {
         ))
         .unwrap();
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap();
-        let paths = Paths::new(self.base.join("casa"), runtime.into());
+        let mut paths = Paths::new(self.base.join("casa"), runtime.into());
+        paths.launcher = env!("CARGO_BIN_EXE_jarvisd").into();
         Project::open(&self.base.join(directory), &paths, &config)
     }
 

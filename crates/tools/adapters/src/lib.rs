@@ -3,6 +3,7 @@
 
 mod artifacts;
 mod commands;
+mod confine;
 mod expire;
 mod file_tools;
 mod find;
@@ -18,6 +19,7 @@ mod write;
 
 pub use artifacts::Artifacts;
 pub use commands::Commands;
+pub use confine::{CONFINE, run_confined};
 pub use file_tools::{FileLimits, FileTools};
 pub use history::{History, Problem, Summary, Undo, UndoStep};
 pub use memory::SystemMemory;

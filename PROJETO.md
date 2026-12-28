@@ -428,7 +428,7 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 
 ### 8.4 Sandbox
 
-Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Landlock e seccomp ainda faltam (DT-006). Além do limite de cada comando, há um teto de RAM para o Jarvis inteiro (ADR 041).
+Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Dentro do `bwrap`, o Landlock libera só as pastas montadas e o seccomp recusa pedidos perigosos ao kernel (depurar processos, montar, carregar módulos, `bpf`, `io_uring`, soquetes incomuns); sem os dois, nenhum comando roda (ADR 047). Além do limite de cada comando, há um teto de RAM para o Jarvis inteiro (ADR 041).
 
 O programa enxerga o projeto, `/usr` e as ferramentas de compilação, estas só para leitura. Arquivos de credenciais dentro do projeto aparecem vazios, inclusive para um script. Um `.git` criado por um programa é renomeado, porque o próximo comando git fora do sandbox executaria o que há nele.
 
@@ -603,7 +603,6 @@ Juros: **baixo**, incomoda; **médio**, atrasa mudanças; **alto**, cada mudanç
 | DT-003 | Só Linux; sandbox amarrado a bubblewrap | é a máquina de uso | médio | precisar de outro sistema |
 | DT-004 | Contagem aproximada de tokens | simplifica a fase 1 | médio | fase 2, com o tokenizador do servidor |
 | DT-005 | `evals/` com só 20 casos | começar rápido | médio | fase 3, chegar a 50 |
-| DT-006 | Sandbox sem Landlock e seccomp | o isolamento do `bwrap` já cobre arquivos, rede e processos; as duas são barreiras a mais contra falha do kernel | alto | antes do MCP (etapa 9) |
 
 Modelo: `| DT-xxx | o quê | por quê | juros | gatilho de pagamento |`
 
@@ -659,6 +658,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 044 | Limite de cada comando pela RAM livre, sem contar os pesos do modelo; abaixo de 1 GB, não executa | o uso do navegador varia, e o sistema conta os pesos do modelo como livres | um comando pode ser recusado com a máquina cheia | aceita |
 | 045 | `just modelo` encolhe primeiro o contexto (até 16 mil) e depois as camadas na placa; o `jarvisd` usa a janela que o servidor abriu | liga mesmo com a placa ocupada | a conta foi medida só com o 7B; não volta ao normal sozinho | aceita |
 | 046 | Copiar o projeto antes de cada comando e guardar só o que mudou; `jarvisd desfazer` volta uma ação por vez | um comando R2 podia apagar o projeto sem pergunta e sem cópia | ocupa disco (até 5 GB) e ~0,2 s por comando com 3 mil arquivos; o que mudou depois da ação nunca é sobrescrito | aceita |
+| 047 | Landlock e seccomp dentro do `bwrap`, aplicados pelo próprio `jarvisd` em um modo interno (`landlock` e `seccompiler`) | se o `bwrap` falhar, o comando ainda não sai das pastas dele nem alcança as partes do kernel com mais falhas; um segundo binário poderia ficar desatualizado | exige Linux 6.12 em `x86_64`, senão nenhum comando roda; o seccomp lista o proibido, não o permitido; ~2 ms por comando | aceita; encerra a DT-006 |
 
 Todas são de 2026-12-28.
 

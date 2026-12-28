@@ -79,6 +79,7 @@ fn commands(
         sandbox: Sandbox::open(SandboxSettings {
             home: paths.home.clone(),
             cache: paths.cache.clone(),
+            launcher: paths.launcher.clone(),
             runtime: paths.runtime.clone(),
             slice: SLICE.to_owned(),
             timeout: config.sandbox.timeout,

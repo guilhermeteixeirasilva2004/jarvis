@@ -23,6 +23,7 @@ use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_memory_core::MemoryStore;
 use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt, stdin_lines};
 use jarvis_policy_core::{ApprovalPrompt, Policy};
+use jarvis_tools_adapters::{CONFINE, run_confined};
 use jarvis_tools_core::ToolService;
 
 const BROKEN: &str = "pub fn soma(a: i32, b: i32) -> i32 {\n    a - b\n}\n\n\
@@ -276,6 +277,12 @@ const fn verdict(passed: bool) -> &'static str {
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == CONFINE)
+    {
+        return run_confined(std::env::args_os().skip(2));
+    }
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
