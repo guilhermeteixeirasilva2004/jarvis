@@ -9,7 +9,15 @@ use crate::metadata::{Dependency, Package, Workspace};
 /// uma aqui exige que ela não faça E/S nem leia relógio ou aleatoriedade.
 /// `uuid` só é pura sem os recursos `v4`, `v7` e afins, que leem relógio ou
 /// sorteiam números.
-const PURE_LIBRARIES: &[&str] = &["metrics", "thiserror", "tracing", "uuid"];
+const PURE_LIBRARIES: &[&str] = &[
+    "metrics",
+    "serde",
+    "serde_json",
+    "sha2",
+    "thiserror",
+    "tracing",
+    "uuid",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Layer {
