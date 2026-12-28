@@ -19,8 +19,9 @@ pub enum Reply {
     Close,
     /// Segura a conexão até o cliente desistir. Cancela a tarefa, se pedido.
     Silence(Option<CancelToken>),
-    /// Manda texto sem parar, cancelando a tarefa logo no início.
-    Endless(CancelToken),
+    /// Manda um pedaço, cancela a tarefa, espera o sinal, manda outro pedaço e
+    /// segura a conexão até o cliente fechar.
+    Midway(CancelToken, Receiver<()>),
 }
 
 fn part(content: &str) -> String {
@@ -35,6 +36,10 @@ pub fn answer(content: &str) -> Reply {
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\n",
     ))
+}
+
+pub fn bad_request() -> Reply {
+    Reply::Text("HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n".to_owned())
 }
 
 pub fn props(model: &str, window: u32) -> Reply {
@@ -117,10 +122,13 @@ fn respond(stream: &mut TcpStream, reply: Reply) {
             let mut stream = stream.try_clone().unwrap();
             thread::spawn(move || stream.read(&mut [0]));
         }
-        Reply::Endless(cancel) => {
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+        Reply::Midway(cancel, resumed) => {
+            let first = "HTTP/1.1 200 OK\r\n\r\n".to_owned() + &part("x");
+            stream.write_all(first.as_bytes()).unwrap();
             cancel.cancel();
-            while stream.write_all(part("x").as_bytes()).is_ok() {}
+            resumed.recv().unwrap();
+            let _ = stream.write_all(part("y").as_bytes());
+            let _ = stream.read(&mut [0]);
         }
     }
 }

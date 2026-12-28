@@ -4,11 +4,12 @@
 mod support;
 
 use std::path::Path;
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use jarvis_agent_adapters::CheckError;
 use jarvis_agent_core::{CancelToken, ModelError, ModelOutput, ProposedAction};
-use support::{Client, FakeServer, Reply, answer, props, unavailable};
+use support::{Client, FakeServer, Reply, answer, bad_request, props, unavailable};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -68,20 +69,14 @@ fn gives_up_after_the_last_attempt() {
 
 #[test]
 fn a_refused_request_is_not_repeated() {
-    let bad = "HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n";
-    let server = FakeServer::start([Reply::Text(bad.to_owned())]);
+    let server = FakeServer::start([bad_request(), bad_request()]);
     assert!(unavailable(Client::new(&server).ask()));
     assert_eq!(server.requests().len(), 1);
 }
 
 #[test]
 fn stops_calling_after_repeated_failures() {
-    let bad = "HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n";
-    let server = FakeServer::start([
-        Reply::Text(bad.to_owned()),
-        Reply::Text(bad.to_owned()),
-        Reply::Text(bad.to_owned()),
-    ]);
+    let server = FakeServer::start((0..5).map(|_| bad_request()));
     let client = Client::new(&server);
     for _ in 0..5 {
         assert!(unavailable(client.ask()));
@@ -101,10 +96,12 @@ fn cancelling_does_not_wait_for_the_server() {
 #[test]
 fn cancelling_midway_closes_the_connection() {
     let cancel = CancelToken::default();
-    let server = FakeServer::start([Reply::Endless(cancel.clone())]);
+    let (resume, resumed) = channel();
+    let server = FakeServer::start([Reply::Midway(cancel.clone(), resumed)]);
     let result = Client::new(&server).ask_with(&cancel, 10 * MINUTE);
     assert_eq!(result, Err(ModelError::Cancelled));
-    // Só retorna quando o cliente fecha a conexão.
+    // O servidor manda mais um pedaço e espera o cliente fechar a conexão.
+    resume.send(()).unwrap();
     server.wait_disconnect();
 }
 

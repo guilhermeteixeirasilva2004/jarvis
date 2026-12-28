@@ -35,10 +35,12 @@ Estas regras melhoram o comportamento, mas não protegem nada. A proteção est�
 | Ordem | Bloco | Formato |
 |---|---|---|
 | 1 | instruções | mensagem de sistema |
-| 2 | ferramentas | campo próprio da API |
+| 2 | ferramentas | no fim da mensagem de sistema, com o formato da resposta (ADR 024) |
 | 3 | notas de memória | `<data source="memory">` na mensagem do pedido |
 | 4 | pedido | texto do usuário |
 | 5 | histórico | chamadas e resultados, do mais antigo ao mais novo |
+
+A resposta é imposta por esquema: `{"tool": ..., "arguments": {...}}` ou `{"answer": ...}`. O servidor obriga o modelo a escrever os campos na ordem do esquema, então `tool` precisa vir antes de `arguments`; invertido, o 7B desiste de usar ferramentas.
 
 Resultado de ferramenta:
 

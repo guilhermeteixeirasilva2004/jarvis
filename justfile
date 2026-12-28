@@ -1,3 +1,5 @@
+llama := env("LLAMA_DIR", home_directory() / ".local/opt/llama.cpp-b13758")
+
 # Lista as receitas
 default:
     @just --list
@@ -16,6 +18,18 @@ test:
 
 doctest:
     cargo test --doc --workspace --locked --quiet
+
+# Liga o modelo na GPU, só para esta máquina. Ctrl+C desliga.
+# Os valores precisam bater com ~/.config/jarvis/config.toml.
+modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080":
+    LD_LIBRARY_PATH="{{ llama }}/llama-b13758:{{ llama }}/cudart-llama-b13758-bin-ubuntu-cuda-12.8-x64" \
+    "{{ llama }}/llama-b13758/llama-server" \
+        -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
+        -ngl 99 -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
+
+# Prova com o modelo real e ferramentas falsas; precisa do `just modelo` ligado
+prova-modelo:
+    cargo run --quiet --locked -p jarvis-app --example prova_modelo
 
 # Direção das dependências e arquivos de lint
 arch:

@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1 a 3 concluídas; próxima é a etapa 7 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1, 2, 3 e 7 concluídas; próxima é a etapa 4 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -297,7 +297,7 @@ Uma tarefa ativa por workspace e uma inferência por vez, pois a GPU é o gargal
 crates/
   kernel/            tipos compartilhados mínimos: IDs, erros-base, Clock
   agent/{core,adapters}       laço, plano, orçamento de contexto
-  inference/{core,adapters}   conversa com modelos
+  inference/{core,adapters}   só se o `jarvis-infer` existir (ADR 023)
   tools/{core,adapters}       registro, validação e execução em sandbox
   policy/{core,adapters}      permissões, aprovações, auditoria
   coding/{core,adapters}      projetos, compilar, testar, git        (fase 2)
@@ -627,6 +627,8 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 020 | Em `core` e `kernel`, só bibliotecas externas de uma lista permitida (`xtask/src/rules.rs`) | lista de proibidas deixa passar a que ninguém lembrou | incluir biblioteca pura exige editar a lista | aceita |
 | 021 | Portas do núcleo síncronas, com sinal de cancelamento e tempo restante | há uma tarefa e uma inferência por vez; código mais simples de ler e testar | adaptador que precise de `tokio` cria o próprio runtime | aceita |
 | 022 | Nono motivo de encerramento, `internal_error` | faltava um para auditoria ou banco que não grava | contrato e tabela mudaram | aceita |
+| 023 | Adaptador do `llama-server` em `agent/adapters`, sem módulo `inference` | seria um módulo com um único adaptador | separar se o `jarvis-infer` virar realidade | aceita |
+| 024 | Ferramentas nas instruções e resposta imposta por esquema, em vez do formato nativo | o 7B acerta 19/20 com esquema e 0/20 no nativo (M1) | trocar de modelo pede nova medição | aceita |
 
 Todas são de 2026-12-28.
 
