@@ -12,6 +12,7 @@ name = "jarvisd"
 path = "src/main.rs"
 
 [dependencies]
+jarvis-agent-adapters.workspace = true
 jarvis-agent-core.workspace = true
 jarvis-kernel.workspace = true
 jarvis-telemetry.workspace = true

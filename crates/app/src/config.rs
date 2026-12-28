@@ -10,6 +10,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use jarvis_agent_adapters::{LlamaSettings, Retry};
 use jarvis_agent_core::{ContextBudget, Limits};
 use jarvis_telemetry::Level;
 use serde::Deserialize;
@@ -60,6 +61,19 @@ pub struct Model {
 }
 
 impl Config {
+    #[must_use]
+    pub fn llama_settings(&self) -> LlamaSettings {
+        LlamaSettings {
+            address: self.server.address,
+            connect_timeout: self.server.connect_timeout,
+            request_timeout: self.server.request_timeout,
+            model: self.model.file.trim_end_matches(".gguf").to_owned(),
+            temperature: self.model.temperature,
+            window_tokens: self.budget.window_tokens,
+            retry: Retry::default(),
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let read_error = |source| ConfigError::Read {
             path: path.to_owned(),

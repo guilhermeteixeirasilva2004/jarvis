@@ -3,6 +3,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use jarvis_agent_adapters::{CheckError, LlamaServer};
 use jarvis_app::SystemClock;
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::model_file::{self, ModelFileError};
@@ -20,6 +21,8 @@ enum AppError {
     Telemetry(#[from] TelemetryError),
     #[error(transparent)]
     ModelFile(#[from] ModelFileError),
+    #[error(transparent)]
+    ModelServer(#[from] CheckError),
     #[error("não consegui gravar as métricas: {0}")]
     Metrics(#[from] std::io::Error),
 }
@@ -31,12 +34,17 @@ fn run() -> Result<(), AppError> {
     let metrics_file = jarvis_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
 
+    let model = paths.models.join(&config.model.file);
     model_file::verify(
-        &paths.models.join(&config.model.file),
+        &model,
         &config.model.sha256,
         &paths.state.join("model-check"),
     )
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
+    LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
+        .check(&model)
+        .inspect_err(|error| tracing::error!(%error, "model server check failed"))?;
+    tracing::info!(model = config.model.file, "model server ready");
 
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
     metrics_file.save()?;

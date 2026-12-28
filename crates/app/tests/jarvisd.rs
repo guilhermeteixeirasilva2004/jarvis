@@ -1,11 +1,14 @@
 //! Roda o binário de verdade, com uma `HOME` própria por teste.
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::thread;
 
-use support::{fresh_home, jarvisd, ready_home, stderr};
+use support::{fresh_home, jarvisd, ready_home, serve_props, stderr};
 
 // printf 'modelo' | sha256sum
 const MODEL_SHA256: &str = "8cce676e2f83bf17677057a2ed35e199bb465755e22987c1cff8c9e8bcd1e480";
@@ -42,6 +45,31 @@ mod support {
         home
     }
 
+    /// Finge ser o `llama-server` com o modelo de `ready_home`, e aponta a
+    /// configuração para ele.
+    pub fn serve_props(home: &Path) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let file = home.join(".config/jarvis/config.toml");
+        let text = fs::read_to_string(&file).unwrap();
+        let address = listener.local_addr().unwrap();
+        fs::write(
+            &file,
+            format!("[models]\nendpoint = \"http://{address}\"\n{text}"),
+        )
+        .unwrap();
+        let model = home.join(".local/share/jarvis/models/m.gguf");
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 4096]).unwrap();
+                let body = serde_json::json!({
+                    "model_path": model, "default_generation_settings": {"n_ctx": 32768}
+                });
+                write!(stream, "HTTP/1.1 200 OK\r\n\r\n{body}").unwrap();
+            }
+        });
+    }
+
     pub fn jarvisd(home: &Path) -> Output {
         Command::new(env!("CARGO_BIN_EXE_jarvisd"))
             .env_clear()
@@ -59,6 +87,7 @@ mod support {
 #[test]
 fn writes_a_json_log_and_a_metric() {
     let home = ready_home("writes");
+    serve_props(&home);
     assert!(jarvisd(&home).status.success());
 
     let state = home.join(".local/state/jarvis");
@@ -79,7 +108,8 @@ fn writes_a_json_log_and_a_metric() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(messages.len(), 2);
+    assert_eq!(messages.len(), 3);
+    assert!(messages.contains(&"model server ready".to_owned()));
     assert!(messages.contains(&"jarvisd started".to_owned()));
     assert!(messages.contains(&"jarvisd stopped".to_owned()));
 
@@ -105,6 +135,18 @@ fn fails_without_a_configuration() {
 }
 
 #[test]
+fn explains_how_to_start_the_model_server() {
+    let home = ready_home("offline");
+    // Porta reservada e fechada em seguida: ninguém escuta nela.
+    let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
+    let file = home.join(".config/jarvis/config.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    let endpoint = format!("[models]\nendpoint = \"http://{}\"\n", free.unwrap());
+    fs::write(&file, endpoint + &text).unwrap();
+    assert!(stderr(&jarvisd(&home)).contains("just modelo"));
+}
+
+#[test]
 fn refuses_a_configuration_others_can_change() {
     let home = ready_home("open_config");
     let dir = home.join(".config/jarvis");
@@ -120,6 +162,7 @@ fn refuses_a_configuration_others_can_change() {
 #[test]
 fn refuses_a_changed_model_even_after_approving_it() {
     let home = ready_home("changed_model");
+    serve_props(&home);
     assert!(jarvisd(&home).status.success());
     // Mesmo tamanho: só o conteúdo e o `ctime` mudam.
     fs::write(home.join(".local/share/jarvis/models/m.gguf"), "mod3lo").unwrap();
