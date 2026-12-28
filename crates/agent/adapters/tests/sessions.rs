@@ -14,6 +14,7 @@ const START: Timestamp = Timestamp::from_millis(1_798_416_000_000);
 fn past(request: &str, answer: Option<&str>) -> PastTask {
     PastTask {
         request: request.to_owned(),
+        actions: vec![],
         answer: answer.map(str::to_owned),
     }
 }
@@ -151,4 +152,39 @@ fn only_old_finished_tasks_are_deleted() {
     store.close_interrupted(after(10)).unwrap();
     assert_eq!(store.delete_before(after(20)).unwrap(), 2);
     assert_eq!(database.count("agent_sessions"), 0);
+}
+
+#[test]
+fn the_last_actions_of_each_request_are_loaded_in_order() {
+    let database = Database::new("actions");
+    let store = database.store();
+    store.start_task(&task(1, "p")).unwrap();
+    for n in 1..=8_u8 {
+        let status = match n {
+            6 => StepStatus::Tool(ToolStatus::Error),
+            7 => StepStatus::Tool(ToolStatus::Denied),
+            8 => StepStatus::Unknown,
+            _ => StepStatus::Tool(ToolStatus::Ok),
+        };
+        let mut record = step(1, n.into(), status);
+        record.action = Some(action(n));
+        store.append(&record).unwrap();
+    }
+    let past = store.load(Database::session()).unwrap();
+    let found: Vec<String> = past[0]
+        .actions
+        .iter()
+        .map(|(proposal, status)| format!("{} {}", proposal.arguments.as_json(), status.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            r#"{"n":2} ok"#,
+            r#"{"n":3} ok"#,
+            r#"{"n":4} ok"#,
+            r#"{"n":5} ok"#,
+            r#"{"n":6} error"#,
+            r#"{"n":7} denied"#,
+        ]
+    );
 }

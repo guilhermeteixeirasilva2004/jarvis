@@ -647,6 +647,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 034 | Dependências em cache próprio do Jarvis, e não em `~/.cargo` | um projeto malicioso poderia alterar bibliotecas que você compila fora do sandbox | baixa de novo o que você já tem | aceita |
 | 035 | SQLite também para as próximas memórias; busca por significado (fase 5) dentro dele ou em um índice ao lado, sem servidor de banco nem Docker | um usuário e uma máquina: volume pequeno, e a RAM já é disputada pelo modelo e pelo `cargo` | rever se houver várias máquinas, muita escrita simultânea ou milhões de vetores; a troca fica atrás de `MemoryStore` | aceita |
 | 036 | Notas do contexto: as que combinam com o pedido e, até completar 5, as mais recentes | só por palavras, uma preferência como "responda curto" quase nunca apareceria | pode entrar nota sem relação com o pedido | aceita |
+| 037 | A conversa anterior leva as ações de cada pedido, sem o resultado delas | só com pedidos e respostas, o 7B passou a dizer que fez sem usar ferramenta; como bloco de dados, alterou arquivos sem pedido | gasta um pouco mais de contexto; medido com poucas conversas | aceita |
 
 Todas são de 2026-12-28.
 

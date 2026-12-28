@@ -74,7 +74,7 @@ impl Terminal {
 
     pub fn ask(&self, arguments: &str) -> Answer {
         let lines = self.lines.borrow_mut().take().unwrap();
-        let prompt = TerminalPrompt::new(lines, Box::new(Screen(self)), &self.clock, TIMEOUT);
+        let prompt = TerminalPrompt::new(&lines, Box::new(Screen(self)), &self.clock, TIMEOUT);
         let request = ApprovalRequest {
             tool: &"read_file".parse().unwrap(),
             risk: Risk::R3,

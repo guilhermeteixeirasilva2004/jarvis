@@ -14,7 +14,7 @@ const QUESTION: &str = "[s] sim, só desta vez   [n] não   [p] parar a tarefa: 
 /// Pergunta no terminal. Só uma resposta clara, digitada depois da pergunta,
 /// vale sim.
 pub struct TerminalPrompt<'a> {
-    lines: Receiver<String>,
+    lines: &'a Receiver<String>,
     output: RefCell<Box<dyn Write + 'a>>,
     clock: &'a dyn Clock,
     timeout: Duration,
@@ -46,7 +46,7 @@ pub fn stdin_lines() -> Receiver<String> {
 
 impl<'a> TerminalPrompt<'a> {
     pub fn new(
-        lines: Receiver<String>,
+        lines: &'a Receiver<String>,
         output: Box<dyn Write + 'a>,
         clock: &'a dyn Clock,
         timeout: Duration,

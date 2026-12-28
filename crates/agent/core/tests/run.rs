@@ -304,6 +304,7 @@ fn the_conversation_and_the_notes_reach_the_model() {
     world.notes = vec!["prefere respostas curtas".to_owned()];
     world.store.past = vec![PastTask {
         request: "pergunta antiga".to_owned(),
+        actions: vec![],
         answer: Some("resposta antiga".to_owned()),
     }];
     world.run();

@@ -1,10 +1,12 @@
-//! Processo principal do Jarvis. Por enquanto confere o ambiente e encerra.
+//! Processo principal do Jarvis. Confere o ambiente e abre a conversa.
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSessionStore};
 use jarvis_app::SystemClock;
+use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
 use jarvis_app::model_file::{self, ModelFileError};
@@ -13,7 +15,7 @@ use jarvis_app::paths::Paths;
 use jarvis_app::startup;
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
+use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
 use jarvis_telemetry::TelemetryError;
 
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +32,12 @@ enum AppError {
     Database(#[from] DatabaseError),
     #[error(transparent)]
     Sessions(#[from] SessionError),
+    #[error("{USAGE}")]
+    Usage,
+    #[error("conversar precisa de um terminal")]
+    NoTerminal,
+    #[error(transparent)]
+    Chat(#[from] ChatError),
     #[error(transparent)]
     Notes(#[from] NotesError),
     #[error(transparent)]
@@ -40,7 +48,16 @@ enum AppError {
     Metrics(#[from] std::io::Error),
 }
 
-fn run() -> Result<(), AppError> {
+const USAGE: &str = "uso:
+  jarvisd            confere o ambiente e encerra
+  jarvisd conversar  conversa no projeto da pasta atual
+  jarvisd notas      vê e muda as notas";
+
+/// Confere tudo e, se for para conversar, só então abre o projeto.
+fn run(talk: bool) -> Result<(), AppError> {
+    if talk && !std::io::stdin().is_terminal() {
+        return Err(AppError::NoTerminal);
+    }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
     let config = Config::load(&paths.config_file)?;
@@ -48,7 +65,7 @@ fn run() -> Result<(), AppError> {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
 
     // Vem antes de tudo: com a auditoria alterada, o Jarvis não trabalha.
-    let _audit = SqliteAuditLog::open(&paths.audit)
+    let audit = SqliteAuditLog::open(&paths.audit)
         .inspect_err(|error| tracing::error!(%error, "audit check failed"))?;
 
     database::prepare(&paths.database)
@@ -66,12 +83,27 @@ fn run() -> Result<(), AppError> {
         &paths.state.join("model-check"),
     )
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
-    LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
+    let server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
+    server
         .check(&model)
         .inspect_err(|error| tracing::error!(%error, "model server check failed"))?;
     tracing::info!(model = config.model.file, "model server ready");
 
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
+    if talk {
+        Chat {
+            paths: &paths,
+            config: &config,
+            clock: clock.as_ref(),
+            audit: &audit,
+            store: &store,
+            model: &server,
+        }
+        .run(
+            &std::env::current_dir().map_err(ChatError::Project)?,
+            &stdin_lines(),
+        )?;
+    }
     metrics_file.save()?;
     tracing::info!("jarvisd stopped");
     Ok(())
@@ -101,9 +133,10 @@ fn main() -> ExitCode {
         .collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        [] => run(),
+        [] => run(false),
+        ["conversar"] => run(true),
         ["notas", rest @ ..] => notes(rest),
-        _ => Err(NotesError::Usage.into()),
+        _ => Err(AppError::Usage),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

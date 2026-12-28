@@ -83,6 +83,13 @@ Tudo real, com sessões e notas no `jarvis.db`. 3 rodadas:
 
 As três rodadas foram quase iguais entre si, então valem pouco mais que uma. O caso de memória é fácil: uma nota só, com as palavras do pedido.
 
+### Primeiro uso do `jarvisd conversar` (2026-12-28)
+
+Poucos testes à mão, com o 7B e um projeto novo:
+
+- **`edit_file` é onde ele mais trava.** Em arquivo que ele precisa crescer, manda o trecho antigo vazio, com `\n` literal ou em uma linha só, e repete o mesmo erro até `no_progress`.
+- **Do segundo pedido em diante, dizia que fez sem fazer.** Na mesma conversa de 5 pedidos, 3 vezes: a troca de um texto saiu em 0 de 3, e a nota foi salva em 1 de 3. Com as ações no histórico (ADR 037), 3 de 3 nas duas. É uma conversa só, e curta; repetir nos `evals/`.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

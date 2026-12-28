@@ -1,7 +1,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use jarvis_agent_core::{PastTask, SessionStore, StepRecord, StopReason, StoreError, TaskRecord};
+use jarvis_agent_core::{
+    PastTask, ProposedAction, SessionStore, StepRecord, StopReason, StoreError, TaskRecord,
+    ToolStatus,
+};
 use jarvis_kernel::{SessionId, TaskId, Timestamp};
 use rusqlite::{Connection, OpenFlags, params};
 
@@ -46,6 +49,8 @@ CREATE TABLE agent_steps (
 /// Pedidos anteriores que se lê de uma sessão. O contexto corta mais, se
 /// precisar.
 const MAX_PAST_TASKS: u32 = 50;
+/// Ações lembradas de cada pedido anterior.
+const MAX_PAST_ACTIONS: u32 = 6;
 
 #[derive(Debug, thiserror::Error)]
 #[error("falha no banco de sessões: {0}")]
@@ -165,6 +170,34 @@ impl SqliteSessionStore {
         Ok(deleted)
     }
 
+    /// As últimas ações com resultado, na ordem em que aconteceram.
+    fn past_actions(&self, task: &str) -> rusqlite::Result<Vec<(ProposedAction, ToolStatus)>> {
+        let mut statement = self.connection.prepare(
+            "SELECT json_object('tool', tool, 'arguments', json(arguments)), status
+             FROM agent_steps
+             WHERE task_id = ?1 AND tool IS NOT NULL AND status IN ('ok', 'error', 'denied')
+             ORDER BY step DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![task, MAX_PAST_ACTIONS], |row| {
+            let status = match row.get::<_, String>(1)?.as_str() {
+                "ok" => ToolStatus::Ok,
+                "denied" => ToolStatus::Denied,
+                _ => ToolStatus::Error,
+            };
+            Ok((row.get::<_, String>(0)?, status))
+        })?;
+        let mut actions = Vec::new();
+        for row in rows {
+            let (json, status) = row?;
+            // Um registro que não se entende mais fica fora do contexto.
+            if let Ok(proposal) = ProposedAction::parse(&json) {
+                actions.push((proposal, status));
+            }
+        }
+        actions.reverse();
+        Ok(actions)
+    }
+
     /// Grava o passo, ou completa o que `begin` deixou como `unknown`. Um passo
     /// concluído nunca é trocado.
     fn write_step(&self, step: &StepRecord) -> rusqlite::Result<usize> {
@@ -208,7 +241,7 @@ impl SessionStore for SqliteSessionStore {
     fn load(&self, session: SessionId) -> Result<Vec<PastTask>, StoreError> {
         timed("load_session", || {
             let mut statement = self.connection.prepare(
-                "SELECT task.request, step.content
+                "SELECT task.id, task.request, step.content
                  FROM agent_tasks AS task
                  LEFT JOIN agent_steps AS step
                    ON step.task_id = task.id AND step.status = 'final'
@@ -220,8 +253,9 @@ impl SessionStore for SqliteSessionStore {
             let rows =
                 statement.query_map(params![session.to_string(), MAX_PAST_TASKS], |row| {
                     Ok(PastTask {
-                        request: row.get(0)?,
-                        answer: row.get(1)?,
+                        actions: self.past_actions(&row.get::<_, String>(0)?)?,
+                        request: row.get(1)?,
+                        answer: row.get(2)?,
                     })
                 })?;
             let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;

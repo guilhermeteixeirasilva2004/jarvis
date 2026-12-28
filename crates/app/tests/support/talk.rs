@@ -1,12 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
 
 use jarvis_agent_adapters::SqliteSessionStore;
 use jarvis_agent_core::{
     Agent, CallLimits, CancelToken, ContextBudget, Limits, Message, ModelError, ModelGateway,
     ModelOutput, ModelReply, ModelRequest, Ports, Randomness, StopReason, Usage,
 };
+use jarvis_app::chat::converse;
 use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, database};
 use jarvis_kernel::{ManualClock, SessionId, Timestamp};
 use jarvis_memory_adapters::SqliteMemoryStore;
@@ -88,6 +90,18 @@ impl Talk<'_> {
             .ask(request, &CancelToken::default())
             .unwrap()
             .reason
+    }
+
+    /// Digita cada linha e devolve a tela.
+    pub fn type_lines(&self, lines: &[&str]) -> String {
+        let (keyboard, typed) = channel();
+        for line in lines {
+            keyboard.send((*line).to_owned()).unwrap();
+        }
+        drop(keyboard);
+        let mut screen = Vec::new();
+        converse(&self.conversation, &typed, &mut screen).unwrap();
+        String::from_utf8(screen).unwrap()
     }
 
     /// O que o modelo leu por último, sem as instruções.

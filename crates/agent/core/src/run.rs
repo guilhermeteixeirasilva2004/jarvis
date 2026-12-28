@@ -302,7 +302,7 @@ impl Run<'_> {
         self.save(
             Some(action),
             status,
-            outcome.content.clone(),
+            context::outcome_text(&outcome),
             artifact,
             meter,
         )?;

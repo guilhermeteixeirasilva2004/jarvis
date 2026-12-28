@@ -81,6 +81,7 @@ fn a_link_does_not_hide_a_secret_or_a_git_hook() {
         ["denied", "denied", "error", "ok", "ok", "final"]
     );
     assert!(!world.project.join(".git/hooks/pre-commit").exists());
+    assert!(world.contents()[2].starts_with("outside_workspace: "));
     assert_eq!(world.contents()[3], "no matches\n");
     assert_eq!(
         fs::read_to_string(world.project.join("a.rs")).unwrap(),

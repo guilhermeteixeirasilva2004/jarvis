@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jarvis_kernel::{SessionId, TaskId, Timestamp};
 
-use crate::{Action, ToolStatus, Usage};
+use crate::{Action, ProposedAction, ToolStatus, Usage};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskRecord {
@@ -44,6 +44,8 @@ impl StepStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PastTask {
     pub request: String,
+    /// Só as que chegaram a ter resultado.
+    pub actions: Vec<(ProposedAction, ToolStatus)>,
     /// `None` se a tarefa não chegou ao fim.
     pub answer: Option<String>,
 }

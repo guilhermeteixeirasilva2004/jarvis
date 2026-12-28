@@ -247,3 +247,16 @@ fn starting_deletes_only_what_has_expired() {
     assert_eq!(left, "nova");
     assert_eq!(files.map(|path| path.exists()), [false, false, true]);
 }
+
+#[test]
+fn talking_needs_a_terminal() {
+    let home = ready_home("no_terminal");
+    let output = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+        .arg("conversar")
+        .env_clear()
+        .env("HOME", &home)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(stderr(&output).contains("terminal"));
+}

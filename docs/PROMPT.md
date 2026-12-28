@@ -37,7 +37,7 @@ Estas regras melhoram o comportamento, mas não protegem nada. A proteção est�
 | 1 | instruções | mensagem de sistema |
 | 2 | ferramentas | no fim da mensagem de sistema, com o formato da resposta (ADR 024) |
 | 3 | notas de memória | `<data source="memory">` na mensagem do pedido |
-| 4 | conversa anterior da sessão | antes da mensagem do pedido: cada pedido e sua resposta, sem os passos; ocupa até um quarto do espaço, e os mais antigos saem primeiro |
+| 4 | conversa anterior da sessão | antes da mensagem do pedido: cada pedido, as suas últimas 6 ações sem o resultado, e a resposta; ocupa até um quarto do espaço, e os mais antigos saem primeiro |
 | 5 | pedido | texto do usuário |
 | 6 | histórico | chamadas e resultados, do mais antigo ao mais novo |
 
@@ -61,6 +61,7 @@ O núcleo escapa qualquer `<data` ou `</data` que apareça dentro do conteúdo, 
 | ação repetida | `You already ran this exact action and got the same result. Try something different.` |
 | saída cortada | `[... {n} lines omitted ...]` |
 | histórico cortado | `[Earlier steps were removed. Read files again if needed.]` |
+| resultado de ação de um pedido anterior | `[Result omitted. Run the tool again if needed.]` |
 | pedido anterior que não terminou | `[This task was stopped before it finished.]` |
 | poucos passos | `You have {n} steps left. Finish or summarize what is missing.` |
 

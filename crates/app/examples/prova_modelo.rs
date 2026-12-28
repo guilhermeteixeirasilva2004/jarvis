@@ -203,8 +203,9 @@ fn run() -> Result<bool, Box<dyn Error>> {
     let model = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
     model.check(&paths.models.join(&config.model.file))?;
 
+    let lines = stdin_lines();
     let prompt = TerminalPrompt::new(
-        stdin_lines(),
+        &lines,
         Box::new(std::io::stderr()),
         clock.as_ref(),
         config.policy.approval_timeout,

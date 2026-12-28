@@ -27,6 +27,12 @@ modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8
         -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
         -ngl 99 -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
 
+# Conversa com o Jarvis em um projeto; ele altera os arquivos de lá.
+# Precisa do `just modelo` ligado em outro terminal.
+conversar pasta:
+    cargo build --quiet --locked -p jarvis-app --bin jarvisd
+    cd "{{ invocation_directory() }}" && cd "{{ pasta }}" && "{{ justfile_directory() }}/target/debug/jarvisd" conversar
+
 # Prova com o modelo real e ferramentas falsas; precisa do `just modelo` ligado
 prova-modelo:
     cargo run --quiet --locked -p jarvis-app --example prova_modelo

@@ -102,3 +102,20 @@ fn without_notes_the_request_still_runs() {
         assert_eq!(talk.ask("oi", &[]), StopReason::Completed);
     });
 }
+
+#[test]
+fn typed_requests_are_answered_until_the_user_leaves() {
+    let world = World::new("typed", Answer::No);
+    world.talk(1, "a", |talk| {
+        // Linhas coladas juntas são um pedido só.
+        let screen = talk.type_lines(&["olha este erro:", "linha 2"]);
+        assert!(screen.contains("jarvis> fim"));
+        assert!(talk.seen().ends_with("olha este erro:\nlinha 2"));
+        for nothing in ["sair", "  ", " sair "] {
+            assert!(!talk.type_lines(&[nothing]).contains("jarvis>"));
+        }
+        let huge = "x".repeat(200_000);
+        assert!(talk.type_lines(&[&huge]).contains("grande demais"));
+    });
+    assert_eq!(world.count("agent_tasks"), 1);
+}

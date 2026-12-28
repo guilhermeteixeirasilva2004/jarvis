@@ -1,6 +1,6 @@
 //! Monta o que o modelo lê: `docs/PROMPT.md`, seções 2 e 3.
 
-use crate::{Message, PastTask, ProposedAction, ToolOutcome, ToolSpec};
+use crate::{Message, PastTask, ProposedAction, ToolOutcome, ToolSpec, ToolStatus};
 
 pub const PROMPT_VERSION: &str = "v1";
 const INSTRUCTIONS: &str = include_str!("prompt/v1.txt");
@@ -8,6 +8,8 @@ const INSTRUCTIONS: &str = include_str!("prompt/v1.txt");
 const REPEATED: &str =
     "You already ran this exact action and got the same result. Try something different.";
 const HISTORY_CUT: &str = "[Earlier steps were removed. Read files again if needed.]";
+/// No lugar do resultado de uma ação de um pedido anterior.
+const RESULT_OMITTED: &str = "[Result omitted. Run the tool again if needed.]";
 /// Resposta de um pedido anterior que não chegou ao fim.
 const UNFINISHED: &str = "[This task was stopped before it finished.]";
 /// A conversa anterior ocupa até um quarto do espaço do histórico.
@@ -90,26 +92,33 @@ impl Turn {
 pub(crate) struct Opening {
     /// O pedido, com as notas de memória antes dele.
     request: String,
-    /// Pedidos anteriores da sessão, cada um com a sua resposta.
-    past: Vec<[Message; 2]>,
+    /// Pedidos anteriores da sessão, cada um com as suas ações e a resposta.
+    past: Vec<Vec<Message>>,
 }
 
 impl Opening {
     pub(crate) fn new(request: &str, notes: &[String], past: &[PastTask]) -> Self {
         Self {
             request: with_notes(request, notes),
-            past: past
-                .iter()
-                .map(|task| {
-                    let answer = task.answer.as_deref().unwrap_or(UNFINISHED);
-                    [
-                        Message::User(task.request.clone()),
-                        Message::Answer(answer.to_owned()),
-                    ]
-                })
-                .collect(),
+            past: past.iter().map(past_messages).collect(),
         }
     }
+}
+
+/// As ações aparecem porque, vendo só respostas em texto, o modelo passa a dizer
+/// que fez sem usar nenhuma ferramenta.
+fn past_messages(task: &PastTask) -> Vec<Message> {
+    let mut messages = vec![Message::User(task.request.clone())];
+    for (proposal, status) in &task.actions {
+        messages.push(Message::ToolCall(proposal.clone()));
+        messages.push(Message::ToolResult {
+            tool: proposal.tool.clone(),
+            text: data_block(proposal, *status, RESULT_OMITTED),
+        });
+    }
+    let answer = task.answer.as_deref().unwrap_or(UNFINISHED);
+    messages.push(Message::Answer(answer.to_owned()));
+    messages
 }
 
 fn with_notes(request: &str, notes: &[String]) -> String {
@@ -159,7 +168,7 @@ pub(crate) fn build(
     // fica no máximo com uma parte do espaço.
     let mut for_past = available / PAST_SHARE;
     let reserved = for_past;
-    let past = keep_newest(opening.past.iter().map(|pair| pair.to_vec()), &mut for_past);
+    let past = keep_newest(opening.past.iter().cloned(), &mut for_past);
     available -= reserved - for_past;
     let kept = keep_newest(turns.iter().map(Turn::messages), &mut available);
 
@@ -214,19 +223,27 @@ fn text_tokens(text: &str) -> usize {
     text.len().div_ceil(3)
 }
 
-fn render_result(proposal: &ProposedAction, outcome: &ToolOutcome) -> String {
+/// Motivo do erro, se houver, e o que a ferramenta devolveu.
+pub(crate) fn outcome_text(outcome: &ToolOutcome) -> String {
     let error = outcome
         .error
         .as_ref()
         .map(|error| format!("{}: {}\n", error.code.as_str(), error.message))
         .unwrap_or_default();
+    error + &outcome.content
+}
+
+fn data_block(proposal: &ProposedAction, status: ToolStatus, text: &str) -> String {
     format!(
-        "<data source=\"{}\" status=\"{}\">\n{}{}\n</data>",
+        "<data source=\"{}\" status=\"{}\">\n{}\n</data>",
         proposal.tool,
-        outcome.status().as_str(),
-        escape_data_tags(&error),
-        escape_data_tags(&outcome.content),
+        status.as_str(),
+        escape_data_tags(text),
     )
+}
+
+fn render_result(proposal: &ProposedAction, outcome: &ToolOutcome) -> String {
+    data_block(proposal, outcome.status(), &outcome_text(outcome))
 }
 
 /// Troca o `<` de tudo que pareça abrir ou fechar um bloco `<data>`, para o
@@ -258,9 +275,12 @@ mod tests {
         Opening::new(request, &[], &[])
     }
 
+    fn action() -> ProposedAction {
+        ProposedAction::parse(r#"{"tool":"read_file","arguments":{"path":"a"}}"#).unwrap()
+    }
+
     fn turn(content: &str) -> Turn {
-        let proposal =
-            ProposedAction::parse(r#"{"tool":"read_file","arguments":{"path":"a"}}"#).unwrap();
+        let proposal = action();
         let outcome = ToolOutcome {
             content: content.to_owned(),
             ..ToolOutcome::default()
@@ -438,6 +458,11 @@ mod tests {
     fn the_past_comes_first_and_keeps_only_the_newest_that_fit() {
         let task = |request: &str, answer: Option<&str>| PastTask {
             request: request.to_owned(),
+            actions: if request == "novo" {
+                vec![(action(), ToolStatus::Ok)]
+            } else {
+                vec![]
+            },
             answer: answer.map(str::to_owned),
         };
         let huge = "x".repeat(30_000);
@@ -455,17 +480,24 @@ mod tests {
             10,
         );
         assert_eq!(
-            messages[1..6],
+            messages[1..8],
             [
                 Message::User("novo".to_owned()),
+                Message::ToolCall(action()),
+                Message::ToolResult {
+                    tool: action().tool,
+                    text: format!(
+                        "<data source=\"read_file\" status=\"ok\">\n{RESULT_OMITTED}\n</data>"
+                    ),
+                },
                 Message::Answer("b".to_owned()),
                 Message::User("parado".to_owned()),
                 Message::Answer(UNFINISHED.to_owned()),
                 Message::User("pedido".to_owned()),
             ]
         );
-        assert_eq!(results(&messages).len(), 1);
-        assert!(DOCUMENT.contains(UNFINISHED));
+        assert_eq!(results(&messages).len(), 2);
+        assert!(DOCUMENT.contains(UNFINISHED) && DOCUMENT.contains(RESULT_OMITTED));
     }
 
     #[test]
@@ -473,6 +505,7 @@ mod tests {
         let past: Vec<PastTask> = (0..50)
             .map(|_| PastTask {
                 request: "x".repeat(3_000),
+                actions: vec![],
                 answer: None,
             })
             .collect();

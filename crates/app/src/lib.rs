@@ -1,6 +1,7 @@
 //! Composição dos módulos do Jarvis.
 
 mod bridges;
+pub mod chat;
 pub mod config;
 mod conversation;
 pub mod database;
