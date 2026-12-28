@@ -1,0 +1,75 @@
+# Riscos e backlog
+
+## 1. Riscos
+
+| ID | Risco | Chance | Impacto | O que fazer | Sinal de alerta |
+|---|---|---|---|---|---|
+| K1 | modelo não cabe na VRAM com contexto útil | média | alto | medir antes (tarefa M1); reduzir o contexto | abaixo de 5 tokens/s |
+| K2 | modelo pequeno erra chamada de ferramenta | alta | alto | esquema curto, saída restrita, comparar na M1 | mais de 10% de saídas inválidas |
+| K3 | escopo cresce e nada termina | alta | alto | uma fase por vez; ideia nova vai para a seção 5 | duas semanas sem fechar etapa |
+| K4 | código gerado que você não entende | média | alto | revisar todo PR; não aceitar o que não sabe explicar | PR com mais de 400 linhas |
+| K5 | falha no sandbox ou na política | baixa | muito alto | camadas, casos S01 a S06, usuário fora dos grupos `docker` e `lxd` | qualquer violação registrada |
+| K6 | motor próprio consome o tempo do harness | média | médio | só depois da fase 1; é processo separado | mais tempo nele do que no Jarvis |
+| K7 | perda de dados ou do repositório | baixa | alto | push diário; backup do `jarvis.db` | último backup com mais de 7 dias |
+
+## 2. Medição M1 (antes da etapa 1)
+
+Objetivo: escolher o modelo principal. Feche o navegador e os jogos, e meça 3 vezes.
+
+```bash
+llama-bench -m <modelo>.gguf -ngl 99 -p 512,4096 -n 64
+```
+
+Depois, com `llama-server` e o mesmo contexto, envie os mesmos 20 pedidos de chamada de ferramenta a cada modelo e conte as válidas e corretas. Se o 9B não couber na VRAM com 16 mil tokens, reduza o contexto e anote.
+
+| Modelo | Lote (tokens/s) | Geração (tokens/s) | VRAM | Contexto | Chamadas corretas |
+|---|---|---|---|---|---|
+| Qwen2.5-Coder-7B | | | | | /20 |
+| Qwen3.5-9B | | | | | /20 |
+
+Leitura: vence quem acertar mais chamadas, desde que gere pelo menos 5 tokens/s. A medição do 14B está na seção 5.3.1 do `PROJETO.md` e fica para depois da fase 1.
+
+## 3. Fase 0 e fase 1
+
+Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
+
+| # | Etapa | Ler antes | Não fazer agora |
+|---|---|---|---|
+| M1 | medição de modelos | seção 2 deste arquivo | otimizar |
+| 1 | workspace, `justfile`, lints, CI, teste de arquitetura | 6, 9.4 | módulos vazios das próximas fases |
+| 2 | `kernel` e `telemetry` | 10, 14.7 | painel no Grafana |
+| 3 | `agent/core`: laço com modelo e ferramentas falsos | 14.1, 14.2, `CONTRATOS.md` | chamar modelo real |
+| 4 | `policy`: níveis, aprovação, auditoria | 8.3, 14.6, `CONTRATOS.md` 5 e 8, `DADOS.md` 3 | permissão por sessão |
+| 5 | `tools`: arquivos | 14.4, `CONTRATOS.md` 2 a 4 | conectores |
+| 6 | `tools`: `run_command` e sandbox | 8.4, `DADOS.md` 6 | suporte a outro sistema |
+| 7 | `inference`: `llama-server` | 5.3, 5.5, `PROMPT.md` | speculative decoding próprio |
+| 8 | `memory`: sessão e notas | 14.3, `DADOS.md` 2 | RAG |
+| 9 | cliente MCP | 14.5 | servidor MCP próprio |
+| 10 | ponta a ponta, E01 a E05 e S01 a S06 | `AVALIACAO.md` | os outros 15 casos |
+
+O critério de pronto de cada etapa está na seção 14.9.
+
+### Mensagem para abrir cada sessão
+
+```text
+Etapa N do docs/BACKLOG.md. Leia só as seções indicadas na linha dela.
+Mostre um plano de até 10 linhas e espere meu ok.
+Critério de pronto: linha N da seção 14.9 do PROJETO.md.
+```
+
+Ao terminar: revisar o diff, `just check`, PR, merge e `/clear` antes da próxima.
+
+## 4. Fluxo de trabalho
+
+- `main` sempre funciona. Branch curta: `feat/etapa-3-laco`.
+- PR mesmo sozinho, com até cerca de 400 linhas. Sem merge com CI vermelho. Se o plano do GitHub não bloquear isso em repositório privado, a regra é sua.
+- Versões `0.fase.correção`: a fase 1 concluída é `0.1.0`.
+- Repositório privado até a `0.1.0`. Antes de abrir: `just sec`, varredura de segredos no histórico inteiro e arquivo `LICENSE`.
+
+## 5. Ideias para depois
+
+Tudo que surgir no meio do caminho entra aqui, não no código.
+
+- Voz
+- 14B na RAM com drafter e algoritmo próprio de speculative decoding (`jarvis-infer`)
+- Resumo de sessão em segundo plano

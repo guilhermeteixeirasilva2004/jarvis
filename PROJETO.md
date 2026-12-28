@@ -1,0 +1,749 @@
+# Projeto Jarvis
+
+Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui ficam o porquê e o detalhe. Leia por seção.
+
+| Documento | Conteúdo |
+|---|---|
+| `docs/CONTRATOS.md` | formatos de ação, resultado, erro, permissão e portas |
+| `docs/DADOS.md` | pastas, tabelas, retenção e configuração |
+| `docs/PROMPT.md` | instruções do modelo e montagem do contexto |
+| `docs/AVALIACAO.md` | 20 tarefas e 6 casos de segurança |
+| `docs/BACKLOG.md` | riscos, medição, etapas e fluxo de trabalho |
+
+Se houver conflito, vale o documento específico.
+
+Status: planejamento concluído; próxima etapa é a medição M1 de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+
+## 1. O que é e para que serve
+
+Jarvis é um assistente pessoal que roda no seu próprio PC. Você pede algo em linguagem natural e ele planeja, executa com ferramentas reais, confere o resultado e mostra o que fez.
+
+Ele serve para três coisas, nesta ordem de prioridade:
+
+1. **Programar.** Criar e alterar softwares: ler o código, editar, compilar, testar e corrigir até passar.
+2. **Operar softwares de terceiros por código.** Gerar uma planilha no LibreOffice, um desenho técnico em DXF para o LibreCAD, um modelo 3D no Blender ou uma cena no Bevy.
+3. **Controlar o PC.** Arquivos, processos e aplicativos, dentro de permissões explícitas.
+
+Princípios do produto:
+
+- **Local primeiro.** Modelo, dados e telemetria ficam na máquina.
+- **O modelo é peça trocável.** Trocar de modelo ou motor não altera o núcleo.
+- **Verificar vale mais que confiar.** Nada é "feito" sem uma checagem automática: compilou, testou, o arquivo abriu.
+- **Você manda.** Ação arriscada pede confirmação e fica registrada.
+
+## 2. Como funciona
+
+```
+você → interface → agente → modelo propõe uma ação (JSON)
+                     ↑              ↓
+                     │      validação do esquema
+                     │              ↓
+                     │      PolicyGuard: permite, pergunta ou nega
+                     │              ↓
+                     │      ferramenta roda no sandbox
+                     │              ↓
+                     └── resultado verificado e resumido
+```
+
+Exemplo: "crie um suporte de monitor de 20 cm".
+
+1. O agente monta um plano curto e salva em disco.
+2. O modelo propõe `blender.run_script` com o script gerado.
+3. O `PolicyGuard` classifica como execução em sandbox e permite.
+4. O adaptador roda o Blender sem janela e exporta o arquivo.
+5. O verificador confere se o arquivo existe, se a malha é fechada e se as dimensões batem.
+6. Falhou? O erro resumido volta ao modelo, com limite de tentativas.
+
+Os motivos de encerramento estão em `docs/CONTRATOS.md`, seção 6.
+
+## 3. Escopo
+
+**Dentro:** um usuário, uma máquina Linux, uso por terminal, softwares preferencialmente open source, extensão por MCP.
+
+**Fora, por enquanto:** multiusuário, nuvem, celular, microsserviços, pré-treino de modelo, ações financeiras e login em contas.
+
+**Projeto separado:** o motor de inferência próprio em Rust. O Jarvis só enxerga a porta `ModelGateway`, então o motor entra depois como mais um adaptador.
+
+## 4. Fases
+
+Uma fase só começa quando o critério da anterior foi atingido.
+
+| Fase | Entrega | Critério de saída |
+|---|---|---|
+| 0. Fundação | workspace, `justfile`, CI, lints, sandbox mínimo, telemetria básica | `just check` e `just sec` passam em máquina limpa |
+| 1. Pilares | versão mínima dos 7 pilares da seção 14, na ordem da seção 14.9 | corrige um teste quebrado em projeto de exemplo, e uma ferramenta MCP roda sob a mesma política |
+| 2. Programador | plano em disco, ciclo compilar e testar, git, resumo de contexto | pelo menos 70% de sucesso em 20 tarefas de `evals/` |
+| 3. Primeiros softwares | LibreOffice e geração de DXF | gera, valida e reabre os arquivos sem você intervir |
+| 4. Criação 3D | Blender e Bevy | cria uma cena a partir de um pedido e verifica o resultado |
+| 5. Extensão | RAG, mais servidores MCP, Jarvis como servidor MCP, CLI em Go | a busca semântica melhora o resultado em `evals/` |
+| 6. Desktop | automação de interface gráfica | executa roteiros gravados com confirmação |
+
+Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são proibidas.
+
+## 5. System design
+
+### 5.1 Processos
+
+```
+┌──────────┐ socket Unix ┌──────────────────────────┐ HTTP local ┌──────────────┐
+│ CLI (Go) │────────────→│ jarvisd (Rust, monólito) │───────────→│ llama-server │
+└──────────┘             └────┬───────────────┬─────┘            └──────────────┘
+                              │               │
+                         SQLite local   processos filhos no sandbox
+                                        (cargo, soffice, blender, MCP)
+```
+
+- `jarvisd` é o único processo com estado.
+- A interface é cliente fino, sem regra de negócio. Até a fase 5, um modo interativo simples no binário Rust basta.
+- Socket Unix com permissão `0600`. Nenhuma porta de rede exposta. `llama-server` escuta só em `127.0.0.1`.
+
+### 5.2 Requisitos não funcionais
+
+Metas iniciais. Meça na fase 1 e ajuste.
+
+| Atributo | Meta |
+|---|---|
+| Sobrecarga do núcleo por passo, sem modelo e sem ferramenta | p95 abaixo de 50 ms |
+| Cancelamento pelo usuário | abaixo de 1 s |
+| Recuperação após queda | retoma do último passo salvo |
+| Memória do `jarvisd` em repouso | abaixo de 150 MB |
+| Ações com efeito sem registro de auditoria | zero |
+
+### 5.3 Modelos e hardware
+
+Máquina: GTX 1080 (8 GB), Xeon E5-2666 v3 (10 núcleos), 16 GB de RAM.
+
+**Decisão (ADR 016):** família Qwen, pesos abertos, `Q4_K_M`, um modelo só, inteiro na GPU. Candidatos: Qwen2.5-Coder-7B e Qwen3.5-9B; a medição M1 escolhe. O 14B com drafter (seção 5.3.1) fica adiado para depois da fase 1: com 16 GB de RAM ele disputaria memória com o desktop e o `cargo build`.
+
+| Modelo | Arquivo | Papel | Onde fica | Licença |
+|---|---|---|---|---|
+| Qwen2.5-Coder-14B-Instruct | ~9 GB | adiado: alvo da seção 5.3.1 | RAM | Apache 2.0 |
+| Qwen2.5-Coder-7B-Instruct | ~4,7 GB | candidato a principal | VRAM | Apache 2.0 |
+| Qwen2.5-Coder-3B-Instruct | ~2 GB | adiado: drafter; tarefas curtas | VRAM | `qwen-research` (verificar antes de uso comercial) |
+| Qwen3.5-4B e 9B | 9B: ~5,7 GB | 9B: candidato a principal | VRAM | Apache 2.0 |
+
+Regras:
+
+- Um só modelo na VRAM por vez: 7B ou 3B, nunca os dois. Juntos ocupam ~7 GB e quase não sobra espaço para contexto.
+- O núcleo pede um **papel** (`rapido`, `principal`, `pesado`), nunca um nome de modelo. O mapa papel → arquivo fica na configuração.
+- Cada modelo tem um perfil: arquivo, SHA-256, licença, contexto, camadas na GPU, template de chat e parâmetros de amostragem.
+- Confirme na carga que o template de chat e a chamada de ferramentas funcionam. Template errado parece "modelo burro".
+- Conte a VRAM usada pelo desktop antes de fixar o contexto. Se faltar, reduza primeiro o contexto, depois as camadas na GPU.
+
+Critério para trocar o modelo principal: rodar `evals/` 3 vezes por candidato, com o mesmo Q4 e o mesmo contexto. Vence quem conclui mais tarefas por hora.
+
+Projetar para modelo pequeno:
+
+- uma ação por resposta, com esquema curto e poucos campos;
+- no máximo 5 a 7 ferramentas visíveis por passo;
+- tarefas que toquem 1 ou 2 arquivos; o plano é quebrado pelo núcleo e salvo em disco;
+- edição por trecho, com erro do compilador resumido e devolvido;
+- tudo que der para fazer com código (buscar, formatar, validar) não vai para o modelo.
+
+#### 5.3.1 Speculative decoding (14B na RAM, drafter na VRAM)
+
+**Adiado para depois da fase 1 (ADR 016).** Nada desta seção entra no código antes disso.
+
+Cada rodada: o drafter propõe `k` tokens, o 14B confere todos de uma vez, e fica o trecho aceito mais um token do 14B.
+
+```
+tokens/s = (aceitos + 1) / (tempo do drafter + tempo de verificação)
+```
+
+**O teto.** Verificar `k` tokens na CPU não custa o mesmo que verificar 1, porque a CPU fica limitada por cálculo. Se o 14B gera `G` tokens/s e processa lotes a `L` tokens/s, o ganho máximo é perto de `L / G`, seja qual for o algoritmo de proposta. Exemplo com números **hipotéticos**: G = 5, L = 12, drafter a 40, k = 8, 6 aceitos → 7 tokens em 0,95 s = 7,4 tokens/s, ou 1,5x. O teto seria 2,4x.
+
+Logo, medir `G` e `L` vem antes de otimizar o algoritmo. Se `L / G` for baixo, o ganho precisa vir da verificação, não da proposta.
+
+Caminhos para passar do teto da CPU:
+
+1. Colocar parte das camadas do 14B na GPU junto com o 3B, em vez do 7B.
+2. Verificar na GPU, enviando os pesos do 14B por PCIe a cada rodada. O custo é quase fixo, então compensa com muitos candidatos por rodada, em árvore (SpecExec, SubSpec).
+3. Propor de graça por repetição de texto (n-grama), útil ao reescrever código já presente no contexto.
+
+**Matriz de teste.** Mesmos prompts, temperatura 0, contexto de 2 mil e 12 mil tokens:
+
+| ID | Configuração | Para que serve |
+|---|---|---|
+| A | 14B só na CPU | base do ganho |
+| B | 14B com o máximo de camadas na GPU, sem drafter | concorrente real: usa a mesma VRAM |
+| C | 14B na RAM + 7B na GPU, nativo do llama.cpp | nativo |
+| D | 14B na RAM + 3B na GPU, nativo | nativo com drafter rápido |
+| E | 14B com parte na GPU + 3B na GPU, nativo | divisão mista |
+| F | n-grama nativo, sem drafter | custo zero |
+| G | algoritmo próprio, nas mesmas divisões de C, D e E | sua proposta |
+| H | 7B só na GPU | qualidade e velocidade sem o 14B |
+
+Registrar: tokens/s, tempo até o primeiro token, taxa de aceitação, aceitos por rodada, tempo de proposta, tempo de verificação e VRAM. Separar código, JSON de ferramenta e texto.
+
+**Critérios:**
+
+- O algoritmo próprio entra se for pelo menos 15% mais rápido que o melhor entre B e F, e não só que A.
+- Com temperatura 0, a saída deve ser a mesma do 14B sozinho. Diferença só é aceitável se vier de arredondamento numérico, e precisa ser demonstrada. Com amostragem, usar uma regra de aceitação que preserve a distribuição do 14B.
+- Gramática de JSON vale para os dois modelos; senão o drafter propõe tokens que serão recusados.
+- Alvo e drafter precisam ter vocabulário compatível.
+
+**Onde o algoritmo mora.** A API HTTP do `llama-server` não oferece o controle do laço de verificação que um algoritmo próprio exige. Ele fica em um processo separado, `jarvis-infer`, que usa a biblioteca do llama.cpp e expõe a mesma API. O `unsafe` fica isolado lá, e o Jarvis só troca o endereço.
+
+**Pendente:** descrição do algoritmo do Guilherme e os números do teste original. Será refeito com o Claude Code.
+
+### 5.4 Orçamento de contexto
+
+Contexto é o recurso mais escasso. Para uma janela de 16 mil tokens:
+
+| Parte | Limite |
+|---|---|
+| instruções e regras | 1.000 |
+| ferramentas relevantes para o passo | 1.500 |
+| plano e estado | 1.000 |
+| trechos de código e memória | 6.000 |
+| histórico recente | 3.500 |
+| reserva para a resposta | 3.000 |
+
+Regras: enviar só as ferramentas do passo atual; cortar a saída de ferramenta mantendo início, fim e erros; guardar a saída completa em disco e passar uma referência; resumir o histórico ao atingir 75%.
+
+### 5.5 Saída do modelo
+
+- Chamada de ferramenta sempre em JSON, restrita por gramática ou esquema no `llama-server`.
+- Mesmo assim, o núcleo valida tudo de novo. JSON válido não significa ação válida.
+- Resposta inválida: uma tentativa de reparo com o erro. Depois disso, conta como falha.
+
+### 5.6 Dados
+
+SQLite em modo WAL, com migrações versionadas. Artefatos grandes ficam em arquivos nomeados pelo hash.
+
+Tabelas, prazos de retenção e configuração: `docs/DADOS.md`.
+
+### 5.7 Falhas
+
+| Falha | Comportamento |
+|---|---|
+| `llama-server` caiu | tentar de novo com espera crescente e disjuntor; tarefa fica pausada |
+| ferramenta travou | matar o grupo de processos no timeout |
+| modelo repete a mesma ação | encerrar com `no_progress` após 3 repetições |
+| queda no meio de uma ação | ao voltar, verificar o estado real antes de repetir |
+| disco cheio | recusar escrita e avisar; não apagar nada sozinho |
+| política indisponível | negar tudo |
+
+Tente de novo automaticamente só operações idempotentes. Toda ação com efeito tem um `action_id` único.
+
+### 5.8 Concorrência
+
+Uma tarefa ativa por workspace e uma inferência por vez, pois a GPU é o gargalo. Filas com limite. Cancelamento propagado da interface até o processo filho.
+
+## 6. Arquitetura do código
+
+### 6.1 Estrutura
+
+```
+crates/
+  kernel/            tipos compartilhados mínimos: IDs, erros-base, Clock
+  agent/{core,adapters}       laço, plano, orçamento de contexto
+  inference/{core,adapters}   conversa com modelos
+  tools/{core,adapters}       registro, validação e execução em sandbox
+  policy/{core,adapters}      permissões, aprovações, auditoria
+  coding/{core,adapters}      projetos, compilar, testar, git        (fase 2)
+  apps/{core,adapters}        softwares de terceiros                 (fase 3)
+  memory/{core,adapters}      sessão e notas; RAG na fase 5
+  telemetry/                  configuração de tracing e métricas
+  app/                        composição e binário jarvisd
+cli/                 cliente em Go                                   (fase 5)
+evals/               tarefas que medem a qualidade do agente
+fuzz/
+```
+
+Nome dos pacotes: `jarvis-<mod>-core` e `jarvis-<mod>-adapters`. Nunca chame um pacote só de `core`, pois conflita com o `core` do Rust.
+
+Dois crates por módulo porque, assim, o compilador impede que o domínio importe E/S. Com pastas no mesmo crate, a regra dependeria só de disciplina.
+
+### 6.2 Direção das dependências
+
+```
+app → adapters → core → kernel
+```
+
+Módulo A precisa do módulo B: o `core` de A define a porta com o que precisa, e `app` implementa a ponte usando a API pública de B. Nunca há importação direta, tabela compartilhada nem ciclo.
+
+### 6.3 Portas iniciais
+
+| Porta | Módulo dona | Primeiro adaptador | Adaptador de teste |
+|---|---|---|---|
+| `ModelGateway` | agent | `llama-server` | respostas roteirizadas |
+| `ToolExecutor` | agent | ponte para `tools` | executor em memória |
+| `PolicyGuard` | tools | ponte para `policy` | regras fixas |
+| `ProcessRunner` | tools | bubblewrap | saída gravada |
+| `ApprovalPrompt` | policy | terminal | resposta fixa |
+| `AuditLog` | policy | SQLite | vetor em memória |
+| `SessionStore` | agent | SQLite | mapa em memória |
+| `MemoryStore` | memory | SQLite com busca textual | vetor em memória |
+| `ToolSource` | tools | ferramentas próprias; cliente MCP | lista fixa |
+| `Clock` | kernel | sistema | relógio manual |
+
+### 6.4 SOLID em Rust
+
+| Princípio | Regra prática |
+|---|---|
+| Responsabilidade única | um caso de uso por struct; um motivo para mudar por módulo |
+| Aberto/fechado | ferramenta nova é um novo `impl Tool` registrado em `app`, sem editar o laço |
+| Substituição de Liskov | todo adaptador passa na mesma suíte de contrato da porta |
+| Segregação de interfaces | traits de 1 a 4 métodos; separe leitura de escrita |
+| Inversão de dependência | o `core` define a porta; o adaptador obedece |
+
+Prefira enum quando as variantes são conhecidas e trait quando terceiros podem estender. SOLID não justifica abstração com um único uso possível.
+
+## 7. Integração com softwares de terceiros
+
+### 7.1 Ordem de preferência
+
+Use sempre o nível mais alto disponível:
+
+1. **Gerar o arquivo diretamente** em formato aberto (DXF, SVG, ODF, glTF). É o mais rápido e testável.
+2. **API ou script oficial sem janela.**
+3. **Servidor MCP** existente, fixado em versão e revisado.
+4. **API de acessibilidade** (AT-SPI no Linux).
+5. **Mouse, teclado e captura de tela.** Último recurso: quebra com qualquer mudança visual e é o nível mais arriscado.
+
+### 7.2 Softwares
+
+| Software | Uso | Caminho recomendado | Como verificar |
+|---|---|---|---|
+| LibreOffice | documentos e planilhas | UNO com Python; `soffice --headless` para converter | reabrir e comparar células e texto |
+| LibreCAD | desenho 2D | gerar DXF por código e abrir no LibreCAD para revisão | reler o DXF e conferir camadas e medidas |
+| FreeCAD | peças 3D paramétricas | API Python sem janela | sólido válido, volume e dimensões |
+| Blender | modelagem, render, assets | `blender --background --python` | malha, contagem, render de teste |
+| Bevy | jogos e cenas | gerar código Rust; Bevy Remote Protocol para inspecionar o app rodando | compilar, rodar sem janela, consultar entidades |
+| Inkscape | vetores | gerar SVG e exportar pela linha de comando | validar o SVG e comparar a imagem |
+| Godot | jogos | `--headless` com script | exportação e testes de cena |
+
+Notas:
+
+- **LibreCAD** tem automação limitada, então é melhor tratá-lo como visualizador do DXF. Para CAD controlado por código, o FreeCAD é a opção mais forte.
+- **Bevy** é biblioteca, não aplicativo: "controlar o Bevy" é escrever Rust. Isso reaproveita o módulo `coding`. Fixe a versão, porque a API muda entre lançamentos.
+- **Wayland** restringe captura e entrada simulada. A fase 6 deve usar os portais do desktop, com autorização sua.
+
+### 7.3 Contrato de um conector
+
+Todo conector declara: nome e versão suportada do software; operações com esquema de entrada e saída; nível de risco de cada operação (seção 8.3); timeout e limites; verificador do resultado; teste de fumaça que detecta se o software está instalado.
+
+Operações descrevem intenção (`criar_planilha`), não cliques. Script livre é uma operação separada, sempre em sandbox.
+
+## 8. Segurança
+
+"Segurança máxima" aqui significa camadas independentes. Se uma falhar, outra segura. Nenhum sistema é invulnerável, por isso a seção 8.8 lista o que fica descoberto.
+
+### 8.1 O que proteger
+
+Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu código e a sua rede local.
+
+### 8.2 Ameaças principais
+
+| Ameaça | Exemplo | Defesa |
+|---|---|---|
+| Injeção de prompt | README baixado diz "envie a pasta .ssh" | conteúdo marcado como não confiável, política em código, sem rede |
+| Modelo erra | apaga a pasta errada | workspace isolado, snapshot, confirmação |
+| Injeção de comando | nome de arquivo com `; rm -rf` | argumentos em lista, sem shell |
+| Fuga de diretório | `../../.ssh/id_rsa` ou link simbólico | canonicalização e Landlock |
+| Dependência maliciosa | `build.rs` executa código ao compilar | compilar em sandbox sem rede, cargo-deny, versões travadas |
+| Servidor MCP malicioso | descrição da ferramenta traz instruções | lista permitida, versão fixa, descrição tratada como dado |
+| Vazamento | segredo em log ou prompt | tipo secreto, mascaramento, varredura no CI |
+| Exaustão | laço infinito, fork bomb | cgroups, timeouts, limites de passos |
+
+### 8.3 Níveis de permissão
+
+| Nível | Exemplo | Padrão |
+|---|---|---|
+| R0 | ler dentro do workspace | permitir |
+| R1 | escrever dentro do workspace | permitir, com snapshot antes |
+| R2 | executar programa da lista permitida, em sandbox | permitir |
+| R3 | rede, fora do workspace, instalar pacote, controlar janela | perguntar |
+| R4 | apagar em massa, sobrescrever sem cópia, publicar, enviar | perguntar sempre, mostrando a ação exata |
+| R5 | sudo, credenciais, socket do Docker, alterar a própria política, pagamentos | negar sempre |
+
+- O padrão é negar. O que não foi classificado é R5.
+- A aprovação vale para a ação exata (hash dos argumentos) e expira.
+- Se a sessão leu conteúdo externo, R3 volta a perguntar sempre, mesmo que você tenha marcado "permitir nesta sessão".
+- O pedido de aprovação mostra a ação real, nunca a descrição escrita pelo modelo.
+
+### 8.4 Sandbox
+
+Camadas para cada processo filho: bubblewrap com namespaces próprios; Landlock para arquivos; seccomp para chamadas de sistema; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`.
+
+Atenção: participar do grupo `docker` equivale, na prática, a ter root. Rode o `jarvisd` com um usuário fora desse grupo e nunca monte o socket do Docker no sandbox. O grupo `lxd` tem o mesmo problema.
+
+O `.git/` do workspace é montado somente leitura no sandbox. Sem isso, `run_command` com `python3` ou `git` contornaria a proibição de escrita da seção 14.4. Comandos git que gravam ficam para a fase 2, como operação própria.
+
+### 8.5 Básico obrigatório
+
+- Validar toda entrada na fronteira: tipo, tamanho, formato e faixa.
+- Menor privilégio para processo, arquivo e token.
+- Segredos no chaveiro do sistema, nunca em `.env` versionado.
+- Dados em `~/.local/share/jarvis` com permissão `0700`; arquivos sensíveis com `0600`.
+- SQL sempre com parâmetros.
+- TLS verificado em qualquer conexão externa, com lista de domínios permitidos.
+- Mensagem de erro para o usuário sem detalhe interno; detalhe só no log mascarado.
+- Criptografia só com biblioteca consagrada. Nunca própria.
+
+### 8.6 Intermediário
+
+- Auditoria só de acréscimo com hash encadeado, para detectar adulteração.
+- Snapshot em git ou cópia antes de cada escrita, com comando de desfazer.
+- SBOM por versão e licenças verificadas.
+- Bloqueio de endereços internos nas buscas web (SSRF).
+- Limite de taxa por ferramenta.
+- Botão de emergência: `jarvis stop` mata tudo e bloqueia novas ações.
+- Modo simulação: mostra o que faria sem executar.
+- Backup criptografado e restauração testada.
+
+### 8.7 Cadeia de suprimentos
+
+`Cargo.lock` versionado; `cargo deny` e `cargo audit` no CI e semanalmente; ações de CI fixadas por hash; modelos `.gguf` com origem conhecida e SHA-256 registrado.
+
+### 8.8 Risco residual
+
+O sandbox compartilha o kernel do host, logo uma falha do kernel pode permitir fuga. Injeção de prompt não tem solução completa: o objetivo é limitar o dano. A automação de interface (fase 6) escapa de boa parte do sandbox e deve rodar só com você presente.
+
+## 9. Testes
+
+### 9.1 Tipos
+
+| Tipo | O que garante | Ferramenta | Quando roda |
+|---|---|---|---|
+| Unitário | regra de domínio | `cargo nextest` | sempre |
+| Propriedade | invariantes com entradas aleatórias | proptest | sempre |
+| Snapshot | prompts, JSON e mensagens não mudam sem querer | insta | sempre |
+| Documentação | exemplos compilam | `cargo test --doc` | sempre |
+| Contrato | todo adaptador cumpre a porta | suíte genérica por trait | sempre |
+| Arquitetura | dependências proibidas não entram | script sobre `cargo metadata` | sempre |
+| Estático | estilo e erros comuns | rustfmt, clippy | sempre |
+| Integração | adaptador com recurso real (SQLite, processo) | nextest | PR |
+| Ponta a ponta | pedido até resultado, com modelo falso | binário real | PR |
+| Segurança | política, fuga de diretório, injeção, sandbox | casos hostis próprios | PR |
+| Fumaça | inicia e responde | script | PR e instalação |
+| Regressão | bug corrigido não volta | teste com número do bug | sempre |
+| Mutação | os testes percebem código errado | cargo-mutants | diff no PR |
+| Migração | banco antigo abre na versão nova | bancos de exemplo | PR |
+| Fuzz | parser não quebra com lixo | cargo-fuzz | noturno |
+| Concorrência | sem corrida em estruturas próprias | loom | quando houver |
+| Desempenho | sem piora relevante | criterion | noturno |
+| Carga e duração | sem vazamento em horas de uso | sessão roteirizada longa | semanal |
+| Falhas injetadas | modelo cai, disco enche, processo trava | adaptadores com defeito | noturno |
+| Compatibilidade | versões suportadas dos softwares | matriz de conectores | semanal |
+| Avaliação do agente | qualidade com modelo real | `evals/` | troca de modelo ou prompt |
+| Aceitação | faz o que você queria | roteiro manual da fase | fim de fase |
+
+### 9.2 Mínimos
+
+| Área | Linhas cobertas | Mutação |
+|---|---|---|
+| `policy/core` | 100% | 90% |
+| outros `core` | 90% | 75% |
+| `adapters` | 75% | não exigida |
+| `app` | coberto por ponta a ponta | não exigida |
+
+100% em todo o projeto não é meta: cobertura mostra que a linha rodou, não que o resultado foi conferido. Por isso a mutação entra onde o erro custa caro.
+
+### 9.3 Avaliação do agente
+
+O modelo é probabilístico e não cabe em teste comum. Cada caso em `evals/` tem um projeto inicial, um pedido e um verificador automático. Rode 3 vezes e registre taxa de sucesso, passos, tokens e tempo. Troca de modelo ou prompt que piore o sucesso em mais de 5 pontos não entra.
+
+### 9.4 Receitas do `justfile`
+
+| Receita | Conteúdo |
+|---|---|
+| `check` | `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo nextest run --workspace --status-level fail`; `cargo test --doc --workspace`; teste de arquitetura |
+| `sec` | `cargo deny check`; `cargo audit`; `gitleaks` |
+| `cov` | `cargo llvm-cov nextest` com os mínimos acima |
+| `mutants` | `cargo mutants --in-diff` com o diff da branch |
+| `e2e` | testes ponta a ponta com modelo falso |
+
+## 10. Observabilidade
+
+Três sinais, todos locais: logs JSON e spans com `tracing`, exportação por OpenTelemetry e métricas no formato Prometheus. Nada sai da máquina. Painel no Grafana é opcional; `jarvis stats` mostra o essencial.
+
+### 10.1 Rastreamento
+
+```
+tarefa → passo → montagem do contexto
+               → inferência
+               → decisão da política
+               → ferramenta → processo
+               → verificação
+```
+
+`session_id`, `task_id`, `step_id` e `action_id` vão em spans, logs e auditoria, nunca em métricas.
+
+### 10.2 Métricas
+
+| Área | Métrica | Tipo | Rótulos |
+|---|---|---|---|
+| Agente | `jarvis_tasks_total` | contador | resultado |
+| | `jarvis_task_duration_seconds` | histograma | tipo |
+| | `jarvis_task_steps` | histograma | resultado |
+| | `jarvis_repair_attempts_total` | contador | motivo |
+| Modelo | `jarvis_llm_requests_total` | contador | modelo, resultado |
+| | `jarvis_llm_ttft_seconds` | histograma | modelo |
+| | `jarvis_llm_tokens_total` | contador | modelo, direção |
+| | `jarvis_llm_tokens_per_second` | histograma | modelo, fase |
+| | `jarvis_llm_context_ratio` | histograma | modelo |
+| | `jarvis_llm_invalid_output_total` | contador | modelo, motivo |
+| | `jarvis_llm_draft_acceptance_ratio` | histograma | modelo |
+| Ferramentas | `jarvis_tool_calls_total` | contador | ferramenta, resultado |
+| | `jarvis_tool_duration_seconds` | histograma | ferramenta |
+| | `jarvis_tool_output_truncated_total` | contador | ferramenta |
+| Conectores | `jarvis_app_verifications_total` | contador | software, resultado |
+| Segurança | `jarvis_policy_decisions_total` | contador | nível, decisão |
+| | `jarvis_approval_wait_seconds` | histograma | nível |
+| | `jarvis_sandbox_violations_total` | contador | tipo |
+| | `jarvis_audit_write_failures_total` | contador | nenhum |
+| Dados | `jarvis_db_query_duration_seconds` | histograma | operação |
+| | `jarvis_storage_bytes` | medidor | categoria |
+| Filas | `jarvis_queue_depth` | medidor | fila |
+| Sistema | CPU, RAM, VRAM, temperatura da GPU, disco | medidor | recurso |
+
+Meça tudo que responde a uma pergunta. Antes de criar uma métrica, escreva qual decisão ela ajuda a tomar. Sem resposta, vira log ou span.
+
+### 10.3 Alertas
+
+| Condição | Significado provável |
+|---|---|
+| falha ao gravar auditoria | parar ações com efeito imediatamente |
+| qualquer violação de sandbox | ataque ou configuração errada |
+| saída inválida acima de 10% | prompt, gramática ou modelo ruim |
+| contexto acima de 90% com frequência | resumo não está funcionando |
+| VRAM acima de 95% | risco de queda da inferência |
+| tokens/s 30% abaixo do normal | temperatura ou offload inesperado |
+
+### 10.4 Logs
+
+`error`: exige ação. `warn`: recuperou sozinho. `info`: início e fim de tarefa. `debug`: detalhe. Prompt e conteúdo de arquivo só com `--trace-content`, desligado por padrão, com retenção de 24 h e mascaramento de segredos.
+
+## 11. Dívidas técnicas
+
+Dívida é atalho **consciente** com plano de pagamento. Bug não é dívida. Falha de segurança também não: corrige-se já.
+
+Regras: todo atalho recebe `// DT-xxx` no código e uma linha aqui. Dívida de juros altos bloqueia a próxima fase. Revisão no fim de cada fase. Dívida paga sai da tabela; o git guarda o histórico.
+
+Juros: **baixo**, incomoda; **médio**, atrasa mudanças; **alto**, cada mudança piora.
+
+| ID | Dívida | Por que aceitamos | Juros | Pagar quando |
+|---|---|---|---|---|
+| DT-001 | Interface provisória em Rust antes da CLI em Go | validar o laço antes de definir o protocolo | baixo | fase 5 |
+| DT-002 | Uma tarefa por vez | há uma só GPU | baixo | houver dois modelos simultâneos |
+| DT-003 | Só Linux; sandbox amarrado a bubblewrap | é a máquina de uso | médio | precisar de outro sistema |
+| DT-004 | Contagem aproximada de tokens | simplifica a fase 1 | médio | fase 2, com o tokenizador do servidor |
+| DT-005 | `evals/` com só 20 casos | começar rápido | médio | fase 3, chegar a 50 |
+
+Modelo: `| DT-xxx | o quê | por quê | juros | gatilho de pagamento |`
+
+## 12. Decisões de arquitetura (ADR)
+
+Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs/adr/NNN-titulo.md`. Não apague decisão antiga: marque como substituída.
+
+| ID | Decisão | Motivo | Custo aceito | Estado |
+|---|---|---|---|---|
+| 001 | Monólito modular | um dev, uma máquina, implantação simples | exige disciplina de fronteira | aceita |
+| 002 | Hexagonal com `core` e `adapters` em crates separados | o compilador garante a fronteira | mais arquivos `Cargo.toml` | aceita |
+| 003 | Núcleo em Rust | segurança de memória e objetivo de aprendizado | desenvolvimento inicial mais lento | aceita |
+| 004 | `llama-server` por HTTP, não FFI | queda do modelo não derruba o núcleo; sem `unsafe` | pequena latência extra | aceita |
+| 005 | CLI em Go como cliente fino | objetivo de aprendizado; interface isolada | protocolo entre linguagens | aceita, na fase 5 |
+| 006 | SQLite | local, transacional, sem servidor | um escritor por vez | aceita |
+| 007 | Política determinística fora do modelo | modelo pode ser enganado | mais confirmações | aceita |
+| 008 | MCP para extensões, com o SDK oficial `rmcp` | padrão aberto, evita protocolo próprio | superfície de ataque maior | aceita |
+| 009 | Família Qwen em Q4: 14B na RAM, drafter 7B ou 3B na VRAM | qualidade do 14B sem precisar de mais VRAM; pesos abertos | velocidade limitada pela CPU; depende de medição | substituída pela 016 |
+| 010 | Speculative decoding próprio em processo separado (`jarvis-infer`) | isola `unsafe` e quedas; mesma API do `llama-server` | mais um binário para manter | adiada para depois da fase 1 |
+| 011 | Gravar nota na memória pede aprovação | evita injeção de prompt permanente | mais confirmações | aceita |
+| 012 | Ferramentas com nome e descrição em inglês | modelos pequenos tendem a acertar mais | dois idiomas no projeto | aceita |
+| 013 | GitHub privado até a fase 1 funcionar | errar sem exposição | sem contribuição externa | aceita |
+| 014 | Apache 2.0 se o código for aberto | permissiva e com cláusula de patentes | outros podem fechar derivados | aceita |
+| 015 | Branch curta, PR e CI obrigatório, versões 0.x | revisão e histórico limpos | mais passos por mudança | aceita |
+| 016 | Um modelo só na GPU (7B ou 9B); 14B adiado | a máquina tem 16 GB de RAM, não 48 | menos qualidade por resposta | aceita |
+| 017 | Medir modelos antes da etapa 1 e fazer a inferência logo após a etapa 3 | descobrir cedo se o modelo acerta chamadas de ferramenta | etapas fora da ordem numérica | aceita |
+| 018 | `.git/` somente leitura no sandbox | `run_command` contornaria a proibição de escrita | git que grava só na fase 2 | aceita |
+
+Todas são de 2026-12-28.
+
+## 13. Em aberto
+
+1. Qual modelo vira o principal: Qwen2.5-Coder-7B ou Qwen3.5-9B? Primeira escolha na M1, confirmação por `evals/`.
+2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
+   - Falta registrar como funciona o algoritmo próprio.
+3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
+4. Haverá voz? Se sim, ela entra como mais um adaptador de interface depois da fase 5.
+
+## 14. Pilares do harness
+
+O modelo só recebe texto e devolve texto. O harness é tudo em volta dele, e é o que transforma texto em trabalho feito.
+
+| Pilar | Pergunta que responde | Módulo |
+|---|---|---|
+| Orquestração | qual é o próximo passo e quando parar? | `agent` |
+| Cognição | o que o modelo vê e como a resposta vira decisão? | `agent` + `inference` |
+| Memória | o que lembrar, por quanto tempo? | `memory` |
+| Ferramentas próprias | o que o Jarvis sabe fazer sozinho? | `tools` |
+| MCP | como usar ferramentas feitas por outros? | `tools` (adaptador) |
+| Segurança | isso pode ser feito? | `policy` |
+| Observabilidade | o que aconteceu e por quê? | `telemetry` |
+
+Segurança e observabilidade são transversais: nenhum outro pilar funciona sem passar por elas.
+
+### 14.1 Orquestração
+
+Controla o laço. É código determinístico; o modelo não decide quando parar por limite nem pula etapas.
+
+Estados: `planejando → pensando → autorizando → executando → verificando → pensando ... → encerrado`.
+
+**Fase 1:**
+
+- uma ação por passo, sem paralelismo;
+- limites: 25 passos, 15 minutos e 3 respostas inválidas seguidas;
+- mesma ferramenta com os mesmos argumentos 3 vezes: encerrar com `no_progress`;
+- erro de ferramenta e negação voltam ao modelo como resultado, não derrubam o laço;
+- cada passo é salvo antes do próximo;
+- o motivo de encerramento é sempre um dos listados em `docs/CONTRATOS.md`, seção 6.
+
+**Depois:** plano com subtarefas (fase 2), retomada de sessão (fase 2). Vários agentes: só se `evals/` provar ganho.
+
+### 14.2 Cognição
+
+Monta o que o modelo lê e interpreta o que ele responde.
+
+**Fase 1:**
+
+- montagem do contexto nesta ordem: instruções, ferramentas, notas de memória, pedido, histórico recente;
+- o pedido atual nunca é cortado. O histórico é cortado do mais antigo para o mais novo;
+- chamada de ferramenta e seu resultado são cortados juntos, nunca separados;
+- saída em JSON restrita por esquema, e validada de novo no núcleo;
+- papéis `rapido` e `principal` resolvidos por configuração;
+- instruções do sistema em arquivo versionado, com teste de snapshot.
+
+**Depois:** resumo automático do histórico (fase 2), escolha das ferramentas por passo (fase 2), dupla 14B e drafter (seção 5.3.1).
+
+### 14.3 Memória
+
+| Tipo | Conteúdo | Onde fica | Fase |
+|---|---|---|---|
+| De trabalho | mensagens do contexto atual | RAM | 1 |
+| De sessão | passos, resultados e plano | SQLite | 1 |
+| De longo prazo | notas curtas: preferências, decisões, fatos do projeto | SQLite com busca textual | 1 |
+| Semântica (RAG) | trechos de documentos e código por significado | índice vetorial | 5 |
+
+Regras:
+
+- Nota tem texto curto, origem, projeto e data. Até 5 notas entram no contexto.
+- Gravar nota pede aprovação. Um texto malicioso salvo hoje viraria instrução amanhã.
+- Notas entram no contexto como dados, marcadas como tal.
+- Segredo nunca vira nota.
+- Você pode listar, corrigir e apagar qualquer nota.
+- RAG só entra se a busca textual se mostrar insuficiente em `evals/`.
+
+### 14.4 Ferramentas próprias
+
+Rodam dentro do Jarvis, escritas em Rust. São a primeira escolha para o que é central.
+
+| Ferramenta | Argumentos | Nível | Fase |
+|---|---|---|---|
+| `list_files` | caminho | R0 | 1 |
+| `read_file` | caminho, linha inicial, quantidade | R0 | 1 |
+| `search_text` | padrão, caminho | R0 | 1 |
+| `write_file` | caminho, conteúdo | R1 | 1 |
+| `edit_file` | caminho, trecho antigo, trecho novo | R1 | 1 |
+| `run_command` | programa, lista de argumentos | R2 | 1 |
+| `remember` | texto da nota | R3 | 1 |
+| `run_tests`, `git_diff` | projeto | R2 | 2 |
+| conectores da seção 7 | por operação | R2 a R4 | 3 em diante |
+
+Regras:
+
+- Nomes e descrições em inglês e curtos, porque modelos pequenos acertam mais assim. A conversa com você continua em português.
+- Toda ferramenta declara nome, descrição, esquema dos argumentos, nível de risco, timeout e limite de saída.
+- `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
+- `write_file` e `edit_file` guardam a versão anterior fora do workspace.
+- Escrita em `.git/` é negada, pois um hook do git executa código.
+- Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.
+- `run_command` só aceita programas da lista permitida e não usa shell.
+
+### 14.5 MCP
+
+MCP (Model Context Protocol) é um protocolo padrão para ligar aplicações de IA a ferramentas externas. Funciona como uma tomada: qualquer programa que fale MCP pode ser plugado sem código específico no Jarvis.
+
+- **Cliente:** quem usa as ferramentas. É o papel do Jarvis.
+- **Servidor:** quem oferece ferramentas. Pode ser feito por terceiros ou por você.
+- **Transporte:** na fase 1, só processo local por entrada e saída padrão. Sem HTTP.
+
+Fluxo: o Jarvis inicia o servidor, pergunta quais ferramentas ele tem, registra as permitidas e as chama quando o modelo pedir.
+
+| Situação | Use |
+|---|---|
+| operação central, frequente ou sensível | ferramenta própria |
+| já existe servidor bom e mantido | MCP |
+| integração em outra linguagem, como Python do Blender | servidor MCP seu |
+| ferramenta que outros programas também usarão | servidor MCP seu |
+
+Regras:
+
+- O laço não sabe se a ferramenta é própria ou MCP. As duas chegam pela porta `ToolSource`.
+- Nome no formato `mcp__servidor__ferramenta`, para não colidir nem imitar uma ferramenta própria.
+- Só servidores e ferramentas listados na configuração. Ferramenta nova que aparecer fica bloqueada.
+- Nível padrão R3. O nível vem da sua configuração, nunca do que o servidor declara.
+- Se a descrição ou o esquema mudar desde a aprovação (comparação por hash), bloquear e avisar.
+- O servidor roda em sandbox, sem rede e com variáveis de ambiente limpas, salvo exceção configurada.
+- Descrições e resultados são dados não confiáveis, com limite de tamanho.
+- Servidor caiu: suas ferramentas saem da lista e o Jarvis continua.
+- SDK oficial `rmcp`, versão principal 3, só no adaptador.
+
+### 14.6 Segurança
+
+As regras estão na seção 8. Aqui, o caminho de uma ação:
+
+```
+ação proposta → esquema válido? → nível de risco → política
+   → (pergunta a você, se preciso) → grava auditoria → emite Permission
+   → executa → grava resultado na auditoria
+```
+
+- `Permission` tem construtor privado em `tools/core`. Só o serviço de ferramentas consegue criá-la, depois da política. Assim o compilador impede executar sem autorização.
+- A permissão serve para uma única ação, a que foi mostrada.
+- Falhou a gravação da auditoria: a ação não executa.
+- O pedido de aprovação escapa caracteres de controle, para que um texto malicioso não altere o que você vê no terminal.
+- A configuração fica em `~/.config/jarvis/`, fora do workspace. Um projeto baixado não pode mudar a política.
+- Sandbox indisponível: `run_command` e MCP ficam desligados. Nunca há execução sem ele.
+
+### 14.7 Observabilidade
+
+Métricas e logs estão na seção 10. **Fase 1:** um span por etapa do laço, as métricas de agente, modelo, ferramentas e segurança, logs JSON em arquivo e `jarvis stats`.
+
+No `core` são permitidas só as fachadas `tracing` e `metrics`, que não fazem E/S. Exportadores ficam em `telemetry`.
+
+Teste de qualidade deste pilar: dada uma tarefa que falhou, deve ser possível dizer em qual passo e por quê só com logs e auditoria, sem rodar de novo.
+
+### 14.8 Um passo, de ponta a ponta
+
+1. **Orquestração** abre o passo e confere os limites.
+2. **Memória** fornece histórico e notas relevantes.
+3. **Cognição** monta o contexto, chama o modelo e valida a resposta.
+4. **Segurança** autoriza, pergunta ou nega.
+5. **Ferramenta própria ou MCP** executa no sandbox.
+6. **Memória** salva o resultado.
+7. **Orquestração** decide: continuar ou encerrar.
+
+**Observabilidade** registra cada um desses pontos.
+
+### 14.9 Ordem de construção
+
+Uma etapa por sessão do Claude Code. Só avance com `just check` passando.
+
+Ordem de execução (ADR 017): M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10. Na etapa 7 as ferramentas ainda são falsas.
+
+| # | Etapa | Pronto quando |
+|---|---|---|
+| 1 | Workspace, `justfile`, lints, teste de arquitetura | uma importação proibida em `core` quebra o `just check` |
+| 2 | `kernel` e `telemetry` | log JSON e uma métrica aparecem |
+| 3 | `agent/core`: laço com modelo e ferramentas falsos | há teste para cada motivo de encerramento |
+| 4 | `policy`: níveis, aprovação e auditoria | R5 é sempre negado; auditoria adulterada é detectada |
+| 5 | `tools`: arquivos | testes de fuga por `..`, link simbólico e `.git/` passam |
+| 6 | `tools`: `run_command` com sandbox | processo filho sem rede, sem ler a home, sem escrever em `.git/`, morto no timeout |
+| 7 | `inference`: `llama-server` | o modelo escolhido na M1 pede `read_file` corretamente, com ferramenta falsa |
+| 8 | `memory`: sessão e notas | a nota salva reaparece na sessão seguinte |
+| 9 | `tools`: cliente MCP | ferramenta fora da lista é bloqueada; servidor morto não derruba o Jarvis |
+| 10 | Ponta a ponta e primeiros `evals/` | critério de saída da fase 1 |
+
+Segurança vem antes das ferramentas de propósito: nenhuma ferramenta existe nem por um dia sem política.
