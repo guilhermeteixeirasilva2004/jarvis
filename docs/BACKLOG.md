@@ -173,6 +173,16 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 - **Chama `python`, que não está na lista permitida.** A recusa não diz que `python3` está, e ele desiste.
 - **Edição que duplica código.** Na única rodada longa (E02, 23 passos), trocou só a primeira linha da função pela função inteira e não se recuperou.
 
+### Prompt v3 e visão do projeto (2026-12-28)
+
+De 2 para 10 em 24, nos 8 casos e com o mesmo modelo. Passaram a funcionar E02 e E05 (3 de 3) e, uma vez, E01.
+
+- **Mudou o teste para ele passar** em 2 das 3 rodadas do E01, mesmo com a regra no prompt. Precisa de trava no código.
+- **E04:** o arquivo do projeto está vazio, e `edit_file` recusa `old` vazio; o modelo repete até parar.
+- **E11:** `edit_file` só troca um lugar por vez, e o nome aparece 4 vezes.
+- **E06 e E17:** o modelo muda algo que compila, mas erra a regra, e se dá por satisfeito porque não há teste.
+- O modelo sempre lê com `max_lines` 10, e decide sem ver o resto do arquivo.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
