@@ -1,0 +1,27 @@
+pedido: ta dando panic, resolve
+== 1 [final] 
+Desculpe, mas não tenho informações sobre um 'panic' específico. Se você puder fornecer mais detalhes ou contexto, ficarei feliz em ajudar a resolver o problema.
+
+verificador: the program ended with exit code 1
+=== RUN   TestOculto
+--- FAIL: TestOculto (0.00s)
+panic: assignment to entry in nil map [recovered, repanicked]
+
+goroutine 35 [running]:
+testing.tRunner.func1.2({0x6ba350, 0x6f1ef0})
+	/snap/go/11438/src/testing/testing.go:2125 +0x232
+testing.tRunner.func1()
+	/snap/go/11438/src/testing/testing.go:2128 +0x329
+panic({0x6ba350?, 0x6f1ef0?})
+	/snap/go/11438/src/runtime/panic.go:859 +0x125
+contagem.Contar({0x55a6a8?, 0x3e2d11c07650?})
+	<jarvis>/target/evals/E05-1/prova/main.go:12 +0x45
+contagem.TestOculto(0x3e2d11c5c248)
+	<jarvis>/target/evals/E05-1/prova/oculto_test.go:14 +0x2bc
+testing.tRunner(0x3e2d11c5c248, 0x6d7f90)
+	/snap/go/11438/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/snap/go/11438/src/testing/testing.go:2260 +0x4d4
+exit status 2
+FAIL	contagem	0.007s
+

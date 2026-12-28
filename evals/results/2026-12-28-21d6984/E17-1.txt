@@ -1,0 +1,39 @@
+pedido: o relatório erra em ano bissexto
+== 1 [ok] read_file {"max_lines":10,"path":"relatorio.py","start_line":1}
+"""Relatório de vendas por dia do ano."""
+
+DIAS_POR_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+
+def dia_do_ano(dia, mes, ano):
+    """1 para primeiro de janeiro."""
+    return sum(DIAS_POR_MES[: mes - 1]) + dia
+
+
+[... 6 lines omitted; continue with start_line 11 ...]
+
+== 2 [ok] edit_file {"new":"return sum(DIAS_POR_MES[: mes - 1]) + dia + (ano % 4 == 0 and mes > 2)","old":"return sum(DIAS_POR_MES[: mes - 1]) + dia","path":"relatorio.py"}
+edited relatorio.py
+
+== 3 [ok] run_command {"args":["relatorio.py"],"program":"python3"}
+2024, dia 61: R$ 150.00
+
+== 4 [final] 
+O relatório foi atualizado para considerar o ano bissexto. O dia 61 de 2024 está correto.
+
+verificador: the program ended with exit code 1
+.F
+======================================================================
+FAIL: test_todos_os_dias (__main__.Oculto.test_todos_os_dias)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<jarvis>/target/evals/E17-1/prova/test_oculto.py", line 13, in test_todos_os_dias
+    self.assertEqual(dia_do_ano(data.day, data.month, ano), esperado, data)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 61 != 60 : 1900-03-01
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.001s
+
+FAILED (failures=1)
+
