@@ -8,6 +8,8 @@ pub struct Conversation<'a> {
     pub agent: Agent<'a>,
     pub session: SessionId,
     pub memory: &'a dyn MemoryStore,
+    /// O que há no projeto agora: os pedidos anteriores podem ter mudado tudo.
+    pub overview: &'a dyn Fn() -> String,
     /// Pasta do projeto, já canônica: é ela que separa as notas.
     pub project: String,
 }
@@ -23,6 +25,7 @@ impl Conversation<'_> {
         let input = TaskInput {
             session: self.session,
             request,
+            project: &(self.overview)(),
             notes: &notes,
         };
         self.agent.run(input, cancel)

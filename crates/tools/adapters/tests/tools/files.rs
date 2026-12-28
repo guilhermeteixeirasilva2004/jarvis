@@ -418,3 +418,16 @@ fn a_new_module_comes_with_a_reminder_to_declare_it() {
         assert_eq!(created(silent), None, "{silent}");
     }
 }
+
+#[test]
+fn the_overview_hides_secrets_and_ignored_files() {
+    let project = Project::new("overview");
+    project.write(".env", "SENHA=1");
+    project.write(".gitignore", "gerado/\n");
+    project.write("gerado/x.py", "");
+    project.write("Cargo.toml", "");
+    assert_eq!(
+        project.overview(),
+        "language: Rust; check it with: cargo test\nfiles:\n.gitignore\nCargo.toml\nsrc/lib.rs\n"
+    );
+}

@@ -168,6 +168,7 @@ impl Trial<'_> {
                 budget: self.config.budget,
             },
             session,
+            overview: &|| project.files.overview(),
             memory: &memory,
             project: workspace,
         };

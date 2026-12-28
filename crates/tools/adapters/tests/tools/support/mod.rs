@@ -105,6 +105,7 @@ impl Project {
             max_processes: 64,
         };
         project.commands = Some(Commands {
+            programs: vec!["python3".to_owned(), "cargo".to_owned()],
             sandbox: Sandbox::open(settings).unwrap(),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,
@@ -127,6 +128,10 @@ impl Project {
 
     pub fn history(&self) -> &History {
         &self.files.history
+    }
+
+    pub fn overview(&self) -> String {
+        self.files.overview()
     }
 
     pub fn workspace(&self) -> &Workspace {

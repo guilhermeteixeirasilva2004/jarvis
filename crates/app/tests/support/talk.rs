@@ -213,6 +213,7 @@ impl World {
                     budget: ContextBudget::default(),
                 },
                 session,
+                overview: &|| "files:\nmain.rs\n".to_owned(),
                 memory: &memory,
                 project: rules.workspace,
             },

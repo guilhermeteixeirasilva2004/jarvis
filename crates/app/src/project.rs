@@ -76,6 +76,7 @@ fn commands(
     history: Rc<History>,
 ) -> Result<Commands, SandboxError> {
     Ok(Commands {
+        programs: config.policy.allowed_programs.clone(),
         sandbox: Sandbox::open(SandboxSettings {
             home: paths.home.clone(),
             cache: paths.cache.clone(),

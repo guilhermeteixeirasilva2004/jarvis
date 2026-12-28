@@ -194,6 +194,7 @@ impl World {
                 TaskInput {
                     session,
                     request: "pedido",
+                    project: "",
                     notes: &[],
                 },
                 &CancelToken::default(),

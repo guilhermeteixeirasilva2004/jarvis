@@ -63,6 +63,8 @@ pub struct TaskReport {
 pub struct TaskInput<'a> {
     pub session: SessionId,
     pub request: &'a str,
+    /// O que há no projeto. Entra como dado.
+    pub project: &'a str,
     /// Notas de memória. Entram como dados, nunca como instruções.
     pub notes: &'a [String],
 }
@@ -80,7 +82,7 @@ impl Agent<'_> {
     ) -> Result<TaskReport, RequestTooLarge> {
         let ports = self.ports;
         let past = ports.store.load(input.session);
-        let opening = Opening::new(input.request, input.notes, past.as_deref().unwrap_or(&[]));
+        let opening = Opening::new(&input, past.as_deref().unwrap_or(&[]));
         if !context::fits(self.budget, &opening, &ports.tools.available()) {
             return Err(RequestTooLarge);
         }

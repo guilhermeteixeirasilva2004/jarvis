@@ -244,6 +244,7 @@ impl World {
         let input = TaskInput {
             session,
             request,
+            project: "",
             notes: &self.notes,
         };
         agent.run(input, &self.cancel)

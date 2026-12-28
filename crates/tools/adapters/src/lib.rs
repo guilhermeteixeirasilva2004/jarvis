@@ -9,6 +9,7 @@ mod file_tools;
 mod find;
 mod history;
 mod memory;
+mod overview;
 mod protect;
 mod read;
 mod sandbox;

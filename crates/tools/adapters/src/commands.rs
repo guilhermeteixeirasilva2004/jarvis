@@ -13,8 +13,6 @@ use crate::sandbox::{End, Launch};
 use crate::workspace::refuse;
 use crate::{Artifacts, History, Sandbox, Workspace};
 
-const SCHEMA: &str = r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}}},"required":["program","args"],"additionalProperties":false}"#;
-
 /// Os únicos comandos com rede. Só baixam dependências; compilar vem depois,
 /// sem rede.
 const DOWNLOADS: &[(&str, &[&str])] = &[
@@ -24,6 +22,9 @@ const DOWNLOADS: &[(&str, &[&str])] = &[
 ];
 
 pub struct Commands {
+    /// O que a política permite, para o modelo não perder passos tentando outros.
+    /// Quem decide continua sendo ela.
+    pub programs: Vec<String>,
     pub sandbox: Sandbox,
     pub artifacts: Artifacts,
     pub max_output_bytes: usize,
@@ -60,13 +61,23 @@ impl Commands {
             workspace,
             definition: ToolDefinition {
                 name: "run_command".parse()?,
-                description: "Run an allowed program in the project directory, without a shell \
-                              and without network."
-                    .to_owned(),
-                input_schema: SCHEMA.to_owned(),
+                description: format!(
+                    "Run a program in the project directory, without a shell and without \
+                     network. The only programs are: {}.",
+                    self.programs.join(", ")
+                ),
+                input_schema: schema(&self.programs),
             },
         }))
     }
+}
+
+/// Os campos ficam nesta ordem porque é nela que o modelo os escreve.
+fn schema(programs: &[String]) -> String {
+    let programs = serde_json::json!(programs);
+    format!(
+        r#"{{"type":"object","properties":{{"program":{{"enum":{programs}}},"args":{{"type":"array","items":{{"type":"string"}}}}}},"required":["program","args"],"additionalProperties":false}}"#
+    )
 }
 
 fn is_download(program: &str, args: &[String]) -> bool {
