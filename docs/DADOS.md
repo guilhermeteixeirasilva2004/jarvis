@@ -153,6 +153,7 @@ max_tool_output_bytes = 8192
 
 [memory]
 reserve_mb = 4096                    # RAM para o resto da máquina; o Jarvis inteiro usa no máximo o que sobra
+vram_reserve_mb = 768                 # VRAM livre além da que o desktop usa; se faltar, o contexto encolhe
 
 [models]
 endpoint = "http://127.0.0.1:8080"   # só endereço local é aceito
@@ -170,7 +171,7 @@ approval_timeout_s = 300
 
 [sandbox]
 timeout_s = 120
-memory_mb = 4096
+memory_mb = 4096                     # o máximo; com pouca RAM livre, o comando recebe menos
 max_processes = 128                  # conta também as threads
 
 [telemetry]

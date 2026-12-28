@@ -200,7 +200,7 @@ fn run() -> Result<bool, Box<dyn Error>> {
     database::prepare(&paths.database)?;
     let config = Config::load(&paths.config_file)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let model = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
+    let mut model = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
     model.check(&paths.models.join(&config.model.file))?;
 
     let lines = stdin_lines();

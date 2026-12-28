@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use jarvis_tools_core::CommandBudget;
+
 use crate::protect::Protected;
 
 const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
@@ -19,6 +21,8 @@ const BWRAP: &str = "/usr/bin/bwrap";
 /// Se faltar memória, o sistema mata primeiro o comando, e não o modelo (500 no
 /// `justfile`) nem o desktop.
 const DIES_FIRST: &str = "900";
+
+const MAX_GO_PROCESSES: u32 = 4;
 
 const POLL: Duration = Duration::from_millis(10);
 /// Um programa que escreve mais do que isso é interrompido.
@@ -84,6 +88,7 @@ pub(crate) struct Launch<'a> {
     pub(crate) args: &'a [String],
     /// Só para baixar dependências, com aprovação.
     pub(crate) downloads: bool,
+    pub(crate) budget: CommandBudget,
 }
 
 impl Sandbox {
@@ -108,6 +113,10 @@ impl Sandbox {
             program: "true",
             args: &[],
             downloads: false,
+            budget: CommandBudget {
+                memory_mb: sandbox.settings.memory_mb,
+                jobs: 1,
+            },
         };
         let finished = sandbox.run(probe, Duration::from_secs(10), &|| false)?;
         if finished.end != End::Exited(Some(0)) {
@@ -174,7 +183,7 @@ impl Sandbox {
         line.add(["--description=jarvis command"]);
         let processors = thread::available_parallelism().map_or(1, std::num::NonZero::get);
         for property in [
-            format!("MemoryMax={}M", self.settings.memory_mb),
+            format!("MemoryMax={}M", launch.budget.memory_mb),
             "MemorySwapMax=0".to_owned(),
             format!("TasksMax={}", self.settings.max_processes),
             // Deixa um processador livre para o resto da máquina.
@@ -198,7 +207,7 @@ impl Sandbox {
         line.add(["--cap-drop", "ALL"]);
         line.add(["--die-with-parent", "--new-session", "--clearenv"]);
         self.mounts(&mut line, launch);
-        self.environment(&mut line, launch.downloads);
+        self.environment(&mut line, launch);
         // O Cargo lê a configuração da pasta onde roda, e ela pode mandar executar
         // um programa. Com rede, ele roda em uma pasta vazia, fora do projeto.
         let elsewhere = launch.downloads && launch.program == "cargo";
@@ -271,7 +280,9 @@ impl Sandbox {
         }
     }
 
-    fn environment(&self, line: &mut Line, downloads: bool) {
+    fn environment(&self, line: &mut Line, launch: Launch<'_>) {
+        let jobs = launch.budget.jobs.to_string();
+        let go_processes = launch.budget.jobs.min(MAX_GO_PROCESSES).to_string();
         let home = |dir: &str| self.settings.home.join(dir).display().to_string();
         let go = go().map_or("/usr/bin", |(_, bin)| bin);
         let path = format!("{}:{go}:/usr/bin", home(".cargo/bin"));
@@ -286,17 +297,15 @@ impl Sandbox {
             ("CARGO_HOME", "/cache/cargo"),
             ("CARGO_TERM_COLOR", "never"),
             ("CARGO_CARGO_NEW_VCS", "none"),
-            // Com muitos núcleos, compilar em paralelo passaria do limite de
-            // processos, que conta também as threads.
-            ("CARGO_BUILD_JOBS", "8"),
-            ("GOMAXPROCS", "4"),
+            ("CARGO_BUILD_JOBS", &jobs),
+            ("GOMAXPROCS", &go_processes),
             ("GOMODCACHE", "/cache/go/mod"),
             ("GOCACHE", "/cache/go/build"),
             ("GOTOOLCHAIN", "local"),
             ("GOTELEMETRY", "off"),
             ("PYTHONDONTWRITEBYTECODE", "1"),
         ];
-        if downloads {
+        if launch.downloads {
             // Com rede, nada que o projeto escolha pode executar.
             variables.extend([
                 ("RUSTC", "rustc"),

@@ -7,7 +7,7 @@ use jarvis_kernel::{Effect, Risk, ToolNameError};
 use jarvis_policy_core::{Rules, mentions_secret};
 use jarvis_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxError, SandboxSettings, Snapshots,
-    Workspace,
+    SystemMemory, Workspace,
 };
 use jarvis_tools_core::Tool;
 
@@ -80,6 +80,8 @@ fn commands(paths: &Paths, config: &Config, rules: Rules) -> Result<Commands, Sa
         })?,
         artifacts: Artifacts::open(&paths.artifacts)?,
         max_output_bytes: config.max_tool_output_bytes,
+        memory: Box::new(SystemMemory::default()),
+        reserve_mb: config.reserve_mb,
         // O que é R5 segue até a política, para a recusa ficar na auditoria.
         needs_more: Box::new(move |effect: &Effect| {
             matches!(

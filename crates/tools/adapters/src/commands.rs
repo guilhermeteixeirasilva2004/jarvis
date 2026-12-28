@@ -1,7 +1,10 @@
 use std::path::Path;
 
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
+use jarvis_tools_core::{
+    Authorized, CommandBudget, MemoryGauge, MemoryRules, RunLimits, Tool, ToolDefinition,
+    ToolFailure, ToolOutput,
+};
 use serde::Deserialize;
 
 use crate::sandbox::{End, Launch};
@@ -22,6 +25,10 @@ pub struct Commands {
     pub sandbox: Sandbox,
     pub artifacts: Artifacts,
     pub max_output_bytes: usize,
+    /// Lida antes de cada comando.
+    pub memory: Box<dyn MemoryGauge>,
+    /// RAM que os comandos deixam para o resto da máquina.
+    pub reserve_mb: u32,
     /// O comando precisa de rede ou de algo fora do projeto? O sandbox não dá
     /// nenhum dos dois, então nem vale a pena perguntar ao usuário.
     pub needs_more: Box<dyn Fn(&Effect) -> bool>,
@@ -96,6 +103,11 @@ impl Tool for RunCommand<'_> {
         let [Effect::RunProgram { program, args }] = action.effects() else {
             return Err(refuse(ErrorCode::Internal, "unexpected effects").into());
         };
+        let rules = MemoryRules {
+            max_mb: self.commands.sandbox.settings().memory_mb,
+            reserve_mb: self.commands.reserve_mb,
+        };
+        let budget = rules.budget(self.commands.memory.as_ref())?;
         let protected = self.workspace.protected()?;
         let launch = Launch {
             root: Path::new(self.workspace.root()),
@@ -103,6 +115,7 @@ impl Tool for RunCommand<'_> {
             program,
             args,
             downloads: is_download(program, args),
+            budget,
         };
         let finished = self
             .commands
@@ -121,7 +134,7 @@ impl Tool for RunCommand<'_> {
             );
             output.text.push_str(&note);
         }
-        match self.commands.failure(finished.end, limits) {
+        match self.commands.failure(finished.end, limits, budget) {
             None => Ok(output),
             Some(error) => Err(ToolFailure { error, output }),
         }
@@ -129,7 +142,7 @@ impl Tool for RunCommand<'_> {
 }
 
 impl Commands {
-    fn failure(&self, end: End, limits: RunLimits<'_>) -> Option<ToolError> {
+    fn failure(&self, end: End, limits: RunLimits<'_>, budget: CommandBudget) -> Option<ToolError> {
         let settings = self.sandbox.settings();
         let (code, message) = match end {
             End::Exited(Some(0)) => return None,
@@ -138,7 +151,7 @@ impl Commands {
                 ErrorCode::CommandFailed,
                 format!(
                     "the program was killed; the limit is {} MB of memory",
-                    settings.memory_mb
+                    budget.memory_mb
                 ),
             ),
             End::Exited(Some(status)) => (

@@ -519,3 +519,20 @@ print(open(path).read().strip())
 ";
     assert_eq!(project.python(code).unwrap().text, "900\n900\n");
 }
+
+#[test]
+fn a_command_fits_in_the_memory_that_is_free_now() {
+    let project = Project::with_commands("cmd_free", LONG);
+    let show = "import os; print(os.environ['CARGO_BUILD_JOBS'], os.environ['GOMAXPROCS'])";
+    assert_eq!(project.python(show).unwrap().text, "1 1\n");
+
+    // Sobram 511 MB depois da reserva, e o limite configurado é 512.
+    project.free_mb.set(4_096 + 511);
+    let failure = project.python("open('rodou', 'w')").unwrap_err();
+    assert_eq!(failure.error.code, ErrorCode::Unavailable);
+    assert!(failure.error.message.contains("low on memory"));
+    assert!(!project.root().join("rodou").exists());
+
+    project.free_mb.set(4_096 + 512);
+    assert!(project.python("pass").is_ok());
+}

@@ -46,6 +46,8 @@ pub struct Config {
     pub sandbox: SandboxConfig,
     /// RAM que o Jarvis inteiro deixa para o resto da máquina.
     pub reserve_mb: u32,
+    /// VRAM que o modelo deixa livre, além da que o desktop já usa.
+    pub vram_reserve_mb: u32,
     pub max_tool_output_bytes: usize,
     pub log_level: Level,
 }
@@ -198,11 +200,15 @@ impl Default for RawContext {
 #[serde(deny_unknown_fields, default)]
 struct RawMemory {
     reserve_mb: u32,
+    vram_reserve_mb: u32,
 }
 
 impl Default for RawMemory {
     fn default() -> Self {
-        Self { reserve_mb: 4_096 }
+        Self {
+            reserve_mb: 4_096,
+            vram_reserve_mb: 768,
+        }
     }
 }
 
@@ -347,8 +353,14 @@ impl RawConfig {
             "memory.reserve_mb",
             "deve ficar entre 1024 e 65536",
         )?;
+        ensure(
+            self.memory.vram_reserve_mb <= 65_536,
+            "memory.vram_reserve_mb",
+            "deve ficar entre 0 e 65536",
+        )?;
         Ok(Config {
             reserve_mb: self.memory.reserve_mb,
+            vram_reserve_mb: self.memory.vram_reserve_mb,
             max_tool_output_bytes: context.max_tool_output_bytes,
             limits: Limits {
                 max_steps: agent.max_steps,
@@ -605,6 +617,10 @@ mod tests {
                 "policy.allowed_programs",
             ),
             ("[memory]\nreserve_mb = 1023\n", "memory.reserve_mb"),
+            (
+                "[memory]\nvram_reserve_mb = 65537\n",
+                "memory.vram_reserve_mb",
+            ),
             ("[sandbox]\ntimeout_s = 0\n", "sandbox.timeout_s"),
             ("[sandbox]\nmemory_mb = 127\n", "sandbox.memory_mb"),
             ("[sandbox]\nmax_processes = 15\n", "sandbox.max_processes"),

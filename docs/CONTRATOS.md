@@ -127,6 +127,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `SessionStore` | `load(sessão)`, `start_task(tarefa)`, `begin(passo)` antes de executar, `append(passo)`, `finish_task(tarefa, motivo)` | o que foi confirmado sobrevive a queda |
 | `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `recent(projeto, limite)`, `list()`, `correct(id, texto)`, `delete(id)` | respeita projeto e limite; texto apagado sai também da busca |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
+| `MemoryGauge` | `available_mb() -> MB` | sem contar os pesos do modelo; se falhar, vale o menor limite |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
 
 ## 8. Sequência de uma ação com efeito

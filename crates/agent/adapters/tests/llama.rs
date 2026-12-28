@@ -116,14 +116,17 @@ fn a_silent_server_costs_at_most_the_time_left() {
 #[test]
 fn check_compares_model_and_window() {
     let server = FakeServer::start([
-        props("/m/certo.gguf", 32_768),
+        props("/m/certo.gguf", 65_536),
+        props("/m/certo.gguf", 16_384),
         props("/m/outro.gguf", 32_768),
-        props("/m/certo.gguf", 4_096),
+        props("/m/certo.gguf", 16_383),
         Reply::Close,
     ]);
-    let client = Client::new(&server);
+    let mut client = Client::new(&server);
     let expected = Path::new("/m/certo.gguf");
-    assert!(client.server.check(expected).is_ok());
+    assert_eq!(client.server.check(expected).unwrap(), 32_768);
+    // Com pouca VRAM, o servidor abre com menos, e o Jarvis se adapta.
+    assert_eq!(client.server.check(expected).unwrap(), 16_384);
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::WrongModel { .. })));
     let result = client.server.check(expected);

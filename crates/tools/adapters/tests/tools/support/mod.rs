@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
@@ -9,8 +10,8 @@ use jarvis_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxSettings, Snapshots, Workspace,
 };
 use jarvis_tools_core::{
-    ActionRequest, AuditUnavailable, Authorization, Decision, PolicyGuard, RunLimits, ToolCall,
-    ToolFailure, ToolOutput, ToolService,
+    ActionRequest, AuditUnavailable, Authorization, Decision, MemoryGauge, MemoryUnreadable,
+    PolicyGuard, RunLimits, ToolCall, ToolFailure, ToolOutput, ToolService,
 };
 
 use serde_json::json;
@@ -27,6 +28,16 @@ pub struct Project {
     /// Executado depois da autorização e antes da ação.
     pub meanwhile: Option<fn(&Path)>,
     pub cancelled: bool,
+    /// Memória livre que o próximo comando vai ver, em MB.
+    pub free_mb: Rc<Cell<u64>>,
+}
+
+struct FakeMemory(Rc<Cell<u64>>);
+
+impl MemoryGauge for FakeMemory {
+    fn available_mb(&self) -> Result<u64, MemoryUnreadable> {
+        Ok(self.0.get())
+    }
 }
 
 impl PolicyGuard for Project {
@@ -72,6 +83,7 @@ impl Project {
             effects: RefCell::default(),
             meanwhile: None,
             cancelled: false,
+            free_mb: Rc::new(Cell::new(100_000)),
         }
     }
 
@@ -95,6 +107,8 @@ impl Project {
             sandbox: Sandbox::open(settings).unwrap(),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,
+            memory: Box::new(FakeMemory(Rc::clone(&project.free_mb))),
+            reserve_mb: 4_096,
             needs_more: Box::new(
                 |effect| matches!(effect, Effect::RunProgram { program, .. } if program == "git"),
             ),

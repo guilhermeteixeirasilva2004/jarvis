@@ -9,6 +9,7 @@ use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSession
 use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
+use jarvis_app::gpu::{self, Fit};
 use jarvis_app::memory::{self, MemoryError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
@@ -48,6 +49,8 @@ enum AppError {
     ModelServer(#[from] CheckError),
     #[error(transparent)]
     Memory(#[from] MemoryError),
+    #[error("não consegui ler o arquivo do modelo: {0}")]
+    ModelSize(std::io::Error),
     #[error("não consegui gravar as métricas: {0}")]
     Metrics(#[from] std::io::Error),
 }
@@ -56,7 +59,8 @@ const USAGE: &str = "uso:
   jarvisd            confere o ambiente e encerra
   jarvisd conversar  conversa no projeto da pasta atual
   jarvisd notas      vê e muda as notas
-  jarvisd limites    limita a RAM do modelo e dos comandos";
+  jarvisd limites    limita a RAM do modelo e dos comandos
+  jarvisd ajuste     diz quanto do modelo cabe na placa agora";
 
 /// Confere tudo e, se for para conversar, só então abre o projeto.
 fn run(talk: bool) -> Result<(), AppError> {
@@ -65,7 +69,7 @@ fn run(talk: bool) -> Result<(), AppError> {
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
-    let config = Config::load(&paths.config_file)?;
+    let mut config = Config::load(&paths.config_file)?;
     let metrics_file = jarvis_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
 
@@ -90,12 +94,24 @@ fn run(talk: bool) -> Result<(), AppError> {
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
     let screen = Rc::new(Screen::new(Box::new(std::io::stdout())));
     let watcher = Rc::clone(&screen);
-    let server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
+    let mut server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
         .watched_by(move |event| watcher.live(event));
-    server
+    let window = server
         .check(&model)
         .inspect_err(|error| tracing::error!(%error, "model server check failed"))?;
-    tracing::info!(model = config.model.file, "model server ready");
+    if window < config.budget.window_tokens {
+        eprintln!(
+            "O modelo abriu com contexto de {window} tokens, em vez de {}.",
+            config.budget.window_tokens
+        );
+        config.budget.window_tokens = window;
+        config.budget.reserve_output_tokens = config.budget.reserve_output_tokens.min(window / 2);
+    }
+    if let Some(free) = gpu::free_mb().and_then(|free| u32::try_from(free).ok()) {
+        metrics::gauge!("jarvis_system_free_bytes", "resource" => "vram")
+            .set(f64::from(free) * 1_048_576.0);
+    }
+    tracing::info!(model = config.model.file, window, "model server ready");
 
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
     if talk {
@@ -130,6 +146,34 @@ fn limits() -> Result<(), AppError> {
     Ok(())
 }
 
+/// Opções do `llama-server` para a memória livre na placa. O `just modelo` as usa
+/// como estão; os avisos vão para a saída de erros.
+fn adjust() -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    let config = Config::load(&paths.config_file)?;
+    let wanted = Fit::whole(config.budget.window_tokens);
+    let file_mb = std::fs::metadata(paths.models.join(&config.model.file))
+        .map_err(AppError::ModelSize)?
+        .len()
+        / 1_048_576;
+    let fit = gpu::free_mb().map_or_else(
+        || {
+            eprintln!("Não consegui ler a memória da placa; ligando com o modelo inteiro nela.");
+            wanted
+        },
+        |free| gpu::fit(wanted.window_tokens, file_mb, free, config.vram_reserve_mb),
+    );
+    if fit != wanted {
+        eprintln!(
+            "Pouca memória livre na placa: contexto de {} tokens e {} de {} camadas nela. \
+             Para voltar ao normal, feche o que usa a placa e ligue de novo.",
+            fit.window_tokens, fit.layers, wanted.layers
+        );
+    }
+    println!("-c {} -ngl {}", fit.window_tokens, fit.layers);
+    Ok(())
+}
+
 /// Não liga a telemetria nem confere a auditoria: só mexe nas notas.
 fn notes(arguments: &[&str]) -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
@@ -156,6 +200,7 @@ fn main() -> ExitCode {
     let result = match arguments.as_slice() {
         [] => run(false),
         ["conversar"] => run(true),
+        ["ajuste"] => adjust(),
         ["limites"] => limits(),
         ["notas", rest @ ..] => notes(rest),
         _ => Err(AppError::Usage),

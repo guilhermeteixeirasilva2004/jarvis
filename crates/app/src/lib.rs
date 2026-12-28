@@ -5,6 +5,7 @@ pub mod chat;
 pub mod config;
 mod conversation;
 pub mod database;
+pub mod gpu;
 pub mod memory;
 pub mod model_file;
 pub mod notes;

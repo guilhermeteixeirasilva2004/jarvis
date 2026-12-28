@@ -123,6 +123,23 @@ Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função
 - Compilando o próprio Jarvis no grupo, com 8 tarefas: pico de 1,9 GB no grupo, 8,6 GB ainda livres, modelo de pé.
 - `prova-modelo` em Q8: correção e arquivo novo em 6 de 6, memória em 3 de 3. Em F16: correção em 2 de 3, arquivo novo em 3 de 3. Memória não comparada em F16.
 
+### Memória livre (2026-12-28)
+
+7B Q4, contexto em Q8, uma rodada por linha:
+
+| Contexto | Camadas na placa | VRAM do modelo | Escrita | Pesos na RAM que o sistema conta como livres |
+|---|---|---|---|---|
+| 32.768 | 29 (todas) | 5.372 MiB | 39,6 tokens/s | 483 MB |
+| 16.384 | 29 | 4.880 MiB | 39,5 tokens/s | 483 MB |
+| 8.192 | 29 | 4.634 MiB | 39,6 tokens/s | 483 MB |
+| 16.384 | 20 | 3.588 MiB | 15,4 tokens/s | 2.264 MB |
+| 16.384 | 10 | 2.116 MiB | 9,3 tokens/s | 2.997 MB |
+| 16.384 | 0 | 304 MiB | 6,3 tokens/s | 4.649 MB |
+
+- Encolher o contexto quase não libera placa (~490 MiB por 16 mil tokens). Tirar camadas libera muito e custa velocidade.
+- Com o 3B ocupando a placa, o `just modelo` abriu com 16 mil tokens e 27 camadas, a 26 tokens/s, e deixou 852 MiB livres.
+- Com 395 MB fora da reserva, o `cargo test` não rodou, e o modelo avisou que falta memória.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

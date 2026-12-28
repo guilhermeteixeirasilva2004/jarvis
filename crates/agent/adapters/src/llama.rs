@@ -57,9 +57,12 @@ pub enum CheckError {
     Offline(SocketAddr, String),
     #[error("o llama-server está com o modelo {actual}, mas a configuração pede {expected}")]
     WrongModel { expected: PathBuf, actual: PathBuf },
-    #[error("o llama-server abriu {actual} tokens de contexto, mas a configuração pede {expected}")]
+    #[error("o llama-server abriu {actual} tokens de contexto, e o mínimo é {expected}")]
     SmallWindow { expected: u32, actual: u32 },
 }
+
+/// Com menos que isso, não cabem as instruções, as ferramentas e um arquivo.
+const MIN_WINDOW: u32 = 16_384;
 
 /// Cliente do `llama-server`. Só há um modelo carregado (ADR 016), então os
 /// dois papéis usam o mesmo.
@@ -142,8 +145,9 @@ impl LlamaServer {
         }
     }
 
-    /// Confere se o servidor está de pé com o modelo e a janela esperados.
-    pub fn check(&self, model: &Path) -> Result<(), CheckError> {
+    /// Confere se o servidor está de pé com o modelo esperado. Devolve a janela
+    /// que vale: a configurada, ou a do servidor, que encolhe com pouca VRAM.
+    pub fn check(&mut self, model: &Path) -> Result<u32, CheckError> {
         let address = self.settings.address;
         let props = self
             .props()
@@ -154,14 +158,13 @@ impl LlamaServer {
                 actual: props.model_path,
             });
         }
-        let (expected, actual) = (
-            self.settings.window_tokens,
-            props.default_generation_settings.n_ctx,
-        );
+        let expected = MIN_WINDOW.min(self.settings.window_tokens);
+        let actual = props.default_generation_settings.n_ctx;
         if actual < expected {
             return Err(CheckError::SmallWindow { expected, actual });
         }
-        Ok(())
+        self.settings.window_tokens = actual.min(self.settings.window_tokens);
+        Ok(self.settings.window_tokens)
     }
 
     fn props(&self) -> Result<Props, String> {

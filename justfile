@@ -23,15 +23,16 @@ test:
 doctest:
     cargo test --doc --workspace --locked --quiet
 
-# Os valores precisam bater com ~/.config/jarvis/config.toml. Parado por 10
-# minutos, o modelo devolve a memória e volta no próximo pedido.
+# O contexto vem de ~/.config/jarvis/config.toml e encolhe se faltar memória na
+# placa. Parado por 10 minutos, o modelo devolve a memória e volta no próximo pedido.
 # Liga o modelo na GPU, só para esta máquina. Ctrl+C desliga.
-modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080": limites
+modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" porta="8080": limites
+    ajuste=$("{{ justfile_directory() }}/target/debug/jarvisd" ajuste) && \
     LD_LIBRARY_PATH="{{ llama }}/llama-b13758:{{ llama }}/cudart-llama-b13758-bin-ubuntu-cuda-12.8-x64" \
     {{ no_grupo }} "{{ llama }}/llama-b13758/llama-server" \
         -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" \
-        -ngl 99 -fa on -ctk q8_0 -ctv q8_0 {{ economia }} \
-        -c "{{ contexto }}" -np 1 --host 127.0.0.1 --port "{{ porta }}"
+        $ajuste -fa on -ctk q8_0 -ctv q8_0 {{ economia }} \
+        -np 1 --host 127.0.0.1 --port "{{ porta }}"
 
 # Desligue o outro antes: os dois usam a mesma porta.
 # O mesmo modelo só na RAM e no processador, bem mais lento

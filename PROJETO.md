@@ -333,6 +333,7 @@ Módulo A precisa do módulo B: o `core` de A define a porta com o que precisa, 
 | `ToolExecutor` | agent | ponte para `tools` | executor em memória |
 | `PolicyGuard` | tools | ponte para `policy` | regras fixas |
 | `ProcessRunner` | tools | bubblewrap | saída gravada |
+| `MemoryGauge` | tools | `/proc` | valor fixo |
 | `ApprovalPrompt` | policy | terminal | resposta fixa |
 | `AuditLog` | policy | SQLite | vetor em memória |
 | `SessionStore` | agent | SQLite | mapa em memória |
@@ -565,7 +566,8 @@ tarefa → passo → montagem do contexto
 | | `jarvis_storage_bytes` | medidor | categoria |
 | Filas | `jarvis_queue_depth` | medidor | fila |
 | Processo | `jarvis_start_duration_seconds` | medidor | nenhum |
-| Sistema | CPU, RAM, VRAM, temperatura da GPU, disco | medidor | recurso |
+| Sistema | `jarvis_system_free_bytes` (RAM antes de cada comando, VRAM na partida) | medidor | recurso |
+| | CPU, temperatura da GPU, disco | medidor | recurso |
 
 `jarvis_start_duration_seconds` ajuda a decidir se algo pesado, como a limpeza, deve sair da inicialização. As métricas são gravadas em `~/.local/state/jarvis/metrics.prom`.
 
@@ -654,6 +656,8 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 041 | Modelo e comandos no `jarvis.slice`, com teto de RAM igual ao total menos `memory.reserve_mb`; na falta, morre primeiro o comando, depois o modelo | o desktop nunca paga pela falta de memória do Jarvis | precisa do systemd do usuário; o modelo ligado sem o `just modelo` fica fora do teto | aceita |
 | 042 | Contexto do modelo em Q8, sem cache de conversas antigas, e descanso após 10 minutos parado | ~840 MiB de VRAM e até 8 GB de RAM a menos; parado, devolve ~6 GB de VRAM | leitura do contexto cheio ~10% mais lenta; se outro programa ocupar a placa, o modelo cai ao acordar | aceita |
 | 043 | Modo ausente: sem resposta do usuário, o Jarvis segue o melhor caminho até o fim e depois tenta os outros, cada um em uma cópia do projeto | o trabalho não para em uma pergunta | gasta mais GPU, disco e tempo; exige limites de caminhos | desenho aceito, sem data (`BACKLOG.md`, seção 5) |
+| 044 | Limite de cada comando pela RAM livre, sem contar os pesos do modelo; abaixo de 1 GB, não executa | o uso do navegador varia, e o sistema conta os pesos do modelo como livres | um comando pode ser recusado com a máquina cheia | aceita |
+| 045 | `just modelo` encolhe primeiro o contexto (até 16 mil) e depois as camadas na placa; o `jarvisd` usa a janela que o servidor abriu | liga mesmo com a placa ocupada | a conta foi medida só com o 7B; não volta ao normal sozinho | aceita |
 
 Todas são de 2026-12-28.
 
