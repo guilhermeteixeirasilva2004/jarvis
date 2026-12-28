@@ -3,7 +3,7 @@ use std::time::Duration;
 use jarvis_kernel::{ActionId, Clock, Effect, ErrorCode, ToolError, ToolName};
 
 use crate::permission::Permission;
-use crate::{RunLimits, Tool, ToolCall, ToolDefinition};
+use crate::{RunLimits, Tool, ToolCall, ToolDefinition, ToolOutput};
 
 /// O que a política precisa saber para decidir.
 #[derive(Debug, Clone, Copy)]
@@ -62,7 +62,7 @@ pub enum Flow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolReport {
-    pub result: Result<String, ToolError>,
+    pub result: Result<ToolOutput, ToolError>,
     pub waited_for_user: Duration,
     pub flow: Flow,
 }
@@ -98,6 +98,33 @@ impl ToolService<'_> {
 
     #[must_use]
     pub fn execute(&self, call: &ToolCall, limits: RunLimits<'_>) -> ToolReport {
+        let _span = tracing::info_span!("tool", action_id = %call.id, tool = %call.tool).entered();
+        let started = self.clock.monotonic();
+        let report = self.guarded(call, limits);
+        let result = match &report.result {
+            Ok(_) => "ok",
+            Err(error) => error.code.as_str(),
+        };
+        // Nome que o modelo inventou não vira rótulo.
+        let tool = if result == ErrorCode::UnknownTool.as_str() {
+            "unknown".to_owned()
+        } else {
+            call.tool.as_str().to_owned()
+        };
+        let spent = self.clock.monotonic().saturating_sub(started);
+        metrics::histogram!("jarvis_tool_duration_seconds", "tool" => tool.clone())
+            .record(spent.saturating_sub(report.waited_for_user).as_secs_f64());
+        if report.result.as_ref().is_ok_and(|output| output.truncated) {
+            metrics::counter!("jarvis_tool_output_truncated_total", "tool" => tool.clone())
+                .increment(1);
+        }
+        metrics::counter!("jarvis_tool_calls_total", "tool" => tool, "result" => result)
+            .increment(1);
+        tracing::info!(result, "tool finished");
+        report
+    }
+
+    fn guarded(&self, call: &ToolCall, limits: RunLimits<'_>) -> ToolReport {
         let Some(tool) = self
             .tools
             .iter()
@@ -133,7 +160,7 @@ impl ToolService<'_> {
         limits: RunLimits<'_>,
     ) -> ToolReport {
         let permission = Permission::issue(call, self.clock.monotonic());
-        let result = match permission.redeem(call, self.clock.monotonic()) {
+        let result = match permission.redeem(call, request.effects, self.clock.monotonic()) {
             Some(action) => tool.run(action, limits),
             None => Err(ToolError {
                 code: ErrorCode::Unavailable,

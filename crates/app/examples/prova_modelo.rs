@@ -18,7 +18,7 @@ use jarvis_app::{GuardedTools, PolicyBridge, SystemClock};
 use jarvis_kernel::{Clock, Effect, ErrorCode, SessionId, TaskId, Timestamp, ToolError};
 use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt, stdin_lines};
 use jarvis_policy_core::{ApprovalPrompt, Policy, Rules};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolService};
+use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolOutput, ToolService};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -133,7 +133,7 @@ impl Tool for FakeTool<'_> {
         }])
     }
 
-    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<String, ToolError> {
+    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<ToolOutput, ToolError> {
         let tool = self.definition.name.as_str();
         let arguments = action.arguments();
         self.project
@@ -142,6 +142,10 @@ impl Tool for FakeTool<'_> {
             .push((tool.to_owned(), arguments.to_owned()));
         self.project
             .respond(tool, arguments)
+            .map(|text| ToolOutput {
+                text,
+                truncated: false,
+            })
             .map_err(|(code, message)| ToolError {
                 code,
                 message: message.to_owned(),

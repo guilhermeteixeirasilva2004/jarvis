@@ -4,7 +4,7 @@ use jarvis_agent_core::{Action, CallLimits, Execution, Flow, ToolExecutor, ToolO
 use jarvis_policy_core::{ActionView, Policy, Verdict};
 use jarvis_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, PolicyGuard, RunLimits, ToolCall,
-    ToolService,
+    ToolOutput, ToolService,
 };
 
 pub struct PolicyBridge<'a>(pub Policy<'a>);
@@ -78,15 +78,16 @@ impl ToolExecutor for GuardedTools<'_> {
             time_left: limits.time_left,
         };
         let report = self.0.execute(&call, limits);
-        let (content, error) = match report.result {
-            Ok(content) => (content, None),
-            Err(error) => (String::new(), Some(error)),
+        let (output, error) = match report.result {
+            Ok(output) => (output, None),
+            Err(error) => (ToolOutput::default(), Some(error)),
         };
         Execution {
             outcome: ToolOutcome {
-                content,
+                content: output.text,
+                truncated: output.truncated,
+                artifact: None,
                 error,
-                ..ToolOutcome::default()
             },
             waited_for_user: report.waited_for_user,
             flow: match report.flow {

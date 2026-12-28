@@ -10,4 +10,4 @@ pub use service::{
     ActionRequest, AuditUnavailable, Authorization, Decision, Flow, PolicyGuard, ToolReport,
     ToolService,
 };
-pub use tool::{RunLimits, Tool, ToolCall, ToolDefinition};
+pub use tool::{RunLimits, Tool, ToolCall, ToolDefinition, ToolOutput};

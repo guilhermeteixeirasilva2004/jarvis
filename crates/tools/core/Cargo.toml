@@ -9,7 +9,9 @@ publish.workspace = true
 
 [dependencies]
 jarvis-kernel.workspace = true
+metrics.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true

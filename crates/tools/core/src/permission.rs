@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use jarvis_kernel::ActionId;
+use jarvis_kernel::{ActionId, Effect};
 
 use crate::ToolCall;
 
@@ -22,7 +22,7 @@ pub(crate) struct Permission {
 ///
 /// ```compile_fail,E0451
 /// # fn demo(call: &jarvis_tools_core::ToolCall) {
-/// let forged = jarvis_tools_core::Authorized { call };
+/// let forged = jarvis_tools_core::Authorized { call, effects: &[] };
 /// # }
 /// ```
 ///
@@ -36,6 +36,7 @@ pub(crate) struct Permission {
 #[derive(Debug)]
 pub struct Authorized<'a> {
     call: &'a ToolCall,
+    effects: &'a [Effect],
 }
 
 impl Authorized<'_> {
@@ -47,6 +48,13 @@ impl Authorized<'_> {
     #[must_use]
     pub fn arguments(&self) -> &str {
         &self.call.arguments
+    }
+
+    /// O que a política autorizou. A ferramenta usa estes caminhos, e não os
+    /// dos argumentos, para agir exatamente sobre o que foi decidido.
+    #[must_use]
+    pub const fn effects(&self) -> &[Effect] {
+        self.effects
     }
 }
 
@@ -61,9 +69,14 @@ impl Permission {
     }
 
     /// Consome a permissão. `None` se venceu ou se é de outra ação.
-    pub(crate) fn redeem(self, call: &ToolCall, now: Duration) -> Option<Authorized<'_>> {
+    pub(crate) fn redeem<'a>(
+        self,
+        call: &'a ToolCall,
+        effects: &'a [Effect],
+        now: Duration,
+    ) -> Option<Authorized<'a>> {
         let matches = self.action == call.id && self.arguments_hash == call.arguments_hash;
-        (matches && now < self.expires_at).then_some(Authorized { call })
+        (matches && now < self.expires_at).then_some(Authorized { call, effects })
     }
 }
 
@@ -85,10 +98,14 @@ mod tests {
     fn works_only_for_the_same_action_with_the_same_arguments() {
         let now = Duration::from_secs(100);
         let shown = call(1, "h1");
-        let redeemed = Permission::issue(&shown, now).redeem(&shown, now);
+        let redeemed = Permission::issue(&shown, now).redeem(&shown, &[], now);
         assert!(redeemed.is_some_and(|action| action.id() == shown.id));
         for other in [call(2, "h1"), call(1, "h2")] {
-            assert!(Permission::issue(&shown, now).redeem(&other, now).is_none());
+            assert!(
+                Permission::issue(&shown, now)
+                    .redeem(&other, &[], now)
+                    .is_none()
+            );
         }
     }
 
@@ -97,7 +114,7 @@ mod tests {
         let shown = call(1, "h1");
         let at = |seconds| {
             Permission::issue(&shown, Duration::ZERO)
-                .redeem(&shown, Duration::from_secs(seconds))
+                .redeem(&shown, &[], Duration::from_secs(seconds))
                 .is_some()
         };
         assert!(at(59));

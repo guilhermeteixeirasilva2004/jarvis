@@ -22,6 +22,13 @@ pub struct ToolCall {
     pub arguments_hash: String,
 }
 
+/// Texto para o modelo, já dentro do limite de saída.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ToolOutput {
+    pub text: String,
+    pub truncated: bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct RunLimits<'a> {
     pub is_cancelled: &'a dyn Fn() -> bool,
@@ -36,5 +43,5 @@ pub trait Tool {
     fn effects(&self, arguments: &str) -> Result<Vec<Effect>, ToolError>;
 
     /// Só é alcançável com uma autorização, que só o `ToolService` cria.
-    fn run(&self, action: Authorized<'_>, limits: RunLimits<'_>) -> Result<String, ToolError>;
+    fn run(&self, action: Authorized<'_>, limits: RunLimits<'_>) -> Result<ToolOutput, ToolError>;
 }

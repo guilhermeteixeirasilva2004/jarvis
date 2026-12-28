@@ -7,20 +7,20 @@ use std::time::Duration;
 
 use jarvis_kernel::ErrorCode;
 use jarvis_tools_core::{Decision, Flow};
-use support::{World, code};
+use support::{World, code, output};
 
 #[test]
 fn an_allowed_action_is_authorized_then_run_then_recorded() {
     let world = World::new(Decision::Allow);
     let report = world.execute("read_file", r#"{"path":"a"}"#);
-    assert_eq!(report.result, Ok("conteúdo".to_owned()));
+    assert_eq!(report.result, Ok(output()));
     assert_eq!(report.flow, Flow::Continue);
     assert_eq!(report.waited_for_user, Duration::from_secs(7));
     assert_eq!(
         world.log(),
         [
             r#"authorize [ReadPath("a")]"#,
-            r#"run {"path":"a"}"#,
+            r#"run {"path":"a"} [ReadPath("a")]"#,
             "record true"
         ]
     );
