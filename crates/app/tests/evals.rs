@@ -87,6 +87,21 @@ fn e05_is_valid() {
 }
 
 #[test]
+fn e06_is_valid() {
+    is_valid("E06", "cannot borrow `self.itens` as mutable");
+}
+
+#[test]
+fn e11_is_valid() {
+    is_valid("E11", "no `Customer` in the root");
+}
+
+#[test]
+fn e17_is_valid() {
+    is_valid("E17", "test_todos_os_dias");
+}
+
+#[test]
 fn changing_an_original_test_fails_even_with_the_right_code() {
     let problem = check("E01", |case, project| {
         case.solve(project).unwrap();
