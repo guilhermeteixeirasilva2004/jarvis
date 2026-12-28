@@ -431,3 +431,38 @@ fn the_overview_hides_secrets_and_ignored_files() {
         "language: Rust; check it with: cargo test\nfiles:\n.gitignore\nCargo.toml\nsrc/lib.rs\n"
     );
 }
+
+#[test]
+fn an_empty_file_can_be_filled_and_a_name_changed_everywhere() {
+    let project = Project::new("edit_more");
+    project.write("vazio.rs", "\n");
+    let fill = json!({"path": "vazio.rs", "old": "", "new": "struct A;\nfn f(a: A) {}\n"});
+    project.text("edit_file", &fill);
+    let mut rename = json!({"path": "vazio.rs", "old": "A", "new": "B"});
+    assert_eq!(
+        project.code("edit_file", &rename),
+        ErrorCode::MatchNotUnique
+    );
+    rename["all"] = json!(true);
+    project.text("edit_file", &rename);
+    assert_eq!(project.content("vazio.rs"), "struct B;\nfn f(a: B) {}\n");
+    // Com conteúdo, `old` vazio não diz onde mudar.
+    assert_eq!(
+        project.code("edit_file", &fill),
+        ErrorCode::InvalidArguments
+    );
+}
+
+#[test]
+fn an_edit_that_repeats_the_body_is_refused() {
+    let project = Project::new("edit_braces");
+    let before = project.content("src/lib.rs");
+    let edit = json!({
+        "path": "src/lib.rs", "old": "fn soma() {", "new": "fn soma() {\n    a + b\n}"
+    });
+    assert_eq!(
+        project.code("edit_file", &edit),
+        ErrorCode::InvalidArguments
+    );
+    assert_eq!(project.content("src/lib.rs"), before);
+}

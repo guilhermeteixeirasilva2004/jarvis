@@ -5,7 +5,8 @@ use cap_std::fs::{OpenOptions, Permissions};
 use jarvis_kernel::{ActionId, ErrorCode, ToolError};
 use jarvis_tools_core::ToolOutput;
 
-use crate::file_tools::FileTools;
+use crate::braces;
+use crate::file_tools::{EditArguments, FileTools};
 use crate::find;
 use crate::workspace::{exists, io_error, refuse};
 
@@ -128,8 +129,7 @@ impl FileTools {
         &self,
         action: ActionId,
         path: &str,
-        old: &str,
-        new: &str,
+        wanted: &EditArguments,
     ) -> Result<ToolOutput, ToolError> {
         self.workspace.refuse_repository(Path::new(path))?;
         let current = self.workspace.read_text(path, self.limits.max_file_bytes)?;
@@ -146,8 +146,18 @@ impl FileTools {
                 "this file is read-only",
             ));
         }
-        let (edited, exact) = replace_once(&current, old, new, spaces_matter(path))?;
+        let EditArguments { old, new, .. } = wanted;
+        let (edited, exact) = if current.trim().is_empty() && old.trim().is_empty() {
+            (new.clone(), true)
+        } else if wanted.all {
+            (replace_all(&current, old, new)?, true)
+        } else {
+            replace_once(&current, old, new, spaces_matter(path))?
+        };
         self.check_size(&edited)?;
+        if let Some(problem) = braces::problem(path, &current, &edited, old) {
+            return Err(refuse(ErrorCode::InvalidArguments, problem));
+        }
 
         self.history
             .before_edit(
@@ -202,6 +212,35 @@ fn spaces_matter(path: &str) -> bool {
     let extension = path.extension().and_then(|text| text.to_str());
     matches!(extension, Some("py" | "yaml" | "yml" | "mk" | "md"))
         || path.file_name().is_some_and(|name| name == "Makefile")
+}
+
+/// Troca todos os lugares. Um nome só conta inteiro: `Cliente` não muda
+/// `ClienteNovo`.
+fn replace_all(text: &str, old: &str, new: &str) -> Result<String, ToolError> {
+    let in_name = |c: char| c.is_alphanumeric() || c == '_';
+    let is_name = !old.is_empty() && old.chars().all(in_name);
+    let mut edited = String::with_capacity(text.len());
+    let mut copied = 0;
+    if !old.trim().is_empty() && old != new {
+        for (at, _) in text.match_indices(old) {
+            let (before, after) = (text.get(..at), text.get(at + old.len()..));
+            let is_part = before.is_some_and(|text| text.ends_with(in_name))
+                || after.is_some_and(|text| text.starts_with(in_name));
+            if !(is_name && is_part) {
+                edited.push_str(text.get(copied..at).unwrap_or_default());
+                edited.push_str(new);
+                copied = at + old.len();
+            }
+        }
+    }
+    if copied == 0 {
+        return Err(refuse(
+            ErrorCode::NotFound,
+            "there is nothing to change with these old and new; nothing was changed",
+        ));
+    }
+    edited.push_str(text.get(copied..).unwrap_or_default());
+    Ok(edited)
 }
 
 /// Troca o único lugar onde `old` aparece. Se não aparecer igual, aceita um
@@ -274,7 +313,10 @@ fn replace_exact(text: &str, old: &str, new: &str) -> Result<Option<String>, Too
         1 => Ok(Some(text.replacen(old, new, 1))),
         _ => Err(refuse(
             ErrorCode::MatchNotUnique,
-            format!("old text found {places} times; add more context"),
+            format!(
+                "old text found {places} times; nothing was changed. To change every one, call \
+                 edit_file again now with \"all\": true; to change only one, add the lines around it"
+            ),
         )),
     }
 }
@@ -297,6 +339,19 @@ mod tests {
         assert_eq!(code("aaa", "aa", "c"), Err(ErrorCode::MatchNotUnique));
         assert_eq!(code("a", "", "c"), Err(ErrorCode::InvalidArguments));
         assert_eq!(code("a", "a", "a"), Err(ErrorCode::InvalidArguments));
+    }
+
+    #[test]
+    fn a_rename_changes_only_whole_names() {
+        let all = |text: &str, old: &str, new: &str| replace_all(text, old, new).ok();
+        assert_eq!(
+            all("Cliente ClienteNovo é_Cliente Cliente;", "Cliente", "Cli").unwrap(),
+            "Cli ClienteNovo é_Cliente Cli;"
+        );
+        assert_eq!(all("a.b()a.b()x", "a.b()", "c").unwrap(), "ccx");
+        for (old, new) in [("z", "y"), ("", "y"), ("a", "a"), ("Client", "x")] {
+            assert_eq!(all("a Cliente", old, new), None, "{old}");
+        }
     }
 
     #[test]

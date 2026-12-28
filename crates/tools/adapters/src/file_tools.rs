@@ -54,7 +54,7 @@ const DEFINITIONS: [(Operation, &str, &str, &str); 5] = [
         Operation::Read,
         "read_file",
         "Read a text file. Large files are cut; continue with start_line.",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","minimum":1},"max_lines":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}"#,
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}"#,
     ),
     (
         Operation::Search,
@@ -71,8 +71,8 @@ const DEFINITIONS: [(Operation, &str, &str, &str); 5] = [
     (
         Operation::Edit,
         "edit_file",
-        "Replace one exact text snippet in an existing file. The snippet must appear only once.",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"}},"required":["path","old","new"],"additionalProperties":false}"#,
+        "Replace an exact text snippet in an existing file. It must appear only once, unless all is true: then every occurrence changes, as in a rename. In an empty file, old is empty.",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}"#,
     ),
 ];
 
@@ -88,6 +88,8 @@ struct ReadArguments {
     path: String,
     #[serde(default = "first_line")]
     start_line: usize,
+    /// Aceito, mas não oferecido: o modelo pedia sempre 10 linhas e decidia sem
+    /// ver o resto. O corte por tamanho já basta.
     #[serde(default = "all_lines")]
     max_lines: usize,
 }
@@ -116,10 +118,12 @@ struct CreateArguments {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct EditArguments {
+pub(crate) struct EditArguments {
     path: String,
-    old: String,
-    new: String,
+    pub(crate) old: String,
+    pub(crate) new: String,
+    #[serde(default)]
+    pub(crate) all: bool,
 }
 
 fn parse<T: DeserializeOwned>(arguments: &str) -> Result<T, ToolError> {
@@ -219,7 +223,7 @@ impl Tool for FileTool<'_> {
             }
             Operation::Edit => {
                 let wanted: EditArguments = parse(arguments)?;
-                files.edit(action.id(), &path, &wanted.old, &wanted.new)
+                files.edit(action.id(), &path, &wanted)
             }
         }?;
         Ok(output)
