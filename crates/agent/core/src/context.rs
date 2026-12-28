@@ -467,4 +467,24 @@ mod tests {
         assert_eq!(results(&messages).len(), 1);
         assert!(DOCUMENT.contains(UNFINISHED));
     }
+
+    #[test]
+    fn the_past_and_the_steps_share_the_same_space() {
+        let past: Vec<PastTask> = (0..50)
+            .map(|_| PastTask {
+                request: "x".repeat(3_000),
+                answer: None,
+            })
+            .collect();
+        let turns: Vec<Turn> = (0..50).map(|_| turn(&"x".repeat(3_000))).collect();
+        let budget = ContextBudget::default();
+        let messages = build(budget, &Opening::new("p", &[], &past), &[], &turns, 10);
+        let used: usize = messages.iter().map(message_tokens).sum();
+        let usable = budget.window_tokens - budget.reserve_output_tokens;
+        assert!(used <= usize::try_from(usable).unwrap(), "{used}");
+        assert!(
+            results(&messages).len() > 15,
+            "os passos ficam com a maior parte"
+        );
+    }
 }

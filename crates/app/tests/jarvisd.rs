@@ -212,3 +212,38 @@ fn warns_about_an_action_cut_by_a_crash_only_once() {
     assert!(warning.contains("arruma") && warning.contains(r#"run_command {"program":"cargo"}"#));
     assert_eq!(warnings(&home), "");
 }
+
+#[test]
+fn starting_deletes_only_what_has_expired() {
+    let home = ready_home("expired");
+    serve_props(&home);
+    assert!(jarvisd(&home).status.success());
+    let data = home.join(".local/share/jarvis");
+    let database = rusqlite::Connection::open(data.join("jarvis.db")).unwrap();
+    database
+        .execute_batch(
+            "INSERT INTO agent_sessions VALUES ('s', '/p', '2001-01-01T00:00:00.000Z');
+            INSERT INTO agent_tasks VALUES
+              ('velha', 's', 'p', 'm', 'v1', 'completed', '2001-01-01T00:00:00.000Z',
+               '2001-01-01T00:00:00.000Z'),
+              ('nova', 's', 'p', 'm', 'v1', 'completed', '2999-01-01T00:00:00.000Z',
+               '2999-01-01T00:00:00.000Z');",
+        )
+        .unwrap();
+    let files = ["artifacts/velho", "snapshots/velho", "artifacts/novo"].map(|f| data.join(f));
+    for path in &files {
+        fs::write(path, "x").unwrap();
+    }
+    for old in &files[..2] {
+        let file = fs::File::open(old).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
+    assert!(jarvisd(&home).status.success());
+    let left: String = database
+        .query_row("SELECT group_concat(id) FROM agent_tasks", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(left, "nova");
+    assert_eq!(files.map(|path| path.exists()), [false, false, true]);
+}

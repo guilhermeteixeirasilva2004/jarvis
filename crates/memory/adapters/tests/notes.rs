@@ -88,13 +88,13 @@ fn correcting_and_deleting_also_change_the_search() {
     assert!(!store.delete(id).unwrap());
     assert!(!store.correct(id, &NoteText::parse("x").unwrap()).unwrap());
     assert!(store.list().unwrap().is_empty());
-    // O número de uma nota apagada nunca volta para outra.
-    assert!(database.save("outra", Some("/a")) > id);
     drop(store);
     assert!(
         !database.has_bytes("abacate"),
         "o texto apagado ficou no arquivo"
     );
+    // O número de uma nota apagada nunca volta para outra.
+    assert!(database.save("outra", Some("/a")) > id);
 }
 
 #[test]

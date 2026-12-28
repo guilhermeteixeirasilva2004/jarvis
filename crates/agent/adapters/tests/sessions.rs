@@ -118,6 +118,9 @@ fn failures_are_errors_and_not_silence() {
     );
 
     store.start_task(&task(1, "p")).unwrap();
+    let finish = || store.finish_task(task(1, "").id, StopReason::Completed, START);
+    finish().unwrap();
+    assert!(finish().is_err(), "terminar duas vezes");
     database.sql(
         "CREATE TRIGGER cheio BEFORE INSERT ON agent_steps
          BEGIN SELECT RAISE(ABORT, 'disco cheio'); END;",

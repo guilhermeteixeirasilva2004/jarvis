@@ -2,6 +2,7 @@
 
 mod bridges;
 pub mod config;
+mod conversation;
 pub mod database;
 pub mod model_file;
 pub mod notes;
@@ -12,5 +13,6 @@ pub mod startup;
 mod system_clock;
 
 pub use bridges::{GuardedTools, PolicyBridge};
+pub use conversation::Conversation;
 pub use remember::Remember;
 pub use system_clock::SystemClock;

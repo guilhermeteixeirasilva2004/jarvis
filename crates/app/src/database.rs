@@ -104,10 +104,20 @@ mod tests {
     const FIRST: &str = "CREATE TABLE a (x TEXT) STRICT;";
     const SECOND: &str = "CREATE TABLE b (x TEXT) STRICT; INSERT INTO b SELECT x FROM a;";
 
-    fn fresh(test: &str) -> PathBuf {
+    /// Pasta que some no fim do teste.
+    struct Fresh(PathBuf);
+
+    impl Drop for Fresh {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn fresh(test: &str) -> (Fresh, PathBuf) {
         let dir = std::env::temp_dir().join(format!("jarvis-db-{}-{test}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        dir.join("jarvis.db")
+        let path = dir.join("jarvis.db");
+        (Fresh(dir), path)
     }
 
     fn text(path: &Path, query: &str) -> String {
@@ -126,7 +136,10 @@ mod tests {
 
     #[test]
     fn a_new_database_is_private_and_can_be_prepared_again() {
-        let path = fresh("new");
+        let (_dir, path) = fresh("new");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "").unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o644)).unwrap();
         prepare(&path).unwrap();
         prepare(&path).unwrap();
         assert_eq!(text(&path, "SELECT count(*) || '' FROM agent_tasks"), "0");
@@ -142,7 +155,7 @@ mod tests {
 
     #[test]
     fn migrating_keeps_the_data_and_a_copy_of_the_old_version() {
-        let path = fresh("migrate");
+        let (_dir, path) = fresh("migrate");
         apply(&path, &[FIRST]).unwrap();
         sql(&path, "INSERT INTO a VALUES ('nota')");
         apply(&path, &[FIRST, SECOND]).unwrap();
@@ -159,7 +172,7 @@ mod tests {
 
     #[test]
     fn a_failed_migration_changes_nothing_and_can_be_repeated() {
-        let path = fresh("failed");
+        let (_dir, path) = fresh("failed");
         apply(&path, &[FIRST]).unwrap();
         sql(&path, "INSERT INTO a VALUES ('nota')");
         let broken = format!("{SECOND} SELECT nada;");
@@ -173,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_database_from_a_newer_version_is_refused() {
-        let path = fresh("newer");
+        let (_dir, path) = fresh("newer");
         apply(&path, &[FIRST, SECOND]).unwrap();
         let error = apply(&path, &[FIRST]).unwrap_err();
         assert!(matches!(

@@ -52,3 +52,28 @@ impl Artifacts {
         Ok(name)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn using_an_artifact_again_restarts_its_term() {
+        let dir = std::env::temp_dir().join(format!("jarvis-artifacts-{}", std::process::id()));
+        let artifacts = Artifacts::open(&dir).unwrap();
+        let name = artifacts.save(b"saida").unwrap();
+        let file = File::open(dir.join(&name)).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        assert_eq!(artifacts.save(b"saida").unwrap(), name);
+        assert_eq!(
+            artifacts.delete_before(Timestamp::from_millis(1)).unwrap(),
+            0
+        );
+        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        assert_eq!(
+            artifacts.delete_before(Timestamp::from_millis(1)).unwrap(),
+            1
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
