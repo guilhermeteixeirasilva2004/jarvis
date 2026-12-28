@@ -1,15 +1,13 @@
 //! As ferramentas em arquivos reais.
 
-#[cfg(test)]
-mod support;
-
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use jarvis_kernel::{Effect, ErrorCode};
 use jarvis_tools_adapters::FileLimits;
 use serde_json::json;
-use support::Project;
+
+use crate::support::Project;
 
 const SMALL: FileLimits = FileLimits {
     max_output_bytes: 40,

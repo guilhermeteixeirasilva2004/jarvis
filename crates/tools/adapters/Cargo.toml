@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-tools-adapters"
-description = "Ferramentas de arquivos, presas ao projeto"
+description = "Ferramentas de arquivos e comandos, presas ao projeto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,8 @@ jarvis-kernel.workspace = true
 jarvis-tools-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 
 [lints]

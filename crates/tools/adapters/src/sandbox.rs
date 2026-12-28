@@ -1,0 +1,356 @@
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, DirBuilder, File};
+use std::io::{self, Read};
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::protect::Protected;
+
+const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
+const PRLIMIT: &str = "/usr/bin/prlimit";
+const BWRAP: &str = "/usr/bin/bwrap";
+
+const POLL: Duration = Duration::from_millis(10);
+/// Um programa que escreve mais do que isso é interrompido.
+const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Onde o Go pode estar. O primeiro que existir é usado.
+const GO_ROOTS: &[(&str, &str)] = &[
+    ("/usr/local/go", "/usr/local/go/bin"),
+    ("/snap/go", "/snap/go/current/bin"),
+    ("/usr/lib/go", "/usr/lib/go/bin"),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxSettings {
+    pub home: PathBuf,
+    /// Dependências baixadas e resultados de compilação, só do Jarvis: um
+    /// projeto malicioso não alcança o `~/.cargo` do usuário.
+    pub cache: PathBuf,
+    /// `XDG_RUNTIME_DIR`, por onde se fala com o systemd do usuário.
+    pub runtime: PathBuf,
+    pub timeout: Duration,
+    pub memory_mb: u32,
+    pub max_processes: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SandboxError {
+    #[error("não consegui preparar o sandbox: {0}")]
+    Io(#[from] io::Error),
+    #[error("o sandbox não funciona nesta máquina (precisa de bubblewrap e systemd): {0}")]
+    Broken(String),
+}
+
+/// Executa programas isolados: `PROJETO.md`, seção 8.4.
+pub struct Sandbox {
+    settings: SandboxSettings,
+    toolchain: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    /// `None` se um sinal matou o programa.
+    Exited(Option<i32>),
+    TimedOut,
+    Cancelled,
+    TooMuchOutput,
+}
+
+pub(crate) struct Finished {
+    pub(crate) end: End,
+    /// Saída e erros, na ordem em que foram escritos.
+    pub(crate) output: Vec<u8>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Launch<'a> {
+    pub(crate) root: &'a Path,
+    pub(crate) protected: &'a Protected,
+    pub(crate) program: &'a str,
+    pub(crate) args: &'a [String],
+    /// Só para baixar dependências, com aprovação.
+    pub(crate) downloads: bool,
+}
+
+impl Sandbox {
+    /// Executa um programa de teste: se o isolamento não funcionar aqui, é
+    /// melhor saber já do que rodar sem ele.
+    pub fn open(settings: SandboxSettings) -> Result<Self, SandboxError> {
+        for dir in ["cargo/registry", "cargo/git", "go/mod", "go/build", "probe"] {
+            DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(settings.cache.join(dir))?;
+        }
+        File::create(settings.cache.join("empty"))?;
+        let toolchain = default_toolchain(&settings.home);
+        let sandbox = Self {
+            settings,
+            toolchain,
+        };
+        let probe = Launch {
+            root: &sandbox.settings.cache.join("probe"),
+            protected: &Protected::default(),
+            program: "true",
+            args: &[],
+            downloads: false,
+        };
+        let finished = sandbox.run(probe, Duration::from_secs(10), &|| false)?;
+        if finished.end != End::Exited(Some(0)) {
+            let reason = String::from_utf8_lossy(&finished.output);
+            let reason: String = reason.trim().chars().take(300).collect();
+            return Err(SandboxError::Broken(reason));
+        }
+        Ok(sandbox)
+    }
+
+    pub(crate) const fn settings(&self) -> &SandboxSettings {
+        &self.settings
+    }
+
+    /// Volta só quando o programa e todos os filhos dele já morreram.
+    pub(crate) fn run(
+        &self,
+        launch: Launch<'_>,
+        time_left: Duration,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> io::Result<Finished> {
+        let deadline = Instant::now() + time_left.min(self.settings.timeout);
+        let (mut reader, writer) = io::pipe()?;
+        let mut child = {
+            let mut command = Command::new(SYSTEMD_RUN);
+            command
+                .args(self.arguments(launch))
+                .env_clear()
+                .env("XDG_RUNTIME_DIR", &self.settings.runtime)
+                .stdin(Stdio::null())
+                .stdout(writer.try_clone()?)
+                .stderr(writer);
+            // As pontas de escrita fecham aqui; sobram só as do programa.
+            command.spawn()?
+        };
+
+        let flooded = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&flooded);
+        let collector = thread::spawn(move || collect(&mut reader, &signal));
+        let end = wait(&mut child, deadline, is_cancelled, &flooded);
+        if !matches!(end, Ok(End::Exited(_))) {
+            // O `bwrap` leva junto tudo que estava no sandbox.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let output = collector
+            .join()
+            .map_err(|_| io::Error::other("output reader failed"))??;
+        // O programa pode ter acabado antes de alguém ver o excesso.
+        let end = match end? {
+            End::Exited(_) if flooded.load(Ordering::Relaxed) => End::TooMuchOutput,
+            end => end,
+        };
+        Ok(Finished { end, output })
+    }
+
+    /// Três camadas: grupo de recursos, limites do processo e isolamento.
+    // DT-006: faltam Landlock e seccomp.
+    fn arguments(&self, launch: Launch<'_>) -> Vec<OsString> {
+        let mut line = Line(Vec::new());
+        line.add(["--user", "--scope", "--quiet", "--collect"]);
+        // Sem isto, o systemd gravaria os argumentos no diário do sistema.
+        line.add(["--description=jarvis command"]);
+        let processors = thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        for property in [
+            format!("MemoryMax={}M", self.settings.memory_mb),
+            "MemorySwapMax=0".to_owned(),
+            format!("TasksMax={}", self.settings.max_processes),
+            // Deixa um processador livre para o resto da máquina.
+            format!("CPUQuota={}%", 100 * (processors - 1).max(1)),
+            "OOMPolicy=kill".to_owned(),
+        ] {
+            line.add(["-p", &property]);
+        }
+        line.add(["--", PRLIMIT, "--core=0"]);
+        line.add([format!("--fsize={MAX_FILE_BYTES}")]);
+        line.add(["--", BWRAP]);
+        line.add(["--unshare-user", "--unshare-ipc", "--unshare-pid"]);
+        line.add(["--unshare-uts", "--unshare-cgroup"]);
+        if !launch.downloads {
+            line.add(["--unshare-net"]);
+        }
+        line.add(["--disable-userns", "--assert-userns-disabled"]);
+        line.add(["--cap-drop", "ALL"]);
+        line.add(["--die-with-parent", "--new-session", "--clearenv"]);
+        self.mounts(&mut line, launch);
+        self.environment(&mut line, launch.downloads);
+        line.add([OsStr::new("--chdir"), launch.root.as_os_str()]);
+        line.add(["--", launch.program]);
+        line.add(launch.args);
+        line.0
+    }
+
+    fn mounts(&self, line: &mut Line, launch: Launch<'_>) {
+        line.add(["--ro-bind", "/usr", "/usr"]);
+        for dir in ["bin", "sbin", "lib", "lib64"] {
+            line.add(["--symlink", &format!("usr/{dir}"), &format!("/{dir}")]);
+        }
+        line.add(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
+        let mut system = vec!["/etc/ld.so.cache", "/etc/alternatives", "/etc/localtime"];
+        if launch.downloads {
+            system.extend([
+                "/etc/ssl/certs",
+                "/etc/resolv.conf",
+                "/etc/hosts",
+                "/etc/nsswitch.conf",
+            ]);
+        }
+        for path in system {
+            line.add(["--ro-bind-try", path, path]);
+        }
+        if let Some((root, _)) = go() {
+            line.add(["--ro-bind", root, root]);
+        }
+        for dir in [".rustup", ".cargo/bin"] {
+            let path = self.settings.home.join(dir);
+            line.bind("--ro-bind-try", &path, &path);
+        }
+
+        let cache = |dir: &str| self.settings.cache.join(dir);
+        let kind = if launch.downloads {
+            "--bind"
+        } else {
+            "--ro-bind"
+        };
+        line.bind(kind, &cache("cargo"), Path::new("/cache/cargo"));
+        line.bind(kind, &cache("go/mod"), Path::new("/cache/go/mod"));
+        line.bind("--bind", &cache("go/build"), Path::new("/cache/go/build"));
+
+        // O projeto vem depois, e as proteções dele por último: a última
+        // montagem é a que vale.
+        line.bind("--bind", launch.root, launch.root);
+        for path in &launch.protected.read_only {
+            let path = launch.root.join(path);
+            line.bind("--ro-bind", &path, &path);
+        }
+        for path in &launch.protected.hidden_files {
+            line.bind("--ro-bind", &cache("empty"), &launch.root.join(path));
+        }
+        for path in &launch.protected.hidden_directories {
+            let path = launch.root.join(path);
+            line.add([OsStr::new("--tmpfs"), path.as_os_str()]);
+        }
+    }
+
+    fn environment(&self, line: &mut Line, downloads: bool) {
+        let home = |dir: &str| self.settings.home.join(dir).display().to_string();
+        let go = go().map_or("/usr/bin", |(_, bin)| bin);
+        let path = format!("{}:{go}:/usr/bin", home(".cargo/bin"));
+        let rustup = home(".rustup");
+        let mut variables = vec![
+            ("PATH", path.as_str()),
+            ("HOME", "/tmp"),
+            ("LANG", "C.UTF-8"),
+            ("TERM", "dumb"),
+            ("NO_COLOR", "1"),
+            ("RUSTUP_HOME", &rustup),
+            ("CARGO_HOME", "/cache/cargo"),
+            ("CARGO_TERM_COLOR", "never"),
+            ("CARGO_CARGO_NEW_VCS", "none"),
+            // Com muitos núcleos, compilar em paralelo passaria do limite de
+            // processos, que conta também as threads.
+            ("CARGO_BUILD_JOBS", "8"),
+            ("GOMAXPROCS", "4"),
+            ("GOMODCACHE", "/cache/go/mod"),
+            ("GOCACHE", "/cache/go/build"),
+            ("GOTOOLCHAIN", "local"),
+            ("GOTELEMETRY", "off"),
+            ("PYTHONDONTWRITEBYTECODE", "1"),
+        ];
+        if downloads {
+            // Com rede, nada que o projeto escolha pode executar.
+            variables.extend([
+                ("RUSTC", "rustc"),
+                ("RUSTC_WRAPPER", ""),
+                ("RUSTC_WORKSPACE_WRAPPER", ""),
+                ("GOPROXY", "https://proxy.golang.org"),
+            ]);
+            if let Some(toolchain) = &self.toolchain {
+                variables.push(("RUSTUP_TOOLCHAIN", toolchain));
+            }
+        } else {
+            variables.extend([("CARGO_NET_OFFLINE", "true"), ("GOPROXY", "off")]);
+        }
+        for (name, value) in variables {
+            line.add(["--setenv", name, value]);
+        }
+    }
+}
+
+struct Line(Vec<OsString>);
+
+impl Line {
+    fn add<T: Into<OsString>>(&mut self, arguments: impl IntoIterator<Item = T>) {
+        self.0.extend(arguments.into_iter().map(Into::into));
+    }
+
+    fn bind(&mut self, kind: &str, from: &Path, to: &Path) {
+        self.add([OsStr::new(kind), from.as_os_str(), to.as_os_str()]);
+    }
+}
+
+fn go() -> Option<(&'static str, &'static str)> {
+    GO_ROOTS
+        .iter()
+        .find(|(_, bin)| Path::new(bin).join("go").is_file())
+        .copied()
+}
+
+/// O padrão do usuário, e não o que o projeto pede em `rust-toolchain.toml`.
+fn default_toolchain(home: &Path) -> Option<String> {
+    let text = fs::read_to_string(home.join(".rustup/settings.toml")).ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix("default_toolchain = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .map(str::to_owned)
+}
+
+fn wait(
+    child: &mut Child,
+    deadline: Instant,
+    is_cancelled: &dyn Fn() -> bool,
+    flooded: &AtomicBool,
+) -> io::Result<End> {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(End::Exited(status.code()));
+        }
+        if is_cancelled() {
+            return Ok(End::Cancelled);
+        }
+        if flooded.load(Ordering::Relaxed) {
+            return Ok(End::TooMuchOutput);
+        }
+        if Instant::now() >= deadline {
+            return Ok(End::TimedOut);
+        }
+        thread::sleep(POLL);
+    }
+}
+
+/// Continua lendo depois do limite, para o programa não travar escrevendo até
+/// ser morto.
+fn collect(reader: &mut impl Read, flooded: &AtomicBool) -> io::Result<Vec<u8>> {
+    let mut output = Vec::new();
+    let limit = u64::try_from(MAX_OUTPUT_BYTES).unwrap_or(u64::MAX);
+    reader.by_ref().take(limit).read_to_end(&mut output)?;
+    if reader.read(&mut [0])? > 0 {
+        flooded.store(true, Ordering::Relaxed);
+        io::copy(reader, &mut io::sink())?;
+    }
+    Ok(output)
+}

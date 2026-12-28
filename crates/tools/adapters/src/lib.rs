@@ -1,13 +1,20 @@
-//! Ferramentas que leem e alteram arquivos do projeto. Nenhuma executa
-//! programas.
+//! Ferramentas que leem e alteram arquivos do projeto, e a que executa
+//! programas em um sandbox.
 
+mod artifacts;
+mod commands;
 mod file_tools;
+mod protect;
 mod read;
+mod sandbox;
 mod snapshots;
 mod walk;
 mod workspace;
 mod write;
 
+pub use artifacts::Artifacts;
+pub use commands::Commands;
 pub use file_tools::{FileLimits, FileTools};
+pub use sandbox::{Sandbox, SandboxError, SandboxSettings};
 pub use snapshots::Snapshots;
 pub use workspace::Workspace;

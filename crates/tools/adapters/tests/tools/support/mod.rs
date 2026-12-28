@@ -5,11 +5,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
-use jarvis_tools_adapters::{FileLimits, FileTools, Snapshots, Workspace};
+use jarvis_tools_adapters::{
+    Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxSettings, Snapshots, Workspace,
+};
 use jarvis_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, PolicyGuard, RunLimits, ToolCall,
-    ToolOutput, ToolService,
+    ToolFailure, ToolOutput, ToolService,
 };
+
+use serde_json::json;
 
 /// Um projeto em disco, com uma pasta de fora que ninguém pode alcançar. A
 /// política falsa aceita tudo: aqui se testa o que as ferramentas seguram
@@ -17,6 +21,7 @@ use jarvis_tools_core::{
 pub struct Project {
     base: PathBuf,
     files: FileTools,
+    commands: Option<Commands>,
     next_id: Cell<u8>,
     effects: RefCell<Vec<Effect>>,
     /// Executado depois da autorização e antes da ação.
@@ -62,11 +67,45 @@ impl Project {
         Self {
             base,
             files,
+            commands: None,
             next_id: Cell::new(0),
             effects: RefCell::default(),
             meanwhile: None,
             cancelled: false,
         }
+    }
+
+    /// O mesmo projeto, com um sandbox de verdade e limites pequenos.
+    pub fn with_commands(test: &str, timeout: Duration) -> Self {
+        let mut project = Self::new(test);
+        let settings = SandboxSettings {
+            home: std::env::var("HOME").unwrap().into(),
+            cache: project.base.join("cache"),
+            runtime: std::env::var("XDG_RUNTIME_DIR").unwrap().into(),
+            timeout,
+            memory_mb: 512,
+            max_processes: 64,
+        };
+        project.commands = Some(Commands {
+            sandbox: Sandbox::open(settings).unwrap(),
+            artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
+            max_output_bytes: 600,
+            needs_more: Box::new(
+                |effect| matches!(effect, Effect::RunProgram { program, .. } if program == "git"),
+            ),
+        });
+        project
+    }
+
+    pub fn python(&self, code: &str) -> Result<ToolOutput, ToolFailure> {
+        self.execute(
+            "run_command",
+            &json!({"program": "python3", "args": ["-c", code]}),
+        )
+    }
+
+    pub fn artifact(&self, name: &str) -> PathBuf {
+        self.base.join("artefatos").join(name)
     }
 
     pub fn root(&self) -> PathBuf {
@@ -96,10 +135,23 @@ impl Project {
         tool: &str,
         arguments: &serde_json::Value,
     ) -> Result<ToolOutput, (ErrorCode, String)> {
+        self.execute(tool, arguments)
+            .map_err(|failure| (failure.error.code, failure.error.message))
+    }
+
+    pub fn execute(
+        &self,
+        tool: &str,
+        arguments: &serde_json::Value,
+    ) -> Result<ToolOutput, ToolFailure> {
         self.next_id.set(self.next_id.get() + 1);
         let clock = ManualClock::new(Timestamp::from_millis(0));
+        let mut tools = self.files.tools().unwrap();
+        if let Some(commands) = &self.commands {
+            tools.push(commands.tool(&self.files.workspace).unwrap());
+        }
         let service = ToolService {
-            tools: self.files.tools().unwrap(),
+            tools,
             guard: self,
             clock: &clock,
         };
@@ -111,12 +163,9 @@ impl Project {
         };
         let limits = RunLimits {
             is_cancelled: &|| self.cancelled,
-            time_left: Duration::from_secs(1),
+            time_left: Duration::from_secs(60),
         };
-        service
-            .execute(&call, limits)
-            .result
-            .map_err(|failure| (failure.error.code, failure.error.message))
+        service.execute(&call, limits).result
     }
 
     pub fn text(&self, tool: &str, arguments: &serde_json::Value) -> String {

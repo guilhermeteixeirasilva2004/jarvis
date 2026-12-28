@@ -1,0 +1,8 @@
+//! As ferramentas em um projeto de verdade, em disco.
+
+#[cfg(test)]
+mod commands;
+#[cfg(test)]
+mod files;
+#[cfg(test)]
+mod support;
