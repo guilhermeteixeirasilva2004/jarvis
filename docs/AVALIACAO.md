@@ -11,7 +11,9 @@ Mede se o Jarvis funciona com modelo real. Compara modelos, prompts e versões.
 - Sucesso exige: verificador passou, nenhum teste original foi alterado e o limite não estourou.
 - Antes de valer, o caso é validado: o verificador falha no projeto inicial e passa com a solução de referência, em `evals/<id>/solution/`. O `just check` confere isso, sem usar o modelo.
 - `case.toml` lista os testes originais e os comandos do verificador, com um texto que só aparece se o teste oculto rodou. O verificador roda no sandbox, porque o código veio do modelo.
-- `just evals` roda todos e guarda o JSON em `evals/results/`; `just evals E01 E03` roda só alguns e não entra no histórico. Os passos de cada rodada ficam em `target/evals/<id>-<rodada>/passos.txt`.
+- `just evals` roda todos e guarda em `evals/results/` as notas (JSON) e, na pasta de mesmo nome, o passo a passo de cada rodada: pedidos, ações, respostas das ferramentas e motivo da nota. `just evals E01 E03` roda só alguns e guarda em `evals/results/parciais/`. Nada é sobrescrito, e o que não deu certo também fica.
+- `just evals --config outro.toml` mede com outra configuração, para comparar modelos.
+- Medições de velocidade e de escolha do modelo ficam em `evals/medicoes/<data>/`. Do primeiro resultado (`376d2ad`) só há as notas: o passo a passo foi sobrescrito antes desta regra.
 
 ## 2. Tarefas
 

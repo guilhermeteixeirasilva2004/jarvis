@@ -92,8 +92,23 @@ fn e06_is_valid() {
 }
 
 #[test]
+fn e07_is_valid() {
+    is_valid("E07", "erros_sao_devolvidos");
+}
+
+#[test]
+fn e08_is_valid() {
+    is_valid("E08", "não é JSON válido");
+}
+
+#[test]
 fn e11_is_valid() {
     is_valid("E11", "no `Customer` in the root");
+}
+
+#[test]
+fn e12_is_valid() {
+    is_valid("E12", "/health: 404");
 }
 
 #[test]

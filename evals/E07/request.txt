@@ -1,0 +1,1 @@
+tira os unwrap e trata os erros

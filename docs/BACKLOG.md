@@ -237,6 +237,8 @@ Ao terminar: revisar o diff, `just check`, PR, merge e `/clear` antes da próxim
 
 Tudo que surgir no meio do caminho entra aqui, não no código.
 
+Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: comparar o 7B com o Qwen3.5-9B (~25 min); juntar as branches e rodar o CI (20–30 min); socket local (~20 min); interface Tauri (30–45 min); fechar a fase 1, com MCP e S01 a S06 (~35 min); completar os 20 `evals/` (~20 min); tarefas maiores, fase 2 (1h30–3h); modo ausente (~40 min); 14B com 3B (~30 min); speculative decoding próprio (2–4 h).
+
 - Voz
 - Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
 - 14B na RAM com drafter e algoritmo próprio de speculative decoding (`jarvis-infer`)

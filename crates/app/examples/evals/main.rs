@@ -1,5 +1,6 @@
 //! Roda os casos de `evals/` com o modelo de verdade: `docs/AVALIACAO.md`.
-//! Uso: `evals [casos]`. Sem casos, roda todos e guarda o resultado.
+//! Uso: `evals [--config arquivo] [casos]`. Sem casos, roda todos e guarda o
+//! resultado. Outra configuração serve para comparar modelos.
 
 mod case;
 
@@ -104,6 +105,9 @@ struct Run {
     passed: bool,
     /// Só a primeira linha; o resto fica em `target/evals`.
     problem: Option<String>,
+    /// Vai para um arquivo ao lado do relatório.
+    #[serde(skip)]
+    log: String,
     stop_reason: &'static str,
     steps: u32,
     input_tokens: u32,
@@ -210,12 +214,20 @@ impl Bench<'_> {
             store.log.borrow(),
             problem.as_deref().unwrap_or("passou")
         );
-        fs::write(dir.join("passos.txt"), log)?;
+        fs::write(dir.join("passos.txt"), &log)?;
+        // O histórico é público: sem as pastas desta máquina.
+        let log = log
+            .replace(
+                &self::root().canonicalize()?.display().to_string(),
+                "<jarvis>",
+            )
+            .replace(&self.paths.home.display().to_string(), "~");
         let usage = store.usage.get();
         Ok(Run {
             case: case.id.clone(),
             round,
             passed: problem.is_none(),
+            log,
             problem: problem.and_then(|text| text.lines().next().map(str::to_owned)),
             stop_reason: report.reason.as_str(),
             steps: report.steps,
@@ -246,7 +258,11 @@ fn git(args: &[&str]) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
-fn run(chosen: &[String]) -> Result<(), Box<dyn Error>> {
+fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
+    let (other_config, chosen) = match arguments {
+        [flag, file, rest @ ..] if flag == "--config" => (Some(file), rest),
+        _ => (None, arguments),
+    };
     let mut cases = Case::all()?;
     if let Some(unknown) = chosen
         .iter()
@@ -262,6 +278,9 @@ fn run(chosen: &[String]) -> Result<(), Box<dyn Error>> {
     paths.snapshots = target().join("copias");
     paths.artifacts = target().join("artefatos");
     paths.cache = target().join("cache");
+    if let Some(file) = other_config {
+        paths.config_file = file.into();
+    }
     let mut config = Config::load(&paths.config_file)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let mut model = LlamaServer::new(config.llama_settings(), Arc::clone(&clock));
@@ -310,13 +329,22 @@ fn run(chosen: &[String]) -> Result<(), Box<dyn Error>> {
     save(&report, chosen.is_empty())
 }
 
-/// Só uma rodada completa entra no histórico: as parciais não se comparam.
+/// Guarda as notas e o passo a passo. As parciais ficam à parte, porque não se
+/// comparam com as completas.
 fn save(report: &Report, is_complete: bool) -> Result<(), Box<dyn Error>> {
     let total = report.runs.len();
     let count = u32::try_from(total)?.max(1);
     let seconds: f64 = report.runs.iter().map(|run| run.seconds).sum();
     let average = Duration::from_secs_f64(seconds / f64::from(count)).as_secs();
     let day = report.date.split('T').next().unwrap_or_default();
+    // Com a hora, uma medição nunca apaga outra.
+    let time: String = report
+        .date
+        .chars()
+        .skip(11)
+        .take(8)
+        .filter(|c| *c != ':')
+        .collect();
     println!(
         "\n| {day} | {} | {} | {} | {}/{total} | {average} s |",
         report.model, report.prompt, report.commit, report.passed
@@ -324,11 +352,19 @@ fn save(report: &Report, is_complete: bool) -> Result<(), Box<dyn Error>> {
     let dir = if is_complete {
         root().join("evals/results")
     } else {
-        target()
+        root().join("evals/results/parciais")
     };
-    fs::create_dir_all(&dir)?;
-    let name = format!("{day}-{}.json", report.commit.replace('+', "-alterado"));
-    let file = dir.join(name);
+    let commit = report.commit.replace('+', "-alterado");
+    let name = format!("{day}-{time}-{commit}-{}", report.model);
+    let logs = dir.join(&name);
+    fs::create_dir_all(&logs)?;
+    for run in &report.runs {
+        fs::write(
+            logs.join(format!("{}-{}.txt", run.case, run.round)),
+            &run.log,
+        )?;
+    }
+    let file = dir.join(format!("{name}.json"));
     fs::write(&file, serde_json::to_string_pretty(report)? + "\n")?;
     println!("detalhes: {}", file.canonicalize()?.display());
     Ok(())
