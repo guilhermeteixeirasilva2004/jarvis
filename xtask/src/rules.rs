@@ -7,7 +7,9 @@ use crate::metadata::{Dependency, Package, Workspace};
 
 /// Bibliotecas externas aceitas em `kernel` e `core`. O padrão é negar: incluir
 /// uma aqui exige que ela não faça E/S nem leia relógio ou aleatoriedade.
-const PURE_LIBRARIES: &[&str] = &["metrics", "thiserror", "tracing"];
+/// `uuid` só é pura sem os recursos `v4`, `v7` e afins, que leem relógio ou
+/// sorteiam números.
+const PURE_LIBRARIES: &[&str] = &["metrics", "thiserror", "tracing", "uuid"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Layer {
