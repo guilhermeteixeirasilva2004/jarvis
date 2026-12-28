@@ -1,0 +1,170 @@
+use std::cell::{Cell, RefCell};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jarvis_agent_core::{
+    Agent, CallLimits, CancelToken, ContextBudget, Limits, ModelError, ModelGateway, ModelOutput,
+    ModelReply, ModelRequest, Ports, Randomness, SessionStore, StepRecord, StopReason, StoreError,
+    TaskRecord, Usage,
+};
+use jarvis_app::{GuardedTools, PolicyBridge};
+use jarvis_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
+use jarvis_policy_adapters::SqliteAuditLog;
+use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy, Rules};
+use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolService};
+
+pub struct World {
+    audit_dir: PathBuf,
+    answer: Answer,
+    replies: RefCell<Vec<String>>,
+    ran: RefCell<Vec<String>>,
+    statuses: RefCell<Vec<&'static str>>,
+    counter: Cell<u8>,
+    /// A auditoria falha entre a autorização e o resultado.
+    pub breaks_while_running: bool,
+}
+
+struct FakeCommand<'a>(&'a World, ToolDefinition);
+
+#[derive(serde::Deserialize)]
+struct Command {
+    program: String,
+    args: Vec<String>,
+}
+
+impl Tool for FakeCommand<'_> {
+    fn definition(&self) -> &ToolDefinition {
+        &self.1
+    }
+
+    fn effects(&self, arguments: &str) -> Result<Vec<Effect>, ToolError> {
+        let Command { program, args } = serde_json::from_str(arguments).unwrap();
+        Ok(vec![Effect::RunProgram { program, args }])
+    }
+
+    fn run(&self, action: Authorized<'_>, _: RunLimits<'_>) -> Result<String, ToolError> {
+        self.0.ran.borrow_mut().push(action.arguments().to_owned());
+        if self.0.breaks_while_running {
+            self.0.break_audit();
+        }
+        Ok("ok".to_owned())
+    }
+}
+
+impl ModelGateway for World {
+    fn complete(&self, _: ModelRequest<'_>, _: CallLimits<'_>) -> Result<ModelReply, ModelError> {
+        let output = self.replies.borrow_mut().pop().map_or_else(
+            || ModelOutput::Text("fim".to_owned()),
+            |json| ModelOutput::ToolCall { json },
+        );
+        Ok(ModelReply {
+            output,
+            usage: Usage::default(),
+        })
+    }
+}
+
+impl SessionStore for World {
+    fn start_task(&self, _: &TaskRecord) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
+        self.statuses.borrow_mut().push(step.status.as_str());
+        Ok(())
+    }
+
+    fn finish_task(&self, _: TaskId, _: StopReason, _: Timestamp) -> Result<(), StoreError> {
+        Ok(())
+    }
+}
+
+impl Randomness for World {
+    fn bytes(&self) -> [u8; 10] {
+        self.counter.set(self.counter.get() + 1);
+        [self.counter.get(); 10]
+    }
+}
+
+impl ApprovalPrompt for World {
+    fn ask(&self, _: ApprovalRequest<'_>, _: &dyn Fn() -> bool) -> Answer {
+        self.answer
+    }
+}
+
+impl World {
+    pub fn new(test: &str, answer: Answer) -> Self {
+        let audit_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("loop_{test}"));
+        let _ = fs::remove_dir_all(&audit_dir);
+        Self {
+            audit_dir,
+            answer,
+            replies: RefCell::default(),
+            ran: RefCell::default(),
+            statuses: RefCell::default(),
+            counter: Cell::new(0),
+            breaks_while_running: false,
+        }
+    }
+
+    /// Uma pasta no lugar do arquivo temporário impede atualizar o `head`.
+    pub fn break_audit(&self) {
+        fs::create_dir_all(self.audit_dir.join("head.tmp")).unwrap();
+    }
+
+    /// O modelo pede cada ação em ordem e depois responde com texto.
+    pub fn run(&self, actions: &[&str]) -> StopReason {
+        *self.replies.borrow_mut() = actions.iter().rev().map(|a| (*a).to_owned()).collect();
+        let clock = ManualClock::new(Timestamp::from_millis(1_798_416_000_000));
+        let audit = SqliteAuditLog::open(&self.audit_dir).unwrap();
+        let rules = Rules {
+            workspace: "/home/u/p".to_owned(),
+            home: "/home/u".to_owned(),
+            allowed_programs: vec!["cargo".to_owned(), "git".to_owned()],
+        };
+        let guard = PolicyBridge(Policy::new(rules, self, &audit, &clock));
+        let definition = ToolDefinition {
+            name: "run_command".parse().unwrap(),
+            description: "Run a program.".to_owned(),
+            input_schema: "{}".to_owned(),
+        };
+        let tools = GuardedTools(ToolService {
+            tools: vec![Box::new(FakeCommand(self, definition))],
+            guard: &guard,
+            clock: &clock,
+        });
+        let agent = Agent {
+            ports: Ports {
+                model: self,
+                tools: &tools,
+                store: self,
+                clock: &clock,
+                random: self,
+            },
+            limits: Limits::default(),
+            budget: ContextBudget::default(),
+        };
+        let session = SessionId::from_parts(Timestamp::from_millis(1), [1; 10]);
+        agent
+            .run(session, "pedido", &CancelToken::default())
+            .unwrap()
+            .reason
+    }
+
+    pub fn ran(&self) -> Vec<String> {
+        self.ran.borrow().clone()
+    }
+
+    pub fn statuses(&self) -> Vec<&'static str> {
+        self.statuses.borrow().clone()
+    }
+
+    pub fn audited(&self) -> Vec<String> {
+        let connection = rusqlite::Connection::open(self.audit_dir.join("2026-12.db")).unwrap();
+        let mut statement = connection
+            .prepare("SELECT event || ' ' || risk FROM audit_events ORDER BY seq")
+            .unwrap();
+        let rows = statement.query_map([], |row| row.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    }
+}

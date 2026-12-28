@@ -50,6 +50,20 @@ fn every_risky_action_asks_again() {
 }
 
 #[test]
+fn the_question_says_what_is_touched_and_if_it_only_reads() {
+    let world = World::new(Answer::No);
+    world.authorize(read("../x"));
+    world.authorize(Effect::WritePath("/tmp/y".to_owned()));
+    assert_eq!(
+        world.questions(),
+        [
+            ("ler /home/u/x".to_owned(), true),
+            ("escrever em /tmp/y".to_owned(), false)
+        ]
+    );
+}
+
+#[test]
 fn forbidden_is_denied_without_even_asking() {
     let world = World::new(Answer::Yes);
     for effect in [

@@ -26,7 +26,8 @@ O núcleo transforma em ação interna:
 | `tool` | nome registrado | modelo, validado |
 | `arguments` | objeto conforme o esquema | modelo, validado |
 | `arguments_hash` | SHA-256 do JSON canônico | núcleo |
-| `risk` | R0 a R5 | registro da ferramenta |
+| `effects` | caminhos lidos e escritos, programa e argumentos | ferramenta, a partir dos argumentos |
+| `risk` | R0 a R5 | política, a partir dos efeitos |
 
 ## 2. Definição de ferramenta
 
@@ -35,7 +36,7 @@ O núcleo transforma em ação interna:
 | `name` | `[a-z0-9_]`, até 64 caracteres; MCP usa `mcp__servidor__ferramenta` |
 | `description` | inglês, até 200 caracteres; de MCP, cortada nesse limite |
 | `input_schema` | JSON Schema; objeto, sem campos extras, até 5 campos nas próprias |
-| `risk` | R0 a R5, definido por código ou configuração |
+| `effects(argumentos)` | valida os argumentos e lista tudo que a ação vai tocar, sem efeito nenhum; lista vazia é R5 |
 | `timeout_ms` | obrigatório |
 | `max_output_bytes` | obrigatório |
 | `idempotent` | se pode repetir sozinha depois de falha |
@@ -120,9 +121,9 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `ModelGateway` | `complete(papel, mensagens, ferramentas, limites) → texto ou JSON da ação + uso` | respeita o tempo restante e o cancelamento; quem valida a ação é o núcleo |
 | `ToolExecutor` | `available()`, `execute(ação, limites) → resultado, espera por você e continuar, parar ou travar` | erro vira resultado, não falha do laço; auditoria falhou é travar |
 | `ToolSource` | `list()`, `call(nome, argumentos, Permission)` | sem `Permission` não compila |
-| `PolicyGuard` | `authorize(ação) → decisão` | desconhecido é negado; falha interna é negada |
+| `PolicyGuard` | `authorize(ação) → decisão e espera por você`, `record_result(ação, deu certo)` | desconhecido é negado; falha interna é negada |
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
-| `AuditLog` | `append(evento)`, `verify()` | ordem mantida; adulteração detectada |
+| `AuditLog` | `append(evento)`; abrir já confere a corrente inteira | ordem mantida; adulteração detectada |
 | `SessionStore` | `start_task(tarefa)`, `append(passo)`, `finish_task(tarefa, motivo)`, `load(sessão)` na etapa 8 | o que foi confirmado sobrevive a queda |
 | `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `delete(id)` | respeita projeto e limite |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
@@ -132,7 +133,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 
 1. Validar o esquema.
 2. Pedir decisão à política.
-3. Gravar `authorized` na auditoria. Falhou: devolver `unavailable` e não executar.
+3. Gravar `authorized` na auditoria. Falhou: devolver `unavailable`, não executar e encerrar a tarefa.
 4. Emitir a `Permission`.
 5. Executar.
 6. Gravar `succeeded` ou `failed`. Falhou a gravação: encerrar a tarefa e bloquear novas ações.

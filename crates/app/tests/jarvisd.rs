@@ -175,3 +175,13 @@ fn fails_when_the_state_directory_cannot_be_created() {
     fs::write(home.join(".local/state"), "sou um arquivo").unwrap();
     assert!(stderr(&jarvisd(&home)).contains("telemetria"));
 }
+
+#[test]
+fn refuses_to_start_with_a_changed_audit() {
+    let home = ready_home("changed_audit");
+    serve_props(&home);
+    assert!(jarvisd(&home).status.success());
+    let head = home.join(".local/share/jarvis/audit/head");
+    fs::write(head, format!("1 {}\n", "0".repeat(64))).unwrap();
+    assert!(stderr(&jarvisd(&home)).contains("auditoria foi alterada"));
+}

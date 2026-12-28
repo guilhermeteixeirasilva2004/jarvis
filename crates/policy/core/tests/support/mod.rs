@@ -11,6 +11,7 @@ pub struct World {
     clock: ManualClock,
     answer: Answer,
     asked: Cell<usize>,
+    questions: RefCell<Vec<(String, bool)>>,
     events: RefCell<Vec<String>>,
     writes: Cell<usize>,
     pub audit_fails: bool,
@@ -18,8 +19,11 @@ pub struct World {
 }
 
 impl ApprovalPrompt for World {
-    fn ask(&self, _: ApprovalRequest<'_>, _: &dyn Fn() -> bool) -> Answer {
+    fn ask(&self, request: ApprovalRequest<'_>, _: &dyn Fn() -> bool) -> Answer {
         self.asked.set(self.asked.get() + 1);
+        self.questions
+            .borrow_mut()
+            .push((request.effects.join("; "), request.only_reads));
         self.clock.advance(Duration::from_secs(9));
         self.answer
     }
@@ -54,6 +58,7 @@ impl World {
             clock: ManualClock::new(Timestamp::from_millis(0)),
             answer,
             asked: Cell::new(0),
+            questions: RefCell::new(Vec::new()),
             events: RefCell::new(Vec::new()),
             writes: Cell::new(0),
             audit_fails: false,
@@ -93,6 +98,10 @@ impl World {
 
     pub fn wait_for(&self, effect: Effect) -> Duration {
         Self::ask(&self.policy(), &effect).1
+    }
+
+    pub fn questions(&self) -> Vec<(String, bool)> {
+        self.questions.borrow().clone()
     }
 
     pub fn asked(&self) -> usize {

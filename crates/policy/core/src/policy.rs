@@ -94,11 +94,20 @@ impl<'a> Policy<'a> {
             }
             Risk::R3 | Risk::R4 => {
                 let started = self.clock.monotonic();
+                let effects: Vec<String> = action
+                    .effects
+                    .iter()
+                    .map(|effect| self.rules.describe(effect))
+                    .collect();
                 let request = ApprovalRequest {
                     tool: action.tool,
                     risk,
                     arguments: action.arguments,
-                    effects: action.effects,
+                    effects: &effects,
+                    only_reads: action
+                        .effects
+                        .iter()
+                        .all(|effect| matches!(effect, Effect::ReadPath(_))),
                 };
                 let answer = self.prompt.ask(request, is_cancelled);
                 let waited = self.clock.monotonic().saturating_sub(started);

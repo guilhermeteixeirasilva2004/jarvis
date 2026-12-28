@@ -92,6 +92,11 @@ pub(crate) fn classify(rules: &Rules, path: &str, access: Access) -> Risk {
     }
 }
 
+/// O caminho que será mesmo tocado, sem `..` nem `~`.
+pub(crate) fn absolute(rules: &Rules, path: &str) -> String {
+    format!("/{}", resolve(rules, path).join("/"))
+}
+
 /// Um caminho dentro de um texto maior, como `--saida=/tmp/x`, sai do projeto?
 pub(crate) fn leaves_workspace(rules: &Rules, text: &str) -> bool {
     let workspace = normalize(&rules.workspace);

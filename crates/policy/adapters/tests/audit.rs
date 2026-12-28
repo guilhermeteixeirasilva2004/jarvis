@@ -1,14 +1,16 @@
 //! Auditoria em arquivos reais, com adulterações feitas por fora.
 
 #[cfg(test)]
-mod support;
+mod support {
+    pub mod audit;
+}
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
 use jarvis_policy_core::{AuditLog, ChainEntry};
-use support::{DECEMBER, JANUARY, event, fresh_dir, hash_of, is_tampered, record, sql};
+use support::audit::{DECEMBER, JANUARY, event, fresh_dir, hash_of, is_tampered, record, sql};
 
 #[test]
 fn records_survive_reopening_and_stay_private() {

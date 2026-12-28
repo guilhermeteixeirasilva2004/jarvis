@@ -7,6 +7,8 @@
 | `~/.config/jarvis/config.toml` | configuração | `0600` |
 | `~/.local/share/jarvis/jarvis.db` | sessões, passos, notas | `0600` |
 | `~/.local/share/jarvis/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
+| `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
+| `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
 | `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados | `0600` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
@@ -103,11 +105,14 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 ```
 
-- `hash` = SHA-256 do `prev_hash` somado ao evento em JSON canônico.
+- `hash` = SHA-256 do registro em JSON, com os campos na ordem da tabela e `prev_hash` incluído.
 - O primeiro evento do mês aponta para o último hash do mês anterior.
 - A retenção de 1 ano apaga arquivos inteiros. O último hash apagado fica registrado para a corrente continuar verificável.
-- `detail` guarda argumentos mascarados: caminho e programa sim, conteúdo de arquivo não.
-- Limite conhecido: quem já controla o seu usuário pode refazer a corrente toda. Ela detecta alteração parcial, não um invasor completo.
+- A limpeza da auditoria ainda não existe. Ela vai precisar guardar o último hash apagado, porque hoje a conferência começa no primeiro registro.
+- `head` guarda o número e o hash do último registro. Um registro a mais que o `head` é uma queda no meio da gravação, e é aceito; qualquer outra diferença é adulteração.
+- A corrente inteira é conferida a cada partida. Se não bater, o Jarvis não inicia. Falha ao gravar bloqueia novas ações até reiniciar.
+- `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
+- Limite conhecido: quem já controla o seu usuário pode refazer a corrente e o `head`. Ela detecta alteração parcial, não um invasor completo.
 
 ## 4. Retenção
 
@@ -124,7 +129,7 @@ A limpeza roda ao iniciar e nunca durante uma tarefa.
 
 ## 5. Configuração
 
-Hoje valem `[agent]`, `[context]` sem `max_tool_output_bytes`, `[models]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
+Hoje valem `[agent]`, `[context]` sem `max_tool_output_bytes`, `[models]`, `[policy]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
 
 Campo desconhecido ou valor fora da faixa impede o início, com mensagem clara. Todos têm padrão, exceto o arquivo do modelo.
 
@@ -171,7 +176,7 @@ trace_content = false
 # tools = { render = "R2", run_script = "R3" }
 ```
 
-Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaixado pela configuração.
+Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaixado pela configuração: `sudo`, `sh`, `docker` e parecidos em `allowed_programs` impedem o início.
 
 ## 6. Compilar sem rede
 

@@ -15,7 +15,10 @@ path = "src/main.rs"
 jarvis-agent-adapters.workspace = true
 jarvis-agent-core.workspace = true
 jarvis-kernel.workspace = true
+jarvis-policy-adapters.workspace = true
+jarvis-policy-core.workspace = true
 jarvis-telemetry.workspace = true
+jarvis-tools-core.workspace = true
 metrics.workspace = true
 serde.workspace = true
 sha2.workspace = true
@@ -24,6 +27,7 @@ toml.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+rusqlite.workspace = true
 serde_json.workspace = true
 
 [lints]

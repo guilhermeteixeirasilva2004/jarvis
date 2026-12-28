@@ -73,11 +73,17 @@ const GIT_READ: &[&str] = &[
 ];
 const GIT_NETWORK: &[&str] = &["clone", "fetch", "ls-remote", "pull", "remote", "submodule"];
 
+/// Nenhuma configuração libera estes.
+#[must_use]
+pub fn is_forbidden(program: &str) -> bool {
+    FORBIDDEN.contains(&program)
+}
+
 pub(crate) fn classify(rules: &Rules, program: &str, args: &[String]) -> Risk {
     // Com `/` no nome, um arquivo do projeto poderia se passar pelo programa.
     let known = rules.allowed_programs.iter().any(|name| name == program)
         && !program.contains('/')
-        && !FORBIDDEN.contains(&program);
+        && !is_forbidden(program);
     if !known
         || args
             .iter()

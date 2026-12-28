@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use jarvis_agent_adapters::{LlamaSettings, Retry};
 use jarvis_agent_core::{ContextBudget, Limits};
+use jarvis_policy_core::is_forbidden_program;
 use jarvis_telemetry::Level;
 use serde::Deserialize;
 
@@ -41,7 +42,15 @@ pub struct Config {
     pub budget: ContextBudget,
     pub server: Server,
     pub model: Model,
+    pub policy: PolicyConfig,
     pub log_level: Level,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyConfig {
+    pub allowed_programs: Vec<String>,
+    /// Sem resposta nesse tempo, a ação é recusada.
+    pub approval_timeout: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +128,8 @@ struct RawConfig {
     #[serde(default)]
     context: RawContext,
     models: RawModels,
+    #[serde(default)]
+    policy: RawPolicy,
     #[serde(default)]
     telemetry: RawTelemetry,
 }
@@ -204,6 +215,24 @@ const fn default_temperature() -> f32 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, default)]
+struct RawPolicy {
+    allowed_programs: Vec<String>,
+    approval_timeout_s: u64,
+}
+
+impl Default for RawPolicy {
+    fn default() -> Self {
+        Self {
+            allowed_programs: ["cargo", "rustc", "go", "python3", "git"]
+                .map(str::to_owned)
+                .to_vec(),
+            approval_timeout_s: 300,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
 struct RawTelemetry {
     log_level: String,
 }
@@ -266,6 +295,7 @@ impl RawConfig {
             },
             server: models.server()?,
             model: models.roles.principal.validate()?,
+            policy: self.policy.validate()?,
             log_level: self.telemetry.level()?,
         })
     }
@@ -329,6 +359,40 @@ impl RawModel {
     }
 }
 
+impl RawPolicy {
+    fn validate(self) -> Result<PolicyConfig, ConfigError> {
+        let is_name = |name: &String| {
+            (1..=64).contains(&name.len())
+                && !name.starts_with('-')
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
+        };
+        ensure(
+            self.allowed_programs.iter().all(is_name),
+            "policy.allowed_programs",
+            "deve ter só nomes de programas, sem caminho",
+        )?;
+        ensure(
+            !self
+                .allowed_programs
+                .iter()
+                .any(|name| is_forbidden_program(name)),
+            "policy.allowed_programs",
+            "tem um programa que é sempre proibido, como sudo, sh ou docker",
+        )?;
+        ensure(
+            (10..=3_600).contains(&self.approval_timeout_s),
+            "policy.approval_timeout_s",
+            "deve ficar entre 10 e 3600",
+        )?;
+        Ok(PolicyConfig {
+            allowed_programs: self.allowed_programs,
+            approval_timeout: Duration::from_secs(self.approval_timeout_s),
+        })
+    }
+}
+
 impl RawTelemetry {
     fn level(&self) -> Result<Level, ConfigError> {
         match self.log_level.as_str() {
@@ -368,13 +432,16 @@ mod tests {
         assert_eq!(config.limits, Limits::default());
         assert_eq!(config.budget, ContextBudget::default());
         assert_eq!(config.server.address.to_string(), "127.0.0.1:8080");
+        assert_eq!(config.policy.approval_timeout, Duration::from_secs(300));
+        assert_eq!(config.policy.allowed_programs.len(), 5);
         assert!(matches!(Config::parse(""), Err(ConfigError::Syntax(_))));
     }
 
     #[test]
     fn unknown_fields_are_rejected_at_every_level() {
         for extra in [
-            "[policy]\n",
+            "[policy]\nenabled = false\n",
+            "[sandbox]\n",
             "[agent]\nmax_step = 3\n",
             "[context]\nx = 1\n",
             "[telemetry]\nx = 1\n",
@@ -423,6 +490,22 @@ mod tests {
             (
                 "[models]\nconnect_timeout_ms = 99\n",
                 "models.connect_timeout_ms",
+            ),
+            (
+                "[policy]\napproval_timeout_s = 9\n",
+                "policy.approval_timeout_s",
+            ),
+            (
+                "[policy]\nallowed_programs = [\"sudo\"]\n",
+                "policy.allowed_programs",
+            ),
+            (
+                "[policy]\nallowed_programs = [\"./cargo\"]\n",
+                "policy.allowed_programs",
+            ),
+            (
+                "[policy]\nallowed_programs = [\"\"]\n",
+                "policy.allowed_programs",
             ),
             (
                 "[telemetry]\nlog_level = \"trace\"\n",

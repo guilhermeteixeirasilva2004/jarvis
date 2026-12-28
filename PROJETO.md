@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1, 2, 3 e 7 concluídas; próxima é a etapa 4 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1, 2, 3, 4 e 7 concluídas; próxima é a etapa 5 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -629,6 +629,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 022 | Nono motivo de encerramento, `internal_error` | faltava um para auditoria ou banco que não grava | contrato e tabela mudaram | aceita |
 | 023 | Adaptador do `llama-server` em `agent/adapters`, sem módulo `inference` | seria um módulo com um único adaptador | separar se o `jarvis-infer` virar realidade | aceita |
 | 024 | Ferramentas nas instruções e resposta imposta por esquema, em vez do formato nativo | o 7B acerta 19/20 com esquema e 0/20 no nativo (M1) | trocar de modelo pede nova medição | aceita |
+| 025 | SQLite com `rusqlite`, compilado junto | síncrono como as portas (ADR 021), versão travada, sem depender do sistema | compila código C; mais tempo na primeira compilação | aceita |
+| 026 | A ferramenta declara os efeitos da ação e a política calcula o risco, em vez de um nível fixo no registro | `cargo test` e `cargo publish` são a mesma ferramenta com riscos diferentes | regra por programa para manter em `policy/core` | aceita |
+| 027 | Último hash da auditoria em arquivo separado (`head`), conferido a cada partida; falha ao gravar bloqueia até reiniciar | sem ele, apagar os registros mais novos passaria despercebido | partida lê a auditoria inteira; não detém quem altera os dois arquivos | aceita |
 
 Todas são de 2026-12-28.
 

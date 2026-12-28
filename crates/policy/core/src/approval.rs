@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use jarvis_kernel::{Effect, Risk, ToolName};
+use jarvis_kernel::{Risk, ToolName};
 
 /// A ação real, nunca a explicação do modelo sobre ela.
 #[derive(Debug, Clone, Copy)]
@@ -8,7 +8,10 @@ pub struct ApprovalRequest<'a> {
     pub tool: &'a ToolName,
     pub risk: Risk,
     pub arguments: &'a str,
-    pub effects: &'a [Effect],
+    /// O que será tocado, com caminhos absolutos. Já pronto para o terminal.
+    pub effects: &'a [String],
+    /// Falso se algum efeito altera algo ou executa um programa.
+    pub only_reads: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,23 +25,6 @@ pub enum Answer {
 /// Silêncio, erro e fim da entrada valem `No`.
 pub trait ApprovalPrompt {
     fn ask(&self, request: ApprovalRequest<'_>, is_cancelled: &dyn Fn() -> bool) -> Answer;
-}
-
-/// Uma linha dizendo o que o efeito faz, pronta para o terminal.
-#[must_use]
-pub fn describe(effect: &Effect) -> String {
-    match effect {
-        Effect::ReadPath(path) => format!("ler {}", escape_for_terminal(path)),
-        Effect::WritePath(path) => format!("escrever em {}", escape_for_terminal(path)),
-        Effect::RunProgram { program, args } => {
-            let mut text = format!("executar {}", escape_for_terminal(program));
-            for arg in args {
-                // Aspas deixam claro onde cada argumento começa e termina.
-                let _ = write!(text, " \"{}\"", escape_for_terminal(arg));
-            }
-            text
-        }
-    }
 }
 
 /// Troca por `\u{...}` tudo que poderia mover o cursor, mudar cores, inverter o
@@ -94,14 +80,5 @@ mod tests {
             assert_eq!(escape_for_terminal(hostile), shown);
         }
         assert_eq!(escape_for_terminal("ação é 日本 🙂"), "ação é 日本 🙂");
-    }
-
-    #[test]
-    fn arguments_are_shown_apart() {
-        let effect = Effect::RunProgram {
-            program: "git".to_owned(),
-            args: vec!["push".to_owned(), "a b".to_owned()],
-        };
-        assert_eq!(describe(&effect), r#"executar git "push" "a b""#);
     }
 }

@@ -1,6 +1,8 @@
+use std::fmt::Write;
+
 use jarvis_kernel::{Effect, Risk};
 
-use crate::{paths, programs};
+use crate::{escape_for_terminal, paths, programs};
 
 /// Regras fixas mais o pouco que a configuração pode mudar. Nenhuma opção
 /// rebaixa o que é R5.
@@ -28,11 +30,46 @@ impl Rules {
             .max()
             .unwrap_or(Risk::R5)
     }
+
+    /// Uma linha dizendo o que o efeito faz, pronta para o terminal.
+    pub(crate) fn describe(&self, effect: &Effect) -> String {
+        let shown = |path: &str| escape_for_terminal(&paths::absolute(self, path));
+        match effect {
+            Effect::ReadPath(path) => format!("ler {}", shown(path)),
+            Effect::WritePath(path) => format!("escrever em {}", shown(path)),
+            Effect::RunProgram { program, args } => {
+                let mut text = format!("executar {}", escape_for_terminal(program));
+                for arg in args {
+                    // Aspas deixam claro onde cada argumento começa e termina.
+                    let _ = write!(text, " \"{}\"", escape_for_terminal(arg));
+                }
+                text
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptions_show_the_real_target() {
+        let rules = Rules {
+            workspace: "/home/u/p".to_owned(),
+            home: "/home/u".to_owned(),
+            allowed_programs: vec![],
+        };
+        let read = Effect::ReadPath("a/../../x\u{202e}".to_owned());
+        assert_eq!(rules.describe(&read), "ler /home/u/x\\u{202e}");
+        let write = Effect::WritePath("~/b".to_owned());
+        assert_eq!(rules.describe(&write), "escrever em /home/u/b");
+        let run = Effect::RunProgram {
+            program: "git".to_owned(),
+            args: vec!["push".to_owned(), "a b".to_owned()],
+        };
+        assert_eq!(rules.describe(&run), r#"executar git "push" "a b""#);
+    }
 
     #[test]
     fn the_worst_effect_wins_and_no_effect_is_forbidden() {

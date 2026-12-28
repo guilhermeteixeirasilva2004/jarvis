@@ -9,6 +9,7 @@ use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::paths::Paths;
 use jarvis_kernel::Clock;
+use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
 use jarvis_telemetry::TelemetryError;
 
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +20,8 @@ enum AppError {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Telemetry(#[from] TelemetryError),
+    #[error(transparent)]
+    Audit(#[from] OpenAuditError),
     #[error(transparent)]
     ModelFile(#[from] ModelFileError),
     #[error(transparent)]
@@ -33,6 +36,10 @@ fn run() -> Result<(), AppError> {
     let config = Config::load(&paths.config_file)?;
     let metrics_file = jarvis_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
+
+    // Vem antes de tudo: com a auditoria alterada, o Jarvis não trabalha.
+    let _audit = SqliteAuditLog::open(&paths.audit)
+        .inspect_err(|error| tracing::error!(%error, "audit check failed"))?;
 
     let model = paths.models.join(&config.model.file);
     model_file::verify(
