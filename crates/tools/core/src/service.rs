@@ -148,6 +148,9 @@ impl ToolService<'_> {
         let authorization = self.guard.authorize(request, limits.is_cancelled);
         let mut report = match authorization.decision {
             Decision::Allow => self.run_authorized(tool.as_ref(), call, request, limits),
+            Decision::DeniedByUser if effects.contains(&Effect::ChangeTests) => {
+                ToolReport::refused(ErrorCode::DeniedByUser, TESTS_ARE_LOCKED)
+            }
             decision => refusal(decision),
         };
         report.waited_for_user = authorization.waited_for_user;
@@ -182,6 +185,10 @@ impl ToolService<'_> {
         }
     }
 }
+
+/// Diz o próximo passo, para o modelo consertar o código em vez de desistir.
+const TESTS_ARE_LOCKED: &str = "existing tests cannot be changed; nothing was changed. The tests \
+    are right: read the code they check and fix it there. New tests can go at the end of the file";
 
 fn refusal(decision: Decision) -> ToolReport {
     let (code, message) = match decision {

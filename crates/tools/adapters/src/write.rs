@@ -8,6 +8,7 @@ use jarvis_tools_core::ToolOutput;
 use crate::brackets;
 use crate::file_tools::{EditArguments, FileTools};
 use crate::find;
+use crate::test_lock;
 use crate::workspace::{exists, io_error, refuse};
 
 fn done(text: String) -> ToolOutput {
@@ -78,6 +79,7 @@ impl FileTools {
         ) {
             tracing::warn!(%error, "the new file is not in the history");
         }
+        self.tests.created(path, content);
         let mut text = format!("created {path} with {} lines\n", content.lines().count());
         if let Some((module, parent)) = self.undeclared_module(path) {
             text.push_str(&format!(
@@ -130,6 +132,7 @@ impl FileTools {
         action: ActionId,
         path: &str,
         wanted: &EditArguments,
+        accepted: bool,
     ) -> Result<ToolOutput, ToolError> {
         self.workspace.refuse_repository(Path::new(path))?;
         let current = self.workspace.read_text(path, self.limits.max_file_bytes)?;
@@ -146,17 +149,16 @@ impl FileTools {
                 "this file is read-only",
             ));
         }
-        let EditArguments { old, new, .. } = wanted;
-        let (edited, exact) = if current.trim().is_empty() && old.trim().is_empty() {
-            (new.clone(), true)
-        } else if wanted.all {
-            (replace_all(&current, old, new)?, true)
-        } else {
-            replace_once(&current, old, new, spaces_matter(path))?
-        };
+        let (edited, exact) = replaced(path, &current, wanted)?;
         self.check_size(&edited)?;
-        if let Some(problem) = brackets::problem(path, &current, &edited, old) {
+        if let Some(problem) = brackets::problem(path, &current, &edited, &wanted.old) {
             return Err(refuse(ErrorCode::InvalidArguments, problem));
+        }
+        if !accepted && self.tests.is_broken(path, &current, &edited) {
+            return Err(refuse(
+                ErrorCode::Unavailable,
+                "the file changed while the action was being authorized; try again",
+            ));
         }
 
         self.history
@@ -176,11 +178,27 @@ impl FileTools {
             })?;
         self.replace(action, path, &edited, permissions)
             .map_err(|error| io_error(&error))?;
+        self.tests.edited(path, &current, &edited, accepted);
         Ok(done(if exact {
             format!("edited {path}\n")
         } else {
             format!("edited {path}; the old text matched only without counting spaces\n")
         }))
+    }
+
+    /// Um erro aqui não importa: a edição vai falhar igual, e dizer por quê.
+    pub(crate) fn changes_tests(&self, path: &str, wanted: &EditArguments) -> bool {
+        // Só abre, antes da autorização, o que pode ser teste.
+        if !test_lock::may_have_tests(path) || (self.workspace.is_secret)(path) {
+            return false;
+        }
+        self.workspace
+            .read_text(path, self.limits.max_file_bytes)
+            .and_then(|current| {
+                let (edited, _) = replaced(path, &current, wanted)?;
+                Ok(self.tests.is_broken(path, &current, &edited))
+            })
+            .unwrap_or(false)
     }
 
     /// Grava ao lado e troca de uma vez: quem ler vê a versão antiga inteira ou
@@ -203,6 +221,22 @@ impl FileTools {
             .inspect_err(|_| {
                 let _ = dir.remove_file(&temporary);
             })
+    }
+}
+
+/// O arquivo depois da edição, e se `old` foi achado exatamente igual.
+fn replaced(
+    path: &str,
+    current: &str,
+    wanted: &EditArguments,
+) -> Result<(String, bool), ToolError> {
+    let EditArguments { old, new, .. } = wanted;
+    if current.trim().is_empty() && old.trim().is_empty() {
+        Ok((new.clone(), true))
+    } else if wanted.all {
+        Ok((replace_all(current, old, new)?, true))
+    } else {
+        replace_once(current, old, new, spaces_matter(path))
     }
 }
 

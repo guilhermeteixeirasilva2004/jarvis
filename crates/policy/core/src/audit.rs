@@ -111,6 +111,7 @@ enum EffectSummary<'a> {
         program: &'a str,
         args: usize,
     },
+    ChangeTests,
     WithoutCopy,
     /// Só o tamanho: o texto é conteúdo.
     Note(usize),
@@ -125,6 +126,7 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
         .map(|effect| match effect {
             Effect::ReadPath(path) => EffectSummary::Read(shorten(path)),
             Effect::WritePath(path) => EffectSummary::Write(shorten(path)),
+            Effect::ChangeTests => EffectSummary::ChangeTests,
             Effect::WithoutCopy => EffectSummary::WithoutCopy,
             Effect::SaveNote(text) => EffectSummary::Note(text.chars().count()),
             Effect::RunProgram { program, args } => EffectSummary::Run {

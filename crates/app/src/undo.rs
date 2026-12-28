@@ -96,6 +96,7 @@ pub fn changed(summary: &Summary) -> Option<String> {
         ("criou", &summary.created),
         ("mudou", &summary.modified),
         ("apagou", &summary.deleted),
+        ("não pôde mudar os testes, que voltaram:", &summary.restored),
     ]
     .into_iter()
     .filter(|(_, paths)| !paths.is_empty())
@@ -123,6 +124,7 @@ mod tests {
             created: vec!["a\u{1b}[2J".into()],
             modified: vec![],
             deleted: vec!["b".into(), "c".into()],
+            restored: vec![],
         };
         assert_eq!(
             changed(&summary).unwrap(),

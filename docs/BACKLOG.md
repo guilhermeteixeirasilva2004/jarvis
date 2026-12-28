@@ -192,6 +192,10 @@ De 10 para 13 em 24: o E11 passou de 0 para 3 em 3. `edit_file` agora preenche a
 - **E06 e E17 (0 de 3):** a mudança compila ou roda, mas a regra está errada, e ele não percebe.
 - E04, E06 e E17 parecem limite do modelo: comparar com outro nos mesmos casos.
 
+### Trava dos testes (2026-12-28)
+
+Só E01, E02 e E03, 3 rodadas cada: 8 em 9 (E01 com 2 em 3). Nas 3 rodadas do E01 o modelo tentou mudar o teste e foi barrado (ADR 050); em 2, leu o código e o consertou. Na outra, adivinhou o código sem ler e repetiu uma edição com `old` igual a `new` até parar.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.

@@ -225,7 +225,8 @@ fn changed() -> ToolError {
 
 fn authorized_path<'a>(action: &'a Authorized<'_>) -> Result<&'a str, ToolError> {
     match action.effects() {
-        [Effect::ReadPath(path) | Effect::WritePath(path)] => Ok(path),
+        [Effect::ReadPath(path) | Effect::WritePath(path)]
+        | [Effect::WritePath(path), Effect::ChangeTests] => Ok(path),
         _ => Err(refuse(ErrorCode::Internal, "unexpected effects")),
     }
 }

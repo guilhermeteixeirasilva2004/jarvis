@@ -28,6 +28,8 @@ impl Rules {
                 Effect::RunProgram { program, args } => programs::classify(self, program, args),
                 // Um texto hostil salvo hoje voltaria em toda conversa (ADR 011).
                 Effect::SaveNote(_) => Risk::R3,
+                // Mudar o teste é o jeito mais fácil de fingir que o código funciona.
+                Effect::ChangeTests => Risk::R3,
                 Effect::WithoutCopy => Risk::R4,
             })
             .max()
@@ -40,6 +42,7 @@ impl Rules {
         match effect {
             Effect::ReadPath(path) => format!("ler {}", shown(path)),
             Effect::WritePath(path) => format!("escrever em {}", shown(path)),
+            Effect::ChangeTests => "MUDAR OU APAGAR TESTES que já existiam nele".to_owned(),
             Effect::WithoutCopy => {
                 "sem cópia do projeto antes: ele é grande demais ou a cópia falhou".to_owned()
             }
@@ -100,6 +103,9 @@ mod tests {
             rules.classify(&[Effect::SaveNote("a".to_owned())]),
             Risk::R3
         );
+        let tests = [Effect::WritePath("a".to_owned()), Effect::ChangeTests];
+        assert_eq!(rules.classify(&tests), Risk::R3);
+        assert!(rules.describe(&Effect::ChangeTests).contains("TESTES"));
         let copyless = rules.classify(&[Effect::ReadPath("a".to_owned()), Effect::WithoutCopy]);
         assert_eq!(copyless, Risk::R4);
         assert_eq!(rules.classify(&[]), Risk::R5);

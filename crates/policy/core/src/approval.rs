@@ -39,6 +39,7 @@ impl Undo {
         } else if effects
             .iter()
             .all(|effect| matches!(effect, Effect::RunProgram { .. }))
+            || effects.contains(&Effect::ChangeTests)
         {
             Self::RestoreFiles
         } else {

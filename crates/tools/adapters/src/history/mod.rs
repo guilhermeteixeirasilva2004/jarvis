@@ -9,6 +9,7 @@ mod undo;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Workspace;
 use crate::protect::Protected;
+use crate::test_lock;
 use tree::{Files, Tree};
 
 pub use undo::{Problem, Undo, UndoStep};
@@ -86,6 +88,8 @@ pub struct Summary {
     pub created: Vec<PathBuf>,
     pub modified: Vec<PathBuf>,
     pub deleted: Vec<PathBuf>,
+    /// Testes que o comando mudou e que voltaram a ser como eram.
+    pub restored: Vec<PathBuf>,
 }
 
 impl History {
@@ -143,12 +147,14 @@ impl History {
         Ok(Before { id, record, tree })
     }
 
-    /// Compara com a cópia e guarda só o que mudou.
+    /// Compara com a cópia e guarda só o que mudou. Sem `may_change_tests`, os
+    /// testes que já existiam voltam.
     pub(crate) fn after(
         &self,
         before: Before,
         workspace: &Workspace,
         protected: &Protected,
+        may_change_tests: bool,
     ) -> io::Result<Summary> {
         let Before {
             id,
@@ -156,8 +162,19 @@ impl History {
             tree,
         } = before;
         let now = Tree::read(workspace, protected, &tree.0, None)?;
-        let changes = tree::changes(&tree.files(), &now.files());
-        let summary = Summary::of(&changes);
+        let mut changes = tree::changes(&tree.files(), &now.files());
+        let mut restored = Vec::new();
+        if !may_change_tests {
+            restored = self.restore_tests(workspace, &changes);
+        }
+        if !restored.is_empty() {
+            let now = Tree::read(workspace, protected, &tree.0, None)?;
+            changes = tree::changes(&tree.files(), &now.files());
+        }
+        let summary = Summary {
+            restored,
+            ..Summary::of(&changes)
+        };
         if changes.is_empty() {
             self.remove_record(id)?;
         } else {
@@ -166,6 +183,39 @@ impl History {
         }
         *self.last.borrow_mut() = Some(summary.clone());
         Ok(summary)
+    }
+
+    /// Devolve os que voltaram. Os outros seguem na lista do que mudou.
+    fn restore_tests(&self, workspace: &Workspace, changes: &[Change]) -> Vec<PathBuf> {
+        let is_broken = |change: &&Change| {
+            let (Some(path), Some(State::File { hash, .. })) =
+                (change.path.to_str(), &change.before)
+            else {
+                return false;
+            };
+            if !test_lock::may_have_tests(path) {
+                return false;
+            }
+            let Ok(before) = fs::read(self.content(hash)) else {
+                return false;
+            };
+            let after = match change.after {
+                Some(State::File { .. }) => workspace.dir.read(path).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let text = String::from_utf8_lossy;
+            test_lock::changed(path, &text(&before), &text(&after))
+        };
+        changes
+            .iter()
+            .filter(is_broken)
+            .filter(|change| {
+                self.apply(workspace, change)
+                    .inspect_err(|error| tracing::error!(%error, "a test was not put back"))
+                    .is_ok()
+            })
+            .map(|change| change.path.clone())
+            .collect()
     }
 
     /// O que o último comando mudou. Só devolve uma vez.
@@ -258,7 +308,10 @@ impl Summary {
 
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.created.is_empty() && self.modified.is_empty() && self.deleted.is_empty()
+        self.created.is_empty()
+            && self.modified.is_empty()
+            && self.deleted.is_empty()
+            && self.restored.is_empty()
     }
 }
 
@@ -267,14 +320,18 @@ impl fmt::Display for Summary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         const MAX_SHOWN: usize = 10;
         for (what, paths) in [
-            ("created", &self.created),
-            ("modified", &self.modified),
-            ("deleted", &self.deleted),
+            ("the program created", &self.created),
+            ("the program modified", &self.modified),
+            ("the program deleted", &self.deleted),
+            (
+                "commands cannot change existing tests, so these were put back",
+                &self.restored,
+            ),
         ] {
             if paths.is_empty() {
                 continue;
             }
-            write!(f, "[the program {what}:")?;
+            write!(f, "[{what}:")?;
             for path in paths.iter().take(MAX_SHOWN) {
                 write!(f, " {:?}", path.display().to_string())?;
             }

@@ -78,3 +78,15 @@ fn unknown_tools_and_bad_arguments_stop_before_the_policy() {
     assert_eq!(code(&invalid), ErrorCode::InvalidArguments);
     assert!(world.log().is_empty());
 }
+
+#[test]
+fn refusing_a_test_change_says_what_to_do_instead() {
+    let world = World::new(Decision::DeniedByUser);
+    let report = world.execute("read_file", "tests");
+    assert_eq!(code(&report), ErrorCode::DeniedByUser);
+    let message = report.result.unwrap_err().error.message;
+    assert!(message.contains("fix it there"), "{message}");
+    assert_eq!(report.waited_for_user, Duration::from_secs(7));
+    let stopped = World::new(Decision::Stop).execute("read_file", "tests");
+    assert_eq!(stopped.flow, Flow::StoppedByUser);
+}

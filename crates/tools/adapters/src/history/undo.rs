@@ -145,7 +145,7 @@ impl History {
         Ok(left)
     }
 
-    fn apply(&self, workspace: &Workspace, change: &Change) -> io::Result<()> {
+    pub(super) fn apply(&self, workspace: &Workspace, change: &Change) -> io::Result<()> {
         let (dir, path) = (&workspace.dir, change.path.as_path());
         real_parents(workspace, path)?;
         let remove = || match dir.symlink_metadata(path) {

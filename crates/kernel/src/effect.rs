@@ -7,6 +7,8 @@ pub enum Effect {
     /// Caminho relativo ao projeto, ou absoluto.
     ReadPath(String),
     WritePath(String),
+    /// O arquivo escrito tem testes que já existiam, e eles mudam ou somem.
+    ChangeTests,
     /// Programa e lista de argumentos, sem shell.
     RunProgram {
         program: String,

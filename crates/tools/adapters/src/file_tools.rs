@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::workspace::{declare, refuse};
-use crate::{History, Workspace};
+use crate::{History, TestLock, Workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileLimits {
@@ -32,6 +32,7 @@ pub struct FileTools {
     pub workspace: Workspace,
     pub history: Rc<History>,
     pub limits: FileLimits,
+    pub tests: TestLock,
 }
 
 #[derive(Clone, Copy)]
@@ -191,8 +192,14 @@ impl Tool for FileTool<'_> {
                 Ok(Effect::WritePath(declare(workspace.resolve_new(&path)?)))
             }
             Operation::Edit => {
-                let path = parse::<EditArguments>(arguments)?.path;
-                Ok(Effect::WritePath(workspace.target(&path)?))
+                let wanted: EditArguments = parse(arguments)?;
+                let path = workspace.target(&wanted.path)?;
+                let changes_tests = self.files.changes_tests(&path, &wanted);
+                let mut effects = vec![Effect::WritePath(path)];
+                if changes_tests {
+                    effects.push(Effect::ChangeTests);
+                }
+                return Ok(effects);
             }
         }?;
         Ok(vec![effect])
@@ -223,7 +230,8 @@ impl Tool for FileTool<'_> {
             }
             Operation::Edit => {
                 let wanted: EditArguments = parse(arguments)?;
-                files.edit(action.id(), &path, &wanted)
+                let accepted = action.effects().contains(&Effect::ChangeTests);
+                files.edit(action.id(), &path, &wanted, accepted)
             }
         }?;
         Ok(output)

@@ -323,3 +323,44 @@ fn pruning_drops_the_oldest_and_what_nobody_needs() {
     assert_eq!(count(), 0);
     assert!(nothing_to_undo(&project));
 }
+
+#[test]
+fn a_command_cannot_change_existing_tests() {
+    let project = Project::with_commands("test_lock", LONG);
+    project.write("tests/a.py", "assert soma() == 5\n");
+    project.write("tests/b/c.py", "assert True\n");
+    project.write("src/m.rs", "fn m() {}\n#[cfg(test)]\nmod t { 5 }\n");
+    let before = picture(&project.root());
+    let output = project.python(
+        "
+import shutil
+open('tests/a.py', 'w').write('pass')
+open('src/m.rs', 'w').write('fn m() {}')
+shutil.rmtree('tests/b')
+",
+    );
+    let text = output.unwrap().text;
+    assert_eq!(picture(&project.root()), before);
+    assert!(
+        text.contains("put back: \"src/m.rs\" \"tests/a.py\" \"tests/b/c.py\"]"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("modified") && !text.contains("deleted"),
+        "{text}"
+    );
+    assert!(nothing_to_undo(&project));
+
+    // O resto do que o comando fez fica.
+    let text = project.python(
+        "
+open('tests/novo.py', 'w').write('assert True')
+open('tests/a.py', 'a').write('assert soma() != 6')
+open('src/lib.rs', 'w').write('fn soma() {}')
+",
+    );
+    let text = text.unwrap().text;
+    assert!(!text.contains("put back"), "{text}");
+    assert_eq!(project.content("src/lib.rs"), "fn soma() {}");
+    assert!(project.content("tests/a.py").ends_with("!= 6"));
+}

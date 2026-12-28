@@ -417,7 +417,7 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 | R0 | ler dentro do workspace | permitir |
 | R1 | escrever dentro do workspace | permitir, com snapshot antes |
 | R2 | executar programa da lista permitida, em sandbox | permitir |
-| R3 | rede, fora do workspace, instalar pacote, controlar janela | perguntar |
+| R3 | mudar teste que já existia, rede, fora do workspace, instalar pacote, controlar janela | perguntar |
 | R4 | apagar em massa, sobrescrever sem cópia, publicar, enviar | perguntar sempre, mostrando a ação exata |
 | R5 | sudo, credenciais, socket do Docker, alterar a própria política, pagamentos | negar sempre |
 
@@ -661,6 +661,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 047 | Landlock e seccomp dentro do `bwrap`, aplicados pelo próprio `jarvisd` em um modo interno (`landlock` e `seccompiler`) | se o `bwrap` falhar, o comando ainda não sai das pastas dele nem alcança as partes do kernel com mais falhas; um segundo binário poderia ficar desatualizado | exige Linux 6.12 em `x86_64`, senão nenhum comando roda; o seccomp lista o proibido, não o permitido; ~2 ms por comando | aceita; encerra a DT-006 |
 | 048 | Ctrl+C cancela a tarefa; um segundo, ou um sem tarefa, sai (`signal-hook`). Os comandos rodam em outro grupo de processos | o terminal manda o Ctrl+C ao grupo inteiro, e o comando morreria antes de o Jarvis cancelar, parecendo falha | a cópia do projeto, antes de um comando, não é interrompida: com 20 mil arquivos, o cancelamento pode esperar alguns segundos; um terceiro Ctrl+C encerra à força | aceita |
 | 049 | Cada pedido leva a visão do projeto (linguagem, como conferir, arquivos), montada pelo código, e o esquema de `run_command` só aceita os programas permitidos | sem ela, o 7B procurava a palavra do pedido no código e desistia; com o prompt v3, foi de 2 para 10 em 24 nos `evals/` | ocupa até ~2 mil tokens por pedido; a política continua decidindo o que roda | aceita |
+| 050 | Mudar ou apagar um teste que já existia pede aprovação; se um comando fizer isso, o teste volta sozinho | mesmo com a regra no prompt, o 7B mudou o teste em vez do código em 2 de 3 rodadas do E01 | pergunta a mais quando o pedido é mesmo mudar testes, inclusive incluir um `use` no começo; vale por nome de arquivo e `#[cfg(test)]`; `cargo fmt` e `go fmt` ficam de fora; sem a cópia do projeto (R4), não há o que devolver | aceita |
 
 Todas são de 2026-12-28.
 

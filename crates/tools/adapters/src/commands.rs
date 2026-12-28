@@ -86,6 +86,11 @@ fn is_download(program: &str, args: &[String]) -> bool {
         .any(|(name, expected)| *name == program && args == *expected)
 }
 
+/// Um formatador muda os testes sem mudar o que eles conferem.
+fn is_formatter(program: &str, args: &[String]) -> bool {
+    matches!(program, "cargo" | "go") && args.first().is_some_and(|name| name == "fmt")
+}
+
 impl Tool for RunCommand<'_> {
     fn definition(&self) -> &ToolDefinition {
         &self.definition
@@ -170,7 +175,9 @@ impl Tool for RunCommand<'_> {
             output.text.push_str(&note);
         }
         if let Some(before) = before {
-            output.text.push_str(&self.summary(before)?);
+            output
+                .text
+                .push_str(&self.summary(before, is_formatter(program, args))?);
         }
         match self.commands.failure(finished.end, limits, budget) {
             None => Ok(output),
@@ -181,16 +188,18 @@ impl Tool for RunCommand<'_> {
 
 impl RunCommand<'_> {
     /// Uma falha aqui não perde a cópia: ela continua inteira no histórico.
-    fn summary(&self, before: Before) -> Result<String, ToolError> {
+    fn summary(&self, before: Before, may_change_tests: bool) -> Result<String, ToolError> {
         let now = self.workspace.protected()?;
         let history = &self.commands.history;
-        Ok(match history.after(before, self.workspace, &now) {
-            Ok(summary) => summary.to_string(),
-            Err(error) => {
-                tracing::warn!(%error, "the changes were not listed");
-                String::new()
-            }
-        })
+        Ok(
+            match history.after(before, self.workspace, &now, may_change_tests) {
+                Ok(summary) => summary.to_string(),
+                Err(error) => {
+                    tracing::warn!(%error, "the changes were not listed");
+                    String::new()
+                }
+            },
+        )
     }
 }
 

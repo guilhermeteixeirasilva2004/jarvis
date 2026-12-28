@@ -8,7 +8,7 @@ use jarvis_kernel::{Effect, Risk, ToolNameError};
 use jarvis_policy_core::{Rules, mentions_secret};
 use jarvis_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxError, SandboxSettings,
-    SystemMemory, Workspace,
+    SystemMemory, TestLock, Workspace,
 };
 use jarvis_tools_core::Tool;
 
@@ -42,6 +42,7 @@ impl Project {
                 max_output_bytes: config.max_tool_output_bytes,
                 ..FileLimits::default()
             },
+            tests: TestLock::default(),
         };
         let rules = Rules {
             workspace: files.workspace.root().to_owned(),

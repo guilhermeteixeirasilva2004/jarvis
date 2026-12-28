@@ -466,3 +466,41 @@ fn an_edit_that_repeats_the_body_is_refused() {
     );
     assert_eq!(project.content("src/lib.rs"), before);
 }
+
+#[test]
+fn changing_an_existing_test_is_declared() {
+    let project = Project::new("edit_tests");
+    let write = |path: &str| Effect::WritePath(path.to_owned());
+    project.write("tests/a.rs", "assert_eq!(soma(), 5);\n");
+    project.link("../tests/a.rs", "src/x.txt");
+    // Um nome inocente não esconde o arquivo de verdade.
+    let edit = |path: &str, old: &str, new: &str| {
+        project.text("edit_file", &json!({"path": path, "old": old, "new": new}));
+        project.declared()
+    };
+    let asked = [write("tests/a.rs"), Effect::ChangeTests];
+    assert_eq!(edit("src/x.txt", "5", "6"), asked);
+    assert_eq!(
+        edit("tests/a.rs", "6);", "6);\nnovo();"),
+        [write("tests/a.rs")]
+    );
+    assert_eq!(edit("src/lib.rs", "a - b", "a + b"), [write("src/lib.rs")]);
+
+    project.text(
+        "write_file",
+        &json!({"path": "tests/b.rs", "content": "assert!(true);\n"}),
+    );
+    assert_eq!(edit("tests/b.rs", "true", "false"), [write("tests/b.rs")]);
+}
+
+#[test]
+fn a_test_that_appears_during_the_question_is_not_changed() {
+    let mut project = Project::new("edit_tests_race");
+    project.write("src/a.rs", "fn a() -> u8 { 1 }\n");
+    project.meanwhile = Some(|root| {
+        std::fs::write(root.join("src/a.rs"), "#[cfg(test)]\nmod t { 1 }\n").unwrap();
+    });
+    let edit = json!({"path": "src/a.rs", "old": "1", "new": "2"});
+    assert_eq!(project.code("edit_file", &edit), ErrorCode::Unavailable);
+    assert!(project.content("src/a.rs").contains("{ 1 }"));
+}
