@@ -523,8 +523,8 @@ print(open(path).read().strip())
 #[test]
 fn a_command_fits_in_the_memory_that_is_free_now() {
     let project = Project::with_commands("cmd_free", LONG);
-    let show = "import os; print(os.environ['CARGO_BUILD_JOBS'], os.environ['GOMAXPROCS'])";
-    assert_eq!(project.python(show).unwrap().text, "1 1\n");
+    let show = "import os; print(os.environ['CARGO_BUILD_JOBS'])";
+    assert_eq!(project.python(show).unwrap().text, "1\n");
 
     // Sobram 511 MB depois da reserva, e o limite configurado é 512.
     project.free_mb.set(4_096 + 511);

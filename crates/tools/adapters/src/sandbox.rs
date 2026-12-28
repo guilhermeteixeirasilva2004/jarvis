@@ -22,8 +22,6 @@ const BWRAP: &str = "/usr/bin/bwrap";
 /// `justfile`) nem o desktop.
 const DIES_FIRST: &str = "900";
 
-const MAX_GO_PROCESSES: u32 = 4;
-
 const POLL: Duration = Duration::from_millis(10);
 /// Um programa que escreve mais do que isso é interrompido.
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
@@ -282,7 +280,6 @@ impl Sandbox {
 
     fn environment(&self, line: &mut Line, launch: Launch<'_>) {
         let jobs = launch.budget.jobs.to_string();
-        let go_processes = launch.budget.jobs.min(MAX_GO_PROCESSES).to_string();
         let home = |dir: &str| self.settings.home.join(dir).display().to_string();
         let go = go().map_or("/usr/bin", |(_, bin)| bin);
         let path = format!("{}:{go}:/usr/bin", home(".cargo/bin"));
@@ -298,7 +295,7 @@ impl Sandbox {
             ("CARGO_TERM_COLOR", "never"),
             ("CARGO_CARGO_NEW_VCS", "none"),
             ("CARGO_BUILD_JOBS", &jobs),
-            ("GOMAXPROCS", &go_processes),
+            ("GOMAXPROCS", "4"),
             ("GOMODCACHE", "/cache/go/mod"),
             ("GOCACHE", "/cache/go/build"),
             ("GOTOOLCHAIN", "local"),
