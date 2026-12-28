@@ -2,7 +2,7 @@
 //! programas em um sandbox.
 
 mod artifacts;
-mod braces;
+mod brackets;
 mod commands;
 mod confine;
 mod expire;

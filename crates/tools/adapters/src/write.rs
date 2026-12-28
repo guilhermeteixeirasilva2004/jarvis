@@ -5,7 +5,7 @@ use cap_std::fs::{OpenOptions, Permissions};
 use jarvis_kernel::{ActionId, ErrorCode, ToolError};
 use jarvis_tools_core::ToolOutput;
 
-use crate::braces;
+use crate::brackets;
 use crate::file_tools::{EditArguments, FileTools};
 use crate::find;
 use crate::workspace::{exists, io_error, refuse};
@@ -155,7 +155,7 @@ impl FileTools {
             replace_once(&current, old, new, spaces_matter(path))?
         };
         self.check_size(&edited)?;
-        if let Some(problem) = braces::problem(path, &current, &edited, old) {
+        if let Some(problem) = brackets::problem(path, &current, &edited, old) {
             return Err(refuse(ErrorCode::InvalidArguments, problem));
         }
 

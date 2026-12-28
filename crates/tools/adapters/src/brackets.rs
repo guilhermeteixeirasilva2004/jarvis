@@ -1,5 +1,6 @@
 //! O modelo às vezes troca só a primeira linha de uma função pela função
-//! inteira, e o arquivo fica com o corpo repetido. As chaves denunciam isso.
+//! inteira, e o arquivo fica com o corpo repetido. Ou esquece
+//! de fechar um parêntese. A conta do que abre e fecha denuncia os dois.
 
 use std::path::Path;
 
@@ -7,7 +8,7 @@ use crate::find;
 
 const MAX_BLOCK_BYTES: usize = 2_000;
 
-/// Por que a edição deixaria o arquivo com chaves sobrando ou faltando. `None`
+/// Por que a edição deixaria o arquivo com algo aberto, ou fechado a mais. `None`
 /// se não deixa, ou se não dá para saber.
 pub(crate) fn problem(path: &str, before: &str, after: &str, old: &str) -> Option<String> {
     let extension = Path::new(path).extension()?.to_str()?;
@@ -17,7 +18,7 @@ pub(crate) fn problem(path: &str, before: &str, after: &str, old: &str) -> Optio
     ) {
         return None;
     }
-    if !is_balanced(&braces(before)?) || is_balanced(&braces(after)?) {
+    if !is_balanced(&brackets(before)?) || is_balanced(&brackets(after)?) {
         return None;
     }
     let advice = block(before, old).map_or_else(
@@ -30,8 +31,8 @@ pub(crate) fn problem(path: &str, before: &str, after: &str, old: &str) -> Optio
         },
     );
     Some(format!(
-        "nothing was changed, because the file would end with a missing or an extra brace. \
-         {advice}, with one }} for each {{"
+        "nothing was changed, because a bracket would be missing or left over. \
+         {advice}, closing every ( [ {{ that it opens"
     ))
 }
 
@@ -45,38 +46,56 @@ fn block<'a>(text: &'a str, old: &str) -> Option<&'a str> {
         .get(..place.start)?
         .rfind('\n')
         .map_or(0, |line| line + 1);
-    let mut depth = 0_u32;
+    let mut open = Vec::new();
     let mut end = None;
-    for (at, brace) in braces(text)?.into_iter().filter(|(at, _)| *at >= start) {
-        if brace == '{' {
-            depth += 1;
-        } else {
-            depth = depth.checked_sub(1)?;
+    let line_end = |at: usize| {
+        let rest = text.get(at..).unwrap_or_default();
+        at + rest.find('\n').unwrap_or(rest.len())
+    };
+    for (at, bracket) in brackets(text)?.into_iter().filter(|(at, _)| *at >= start) {
+        // Nada aberto ao fim de `old`: são só as linhas dele.
+        if at >= place.end && open.is_empty() {
+            break;
         }
-        if depth == 0 && at + 1 >= place.end {
-            end = Some(at + 1);
+        follow(&mut open, bracket)?;
+        if at >= place.end && open.is_empty() {
+            end = Some(line_end(at));
             break;
         }
     }
-    let block = text.get(start..end?)?;
+    if !open.is_empty() {
+        return None;
+    }
+    let end = end.unwrap_or_else(|| line_end(place.end));
+    let block = text.get(start..end)?;
     (block.len() <= MAX_BLOCK_BYTES).then_some(block)
 }
 
-fn is_balanced(braces: &[(usize, char)]) -> bool {
-    let mut depth = 0_u32;
-    for (_, brace) in braces {
-        match (brace, depth) {
-            ('{', _) => depth += 1,
-            (_, 0) => return false,
-            _ => depth -= 1,
-        }
-    }
-    depth == 0
+fn is_balanced(brackets: &[(usize, char)]) -> bool {
+    let mut open = Vec::new();
+    brackets
+        .iter()
+        .all(|(_, bracket)| follow(&mut open, *bracket).is_some())
+        && open.is_empty()
 }
 
-/// As chaves que são código, e não texto ou comentário. `None` se um texto não
+/// Abre ou fecha. `None` se fecha o que não está aberto.
+fn follow(open: &mut Vec<char>, bracket: char) -> Option<()> {
+    let opening = match bracket {
+        ')' => '(',
+        ']' => '[',
+        '}' => '{',
+        _ => {
+            open.push(bracket);
+            return Some(());
+        }
+    };
+    (open.pop()? == opening).then_some(())
+}
+
+/// Os sinais que são código, e não texto ou comentário. `None` se um texto não
 /// termina: aí o resto da conta não vale.
-fn braces(text: &str) -> Option<Vec<(usize, char)>> {
+fn brackets(text: &str) -> Option<Vec<(usize, char)>> {
     let mut found = Vec::new();
     let mut at = 0;
     let mut in_word = false;
@@ -84,7 +103,7 @@ fn braces(text: &str) -> Option<Vec<(usize, char)>> {
         let rest = text.get(at..)?;
         let was_in_word = std::mem::replace(&mut in_word, c.is_alphanumeric() || c == '_');
         at += match c {
-            '{' | '}' => {
+            '(' | ')' | '[' | ']' | '{' | '}' => {
                 found.push((at, c));
                 1
             }
@@ -149,7 +168,8 @@ mod tests {
     fn replacing_only_the_first_line_of_a_function_is_refused() {
         let message = edit("fn a() {", "fn a() {\n    z();\n}").unwrap();
         assert!(message.contains("lines:\nfn a() {\n    if x {\n        y();\n    }\n}\nand new"));
-        let message = edit("        y();", "        y();\n    }").unwrap();
+        // Começa fechando o que veio antes, então não há um bloco para mostrar.
+        let message = edit("    }\n}", "    }").unwrap();
         assert!(message.contains("Call read_file"), "{message}");
         assert!(edit("fn a() {\n    if x {", "fn a() {").is_some());
     }
@@ -166,10 +186,21 @@ mod tests {
     }
 
     #[test]
-    fn only_braces_that_are_code_count() {
-        let count = |text: &str| braces(text).map(|found| found.len());
+    fn a_parenthesis_left_open_is_refused() {
+        let message = edit("y();", "y(make(1);").unwrap();
+        assert!(
+            message.contains("lines:\n        y();\nand new"),
+            "{message}"
+        );
+        assert!(edit("y();", "y(];").is_some());
+        assert_eq!(edit("y();", "y([1]);"), None);
+    }
+
+    #[test]
+    fn only_brackets_that_are_code_count() {
+        let count = |text: &str| brackets(text).map(|found| found.len());
         assert_eq!(
-            count("fn f<'a>(x: &'a str) { '{'; '\\u{1}'; \"\\\"{\"; }"),
+            count("fn<'a>x: &'a str { '{'; '\\u{1}'; \"\\\"{\"; }"),
             Some(2)
         );
         assert_eq!(count("r\"\\\"; { /* { */ // {\n } `{`"), Some(2));
