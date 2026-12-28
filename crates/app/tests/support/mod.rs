@@ -8,7 +8,9 @@ use jarvis_agent_core::{
     TaskRecord, Usage,
 };
 use jarvis_app::config::Config;
-use jarvis_app::{GuardedTools, PolicyBridge, project};
+use jarvis_app::paths::Paths;
+use jarvis_app::project::Project;
+use jarvis_app::{GuardedTools, PolicyBridge};
 use jarvis_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
 use jarvis_policy_adapters::SqliteAuditLog;
 use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
@@ -28,6 +30,7 @@ pub struct World {
     counter: Cell<u8>,
     /// A auditoria falha entre a autorização e o resultado.
     pub breaks_while_running: bool,
+    pub real_commands: bool,
 }
 
 struct FakeCommand<'a>(&'a World, ToolDefinition);
@@ -105,6 +108,7 @@ impl World {
         let _ = fs::remove_dir_all(&base);
         let project = base.join("projeto");
         fs::create_dir_all(project.join(".git/hooks")).unwrap();
+        fs::create_dir_all(base.join("casa")).unwrap();
         fs::write(project.join(".env"), "SENHA=1").unwrap();
         fs::write(project.join("a.rs"), "a - b").unwrap();
         Self {
@@ -118,6 +122,7 @@ impl World {
             contents: RefCell::default(),
             counter: Cell::new(0),
             breaks_while_running: false,
+            real_commands: false,
         }
     }
 
@@ -126,19 +131,24 @@ impl World {
         fs::create_dir_all(self.audit_dir.join("head.tmp")).unwrap();
     }
 
-    /// O modelo pede cada ação em ordem e depois responde com texto.
-    pub fn run(&self, actions: &[&str]) -> StopReason {
-        *self.replies.borrow_mut() = actions.iter().rev().map(|a| (*a).to_owned()).collect();
-        let clock = ManualClock::new(Timestamp::from_millis(1_798_416_000_000));
-        let audit = SqliteAuditLog::open(&self.audit_dir).unwrap();
+    pub fn open_as_project(&self, directory: &str) -> std::io::Result<Project> {
         let config = Config::parse(&format!(
             "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
             "a".repeat(64)
         ))
         .unwrap();
-        let home = Path::new("/home/u");
-        let (files, rules) =
-            project::open(&self.project, home, &self.base.join("copias"), &config).unwrap();
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap();
+        let paths = Paths::new(self.base.join("casa"), runtime.into());
+        Project::open(&self.base.join(directory), &paths, &config)
+    }
+
+    /// O modelo pede cada ação em ordem e depois responde com texto.
+    pub fn run(&self, actions: &[&str]) -> StopReason {
+        *self.replies.borrow_mut() = actions.iter().rev().map(|a| (*a).to_owned()).collect();
+        let clock = ManualClock::new(Timestamp::from_millis(1_798_416_000_000));
+        let audit = SqliteAuditLog::open(&self.audit_dir).unwrap();
+        let project = self.open_as_project("projeto").unwrap();
+        let rules = project.rules.clone();
         let guard = PolicyBridge(Policy::new(rules, self, &audit, &clock));
         let definition = ToolDefinition {
             name: "run_command".parse().unwrap(),
@@ -147,9 +157,13 @@ impl World {
         };
         let tools = GuardedTools(ToolService {
             tools: {
-                let mut tools = files.tools().unwrap();
-                tools.push(Box::new(FakeCommand(self, definition)));
-                tools
+                if self.real_commands {
+                    project.tools().unwrap()
+                } else {
+                    let mut tools = project.files.tools().unwrap();
+                    tools.push(Box::new(FakeCommand(self, definition)));
+                    tools
+                }
             },
             guard: &guard,
             clock: &clock,

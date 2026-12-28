@@ -11,6 +11,7 @@
 | `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
 | `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados; o nome é o `action_id`, e o caminho está na auditoria | `0600` |
+| `~/.local/share/jarvis/cache/` | dependências baixadas e compilação do Go, só para o sandbox | pasta `0700` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
 | `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
@@ -129,7 +130,7 @@ A limpeza roda ao iniciar e nunca durante uma tarefa.
 
 ## 5. Configuração
 
-Hoje valem `[agent]`, `[context]`, `[models]`, `[policy]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
+Hoje valem `[agent]`, `[context]`, `[models]`, `[policy]`, `[sandbox]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
 
 Campo desconhecido ou valor fora da faixa impede o início, com mensagem clara. Todos têm padrão, exceto o arquivo do modelo.
 
@@ -161,8 +162,7 @@ approval_timeout_s = 300
 [sandbox]
 timeout_s = 120
 memory_mb = 4096
-max_processes = 128
-network = false
+max_processes = 128                  # conta também as threads
 
 [telemetry]
 log_level = "info"
@@ -180,4 +180,6 @@ Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaix
 
 ## 6. Compilar sem rede
 
-O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. A compilação roda depois, sem rede.
+O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. A compilação roda depois, sem ela.
+
+O que é baixado fica em `~/.local/share/jarvis/cache/`, só leitura fora do download. O seu `~/.cargo` não é usado nem alterado. Ainda não há limpeza desse cache.

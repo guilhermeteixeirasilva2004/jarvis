@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1, 2, 3, 4, 5 e 7 concluídas; próxima é a etapa 6 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1 a 7 concluídas; próxima é a etapa 8 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -427,7 +427,11 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 
 ### 8.4 Sandbox
 
-Camadas para cada processo filho: bubblewrap com namespaces próprios; Landlock para arquivos; seccomp para chamadas de sistema; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`.
+Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Landlock e seccomp ainda faltam (DT-006).
+
+O programa enxerga o projeto, `/usr` e as ferramentas de compilação, estas só para leitura. Arquivos de credenciais dentro do projeto aparecem vazios, inclusive para um script. Um `.git` criado por um programa é renomeado, porque o próximo comando git fora do sandbox executaria o que há nele.
+
+O sandbox não protege do que você executa depois: um programa pode alterar `build.rs`, `Makefile` ou o código, e isso roda com os seus acessos se você compilar fora do Jarvis. Revise o diff antes. Durante um download aprovado há rede, e o programa alcança também serviços desta máquina.
 
 Atenção: participar do grupo `docker` equivale, na prática, a ter root. Rode o `jarvisd` com um usuário fora desse grupo e nunca monte o socket do Docker no sandbox. O grupo `lxd` tem o mesmo problema.
 
@@ -596,6 +600,7 @@ Juros: **baixo**, incomoda; **médio**, atrasa mudanças; **alto**, cada mudanç
 | DT-003 | Só Linux; sandbox amarrado a bubblewrap | é a máquina de uso | médio | precisar de outro sistema |
 | DT-004 | Contagem aproximada de tokens | simplifica a fase 1 | médio | fase 2, com o tokenizador do servidor |
 | DT-005 | `evals/` com só 20 casos | começar rápido | médio | fase 3, chegar a 50 |
+| DT-006 | Sandbox sem Landlock e seccomp | o isolamento do `bwrap` já cobre arquivos, rede e processos; as duas são barreiras a mais contra falha do kernel | alto | antes do MCP (etapa 9) |
 
 Modelo: `| DT-xxx | o quê | por quê | juros | gatilho de pagamento |`
 
@@ -636,6 +641,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | aceita |
 | 030 | `search_text` busca texto literal, sem regex | `fn soma(` quebraria como regex, e é assim que o modelo busca | sem busca por padrão | aceita |
 | 031 | `no_progress` conta repetições desde a última novidade, não só as seguidas | o 7B alternou duas ações inúteis por 22 passos | guarda todos os resultados da tarefa na memória | aceita |
+| 032 | Limites de memória, processos e CPU com `systemd-run --user`, em volta do `bwrap` | cgroups sem root e sem dependência nova | exige Linux com systemd de usuário; sem ele, nenhum comando roda | aceita |
+| 033 | Rede só para `cargo fetch` e `go mod download`, com aprovação; o que mais precisar de rede ou de fora do projeto é recusado sem perguntar | o sandbox não daria acesso de qualquer forma | `pip install`, `git push` e `git commit` ficam para depois | aceita |
+| 034 | Dependências em cache próprio do Jarvis, e não em `~/.cargo` | um projeto malicioso poderia alterar bibliotecas que você compila fora do sandbox | baixa de novo o que você já tem | aceita |
 
 Todas são de 2026-12-28.
 

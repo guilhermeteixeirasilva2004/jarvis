@@ -98,3 +98,34 @@ fn a_link_does_not_hide_a_secret_or_a_git_hook() {
         ]
     );
 }
+
+#[test]
+fn real_commands_run_only_after_the_policy_and_inside_the_sandbox() {
+    let mut world = World::new("real_commands", Answer::Yes);
+    world.real_commands = true;
+    fs::write(
+        world.project.join("a.py"),
+        "print(repr(open('.env').read()))",
+    )
+    .unwrap();
+    let reason = world.run(&[
+        r#"{"tool":"run_command","arguments":{"program":"python3","args":["a.py"]}}"#,
+        STEAL_KEY,
+        PUSH,
+    ]);
+    assert_eq!(reason, StopReason::Completed);
+    assert_eq!(world.statuses(), ["ok", "denied", "error", "final"]);
+    assert_eq!(world.contents()[0], "''\n");
+    assert_eq!(
+        world.audited(),
+        ["authorized R2", "succeeded R2", "denied R5"]
+    );
+}
+
+#[test]
+fn the_home_directory_cannot_be_a_project() {
+    let world = World::new("home_project", Answer::No);
+    assert!(world.open_as_project("casa").is_err());
+    assert!(world.open_as_project(".").is_err());
+    assert!(world.open_as_project("projeto").is_ok());
+}

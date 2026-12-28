@@ -43,6 +43,7 @@ pub struct Config {
     pub server: Server,
     pub model: Model,
     pub policy: PolicyConfig,
+    pub sandbox: SandboxConfig,
     pub max_tool_output_bytes: usize,
     pub log_level: Level,
 }
@@ -52,6 +53,14 @@ pub struct PolicyConfig {
     pub allowed_programs: Vec<String>,
     /// Sem resposta nesse tempo, a ação é recusada.
     pub approval_timeout: Duration,
+}
+
+/// Não há opção para desligar o sandbox nem para dar rede a ele.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxConfig {
+    pub timeout: Duration,
+    pub memory_mb: u32,
+    pub max_processes: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +140,8 @@ struct RawConfig {
     models: RawModels,
     #[serde(default)]
     policy: RawPolicy,
+    #[serde(default)]
+    sandbox: RawSandbox,
     #[serde(default)]
     telemetry: RawTelemetry,
 }
@@ -236,6 +247,24 @@ impl Default for RawPolicy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, default)]
+struct RawSandbox {
+    timeout_s: u64,
+    memory_mb: u32,
+    max_processes: u32,
+}
+
+impl Default for RawSandbox {
+    fn default() -> Self {
+        Self {
+            timeout_s: 120,
+            memory_mb: 4_096,
+            max_processes: 128,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
 struct RawTelemetry {
     log_level: String,
 }
@@ -305,6 +334,7 @@ impl RawConfig {
             server: models.server()?,
             model: models.roles.principal.validate()?,
             policy: self.policy.validate()?,
+            sandbox: self.sandbox.validate()?,
             log_level: self.telemetry.level()?,
         })
     }
@@ -402,6 +432,31 @@ impl RawPolicy {
     }
 }
 
+impl RawSandbox {
+    fn validate(self) -> Result<SandboxConfig, ConfigError> {
+        ensure(
+            (1..=3_600).contains(&self.timeout_s),
+            "sandbox.timeout_s",
+            "deve ficar entre 1 e 3600",
+        )?;
+        ensure(
+            (128..=65_536).contains(&self.memory_mb),
+            "sandbox.memory_mb",
+            "deve ficar entre 128 e 65536",
+        )?;
+        ensure(
+            (16..=4_096).contains(&self.max_processes),
+            "sandbox.max_processes",
+            "deve ficar entre 16 e 4096",
+        )?;
+        Ok(SandboxConfig {
+            timeout: Duration::from_secs(self.timeout_s),
+            memory_mb: self.memory_mb,
+            max_processes: self.max_processes,
+        })
+    }
+}
+
 impl RawTelemetry {
     fn level(&self) -> Result<Level, ConfigError> {
         match self.log_level.as_str() {
@@ -450,7 +505,8 @@ mod tests {
     fn unknown_fields_are_rejected_at_every_level() {
         for extra in [
             "[policy]\nenabled = false\n",
-            "[sandbox]\n",
+            "[sandbox]\nenabled = false\n",
+            "[sandbox]\nnetwork = true\n",
             "[agent]\nmax_step = 3\n",
             "[context]\nx = 1\n",
             "[telemetry]\nx = 1\n",
@@ -520,6 +576,9 @@ mod tests {
                 "[policy]\nallowed_programs = [\"\"]\n",
                 "policy.allowed_programs",
             ),
+            ("[sandbox]\ntimeout_s = 0\n", "sandbox.timeout_s"),
+            ("[sandbox]\nmemory_mb = 127\n", "sandbox.memory_mb"),
+            ("[sandbox]\nmax_processes = 15\n", "sandbox.max_processes"),
             (
                 "[telemetry]\nlog_level = \"trace\"\n",
                 "telemetry.log_level",
