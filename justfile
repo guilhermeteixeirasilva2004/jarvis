@@ -20,7 +20,7 @@ clippy:
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
 test:
-    cargo nextest run --workspace --locked --status-level fail
+    cargo nextest run --workspace --locked --status-level fail --no-fail-fast
 
 doctest:
     cargo test --doc --workspace --locked --quiet
