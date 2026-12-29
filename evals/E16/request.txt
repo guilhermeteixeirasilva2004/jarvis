@@ -1,0 +1,1 @@
+faz um script renomeia.py que renomeia as fotos de uma pasta pela data do arquivo, a pasta vem no argumento

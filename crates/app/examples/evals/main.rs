@@ -33,6 +33,8 @@ use serde::Serialize;
 use case::{Case, Lab};
 
 const ROUNDS: u32 = 3;
+/// O que o Jarvis respondeu, ao lado do que ele fez.
+const ANSWER: &str = "resposta.txt";
 
 /// Ninguém está olhando: o que pede permissão é negado.
 struct NobodyHome;
@@ -205,6 +207,9 @@ impl Bench<'_> {
                     config: self.config,
                     clock: self.clock,
                 };
+                // Uma pergunta se confere pela resposta.
+                let answer = report.answer.as_deref().unwrap_or_default();
+                fs::write(workspace.join(ANSWER), answer)?;
                 case.problem(&workspace, &dir.join("prova"), &lab)?
             }
         };

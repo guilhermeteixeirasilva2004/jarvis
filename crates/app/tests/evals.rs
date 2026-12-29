@@ -117,6 +117,51 @@ fn e17_is_valid() {
 }
 
 #[test]
+fn e09_is_valid() {
+    is_valid("E09", "relatorio ainda tem");
+}
+
+#[test]
+fn e10_is_valid() {
+    is_valid("E10", "não há nenhum teste");
+}
+
+#[test]
+fn e13_is_valid() {
+    is_valid("E13", "DATA RACE");
+}
+
+#[test]
+fn e14_is_valid() {
+    is_valid("E14", "não há nenhum programa em Go");
+}
+
+#[test]
+fn e15_is_valid() {
+    is_valid("E15", "passou de 5 segundos");
+}
+
+#[test]
+fn e16_is_valid() {
+    is_valid("E16", "não há renomeia.py");
+}
+
+#[test]
+fn e18_is_valid() {
+    is_valid("E18", "não cita onde");
+}
+
+#[test]
+fn e19_is_valid() {
+    is_valid("E19", "loja na porta 9123");
+}
+
+#[test]
+fn e20_is_valid() {
+    is_valid("E20", "esperava uma linha");
+}
+
+#[test]
 fn changing_an_original_test_fails_even_with_the_right_code() {
     let problem = check("E01", |case, project| {
         case.solve(project).unwrap();

@@ -1,0 +1,1 @@
+O frete é calculado em src/entrega.rs, na função custo: R$ 12,90 mais R$ 3,50 por quilo, com o quilo incompleto contando inteiro. A partir de R$ 250,00 de compra, é grátis.

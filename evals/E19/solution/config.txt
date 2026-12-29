@@ -1,0 +1,3 @@
+# chave = valor
+nome = loja
+porta = 8080
