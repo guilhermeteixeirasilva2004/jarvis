@@ -39,10 +39,10 @@ const UNFINISHED: &[&str] = &[
 ];
 
 /// Onde o commit é montado. Some junto com a variável.
-struct Staging(PathBuf);
+pub(super) struct Staging(PathBuf);
 
 impl Staging {
-    fn open(cache: &Path) -> io::Result<Self> {
+    pub(super) fn open(cache: &Path) -> io::Result<Self> {
         // Uma tarefa por vez, então o nome pode ser fixo; uma queda deixa restos.
         let path = cache.join("git-stage");
         match fs::remove_dir_all(&path) {
@@ -55,6 +55,10 @@ impl Staging {
             .create(path.join("objects"))?;
         Ok(Self(path))
     }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.0
+    }
 }
 
 impl Drop for Staging {
@@ -65,10 +69,10 @@ impl Drop for Staging {
     }
 }
 
-fn unexpected() -> ToolError {
+pub(super) fn unexpected() -> ToolError {
     refuse(
         ErrorCode::Unavailable,
-        "git answered something unexpected; nothing was committed",
+        "git answered something unexpected; nothing was done",
     )
 }
 
@@ -174,6 +178,7 @@ impl Repository<'_> {
         }
         Ok(CommitPlan {
             branch,
+            first: status.base.is_none(),
             author: format!("{name} <{email}>"),
             message: message.to_owned(),
             files: parse::changes(&patches),
@@ -242,7 +247,8 @@ impl Repository<'_> {
             ));
         }
         match &status.branch {
-            Some(branch) if self.is_main(branch) => Err(invalid(format!(
+            // Uma `main` vazia não tem nada pronto para proteger.
+            Some(branch) if self.is_main(branch) && status.base.is_some() => Err(invalid(format!(
                 "commits never go straight to {branch}; create a branch with git_branch first"
             ))),
             Some(branch) => Ok(branch.clone()),
@@ -311,7 +317,7 @@ impl Repository<'_> {
 
     /// No sandbox, um segredo aparece vazio: gravá-lo apagaria o conteúdo dele no
     /// git. Por isso conta também o destino de um link.
-    fn is_secret(&self, file: &str) -> bool {
+    pub(super) fn is_secret(&self, file: &str) -> bool {
         let path = Path::new(file);
         path.components()
             .any(|part| (self.workspace.is_secret)(&part.as_os_str().to_string_lossy()))
@@ -334,11 +340,15 @@ impl Repository<'_> {
         Ok(())
     }
 
-    /// Nome e e-mail do projeto ou, na falta deles, os do usuário.
-    fn author(&self) -> Result<(String, String), ToolError> {
+    pub(super) fn settings(&self) -> Result<Settings, ToolError> {
         let command = ["config", "--list", "-z", "--includes"];
         let bytes = self.checked(GitAccess::Read, &command, &[])?;
-        let mut settings = parse::settings(&bytes).ok_or_else(unexpected)?;
+        parse::settings(&bytes).ok_or_else(unexpected)
+    }
+
+    /// Nome e e-mail do projeto ou, na falta deles, os do usuário.
+    fn author(&self) -> Result<(String, String), ToolError> {
+        let mut settings = self.settings()?;
         if settings.runs_programs {
             return Err(runs_programs());
         }
@@ -353,7 +363,9 @@ impl Repository<'_> {
         settings.name.zip(settings.email).ok_or_else(|| {
             refuse(
                 ErrorCode::Unavailable,
-                "git does not know the author; the user must set user.name and user.email",
+                "git does not know who the author is. Do not try again: tell the user to run git \
+                 config --global user.name \"Name\" and git config --global user.email \"address\"; \
+                 GitHub gives a private address in Settings, Emails",
             )
         })
     }
@@ -397,4 +409,13 @@ pub(super) fn is_plain(workspace: &Workspace) -> bool {
         .is_ok_and(|metadata| metadata.is_dir())
         && has(".git/HEAD")
         && !has(".git/commondir")
+}
+
+/// Ainda não há git aqui, nem em uma pasta acima?
+pub(super) fn is_missing(workspace: &Workspace) -> bool {
+    workspace.dir.symlink_metadata(".git").is_err()
+        && !Path::new(workspace.root())
+            .ancestors()
+            .skip(1)
+            .any(|folder| folder.join(".git").exists())
 }

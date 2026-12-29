@@ -75,6 +75,8 @@ pub(super) struct Settings {
     pub(super) name: Option<String>,
     pub(super) email: Option<String>,
     pub(super) runs_programs: bool,
+    /// Endereços do `origin`, inclusive um só de envio.
+    pub(super) origins: Vec<String>,
 }
 
 /// `git config --list -z`: `chave\nvalor` em cada registro.
@@ -97,6 +99,9 @@ pub(super) fn settings(bytes: &[u8]) -> Option<Settings> {
             match key.as_str() {
                 "user.name" => settings.name = Some(value.to_owned()),
                 "user.email" => settings.email = Some(value.to_owned()),
+                "remote.origin.url" | "remote.origin.pushurl" => {
+                    settings.origins.push(value.to_owned());
+                }
                 _ => {}
             }
         }

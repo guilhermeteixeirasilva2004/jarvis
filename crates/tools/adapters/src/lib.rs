@@ -27,7 +27,7 @@ pub use artifacts::Artifacts;
 pub use commands::Commands;
 pub use confine::{CONFINE, run_confined};
 pub use file_tools::{FileLimits, FileTools};
-pub use git::GitTools;
+pub use git::{GITHUB, GitTools};
 pub use history::{History, Problem, Summary, Undo, UndoStep};
 pub use mcp::{ServerHost, ServerSettings, Servers, server_tool_name};
 pub use memory::SystemMemory;

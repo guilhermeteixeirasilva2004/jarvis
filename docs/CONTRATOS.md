@@ -26,7 +26,7 @@ O núcleo transforma em ação interna:
 | `tool` | nome registrado | modelo, validado |
 | `arguments` | objeto conforme o esquema | modelo, validado |
 | `arguments_hash` | SHA-256 do JSON canônico | núcleo |
-| `effects` | caminhos lidos e escritos, programa e argumentos, branch ou commit montado | ferramenta, a partir dos argumentos |
+| `effects` | caminhos lidos e escritos, programa e argumentos, branch, commit montado ou envio | ferramenta, a partir dos argumentos |
 | `risk` | R0 a R5 | política, a partir dos efeitos |
 
 ## 2. Definição de ferramenta

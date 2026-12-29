@@ -8,7 +8,7 @@ use nexus_kernel::{Effect, Risk, ToolNameError};
 use nexus_memory_core::holds_key;
 use nexus_policy_core::{Rules, mentions_secret};
 use nexus_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, GitTools, History, Sandbox, SandboxError,
+    Artifacts, Commands, FileLimits, FileTools, GITHUB, GitTools, History, Sandbox, SandboxError,
     SandboxSettings, Seen, ServerHost, ServerSettings, Servers, SystemMemory, TestLock, Workspace,
 };
 use nexus_tools_core::Tool;
@@ -80,6 +80,8 @@ impl Project {
             sandbox: Rc::clone(&commands.sandbox),
             home: paths.home.clone(),
             holds_key,
+            token: paths.github_token.clone(),
+            server: GITHUB.to_owned(),
         });
         Ok(Self {
             files,

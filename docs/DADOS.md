@@ -5,6 +5,7 @@
 | Caminho | Conteúdo | Permissão |
 |---|---|---|
 | `~/.config/nexus/config.toml` | configuração | `0600` |
+| `~/.config/nexus/github-token` | chave do GitHub criada pelo usuário, só para `git_push`; opcional | `0600`, obrigatório |
 | `~/.local/share/nexus/nexus.db` | sessões, passos, notas | `0600` |
 | `~/.local/share/nexus/nexus.db.vN.bak` | cópia feita antes de atualizar o banco da versão N | `0600` |
 | `~/.local/share/nexus/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
@@ -121,7 +122,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 - A limpeza da auditoria ainda não existe. Ela vai precisar guardar o último hash apagado, porque hoje a conferência começa no primeiro registro.
 - `head` guarda o número e o hash do último registro. Um registro a mais que o `head` é uma queda no meio da gravação, e é aceito; qualquer outra diferença é adulteração.
 - A corrente inteira é conferida a cada partida. Se não bater, o Nexus não inicia. Falha ao gravar bloqueia novas ações até reiniciar.
-- `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles; de um commit, o branch, a quantidade de arquivos e o hash da árvore. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
+- `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles; de um commit, o branch, a quantidade de arquivos e o hash da árvore; de um envio, o endereço, o branch e o commit. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
 - Limite conhecido: quem já controla o seu usuário pode refazer a corrente e o `head`. Ela detecta alteração parcial, não um invasor completo.
 
 ## 4. Retenção

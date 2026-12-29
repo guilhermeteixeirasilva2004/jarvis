@@ -1,6 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -38,6 +38,7 @@ const GIT_LOCKED: &[&str] = &[
     "worktrees",
     "objects/info",
 ];
+pub(crate) const CREDENTIALS: &str = "/credentials";
 const STAGE: &str = "/stage";
 
 const POLL: Duration = Duration::from_millis(10);
@@ -118,6 +119,12 @@ pub(crate) struct Launch<'a> {
     pub(crate) git: Option<GitAccess<'a>>,
 }
 
+impl Launch<'_> {
+    const fn has_network(&self) -> bool {
+        self.downloads || matches!(self.git, Some(GitAccess::Push { .. }))
+    }
+}
+
 /// O que o git alcança. Em todos os casos o projeto é só para ler.
 #[derive(Clone, Copy)]
 pub(crate) enum GitAccess<'a> {
@@ -126,6 +133,16 @@ pub(crate) enum GitAccess<'a> {
     Stage(&'a Path),
     /// Grava no `.git`, menos em [`GIT_LOCKED`].
     Write,
+    /// Envia pela internet, de um repositório vazio nesta pasta: nada da
+    /// configuração do projeto vale.
+    Push {
+        stage: &'a Path,
+        /// Chegam ao git por um cano, e viram um arquivo só dentro do sandbox. Nos
+        /// argumentos ou no ambiente, outros programas as veriam.
+        credentials: &'a [u8],
+        /// `https`, ou `http` nos testes.
+        protocol: &'a str,
+    },
 }
 
 impl Sandbox {
@@ -187,13 +204,17 @@ impl Sandbox {
         }
         let deadline = Instant::now() + time_left.min(self.settings.timeout);
         let (mut reader, writer) = io::pipe()?;
+        let input = match launch.git {
+            Some(GitAccess::Push { credentials, .. }) => Some(credentials),
+            _ => None,
+        };
         let mut child = {
             let mut command = Command::new(SYSTEMD_RUN);
             command
                 .args(self.arguments(launch))
                 .env_clear()
                 .env("XDG_RUNTIME_DIR", &self.settings.runtime)
-                .stdin(Stdio::null())
+                .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
                 .stdout(writer.try_clone()?)
                 .stderr(writer)
                 // O Ctrl+C do terminal vai só para o Nexus, que encerra o programa.
@@ -201,6 +222,10 @@ impl Sandbox {
             // As pontas de escrita fecham aqui; sobram só as do programa.
             command.spawn()?
         };
+        // Cabe no cano, então não trava. Se o programa já caiu, o resultado dele diz.
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            let _ = stdin.write_all(input);
+        }
 
         let flooded = Arc::new(AtomicBool::new(false));
         let signal = Arc::clone(&flooded);
@@ -263,7 +288,7 @@ impl Sandbox {
         line.add(["--", BWRAP]);
         line.add(["--unshare-user", "--unshare-ipc", "--unshare-pid"]);
         line.add(["--unshare-uts", "--unshare-cgroup"]);
-        if !launch.downloads {
+        if !launch.has_network() {
             line.add(["--unshare-net"]);
         }
         line.add(["--disable-userns", "--assert-userns-disabled"]);
@@ -309,7 +334,7 @@ impl Sandbox {
         }
         line.add(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
         let mut system = vec!["/etc/ld.so.cache", "/etc/alternatives", "/etc/localtime"];
-        if launch.downloads {
+        if launch.has_network() {
             system.extend([
                 "/etc/ssl/certs",
                 "/etc/resolv.conf",
@@ -372,6 +397,12 @@ impl Sandbox {
             Some(GitAccess::Stage(directory)) => {
                 line.bind("--bind", directory, Path::new(STAGE));
                 visible.write.push(STAGE.into());
+            }
+            Some(GitAccess::Push { stage, .. }) => {
+                line.bind("--bind", stage, Path::new(STAGE));
+                visible.write.push(STAGE.into());
+                line.add(["--perms", "0400", "--ro-bind-data", "0", CREDENTIALS]);
+                visible.read.push(CREDENTIALS.into());
             }
             Some(GitAccess::Write) => {
                 let git = launch.root.join(".git");
@@ -437,7 +468,10 @@ impl Sandbox {
                 ("GIT_OPTIONAL_LOCKS", "0"),
                 ("GIT_TERMINAL_PROMPT", "0"),
             ]);
-            if matches!(access, GitAccess::Stage(_)) {
+            if let GitAccess::Push { protocol, .. } = access {
+                variables.extend([("GIT_DIR", STAGE), ("GIT_ALLOW_PROTOCOL", protocol)]);
+            }
+            if matches!(access, GitAccess::Stage(_) | GitAccess::Push { .. }) {
                 variables.extend([
                     ("GIT_INDEX_FILE", "/stage/index"),
                     ("GIT_OBJECT_DIRECTORY", "/stage/objects"),

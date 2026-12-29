@@ -32,12 +32,30 @@ pub enum Effect {
         from: String,
     },
     GitCommit(Box<CommitPlan>),
+    /// Começa um repositório em um projeto que ainda não tem.
+    GitInit,
+    GitPush(Box<PushPlan>),
+}
+
+/// O que sai deste computador em um envio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushPlan {
+    pub url: String,
+    pub branch: String,
+    /// O commit exato que será enviado.
+    pub head: String,
+    /// Hash curto e título de cada um que o servidor ainda não tem.
+    pub commits: Vec<String>,
+    /// `Nome <e-mail>`: também ficam visíveis lá.
+    pub authors: Vec<String>,
 }
 
 /// Um commit pronto, montado à parte, antes de alguém o aprovar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitPlan {
     pub branch: String,
+    /// O repositório ainda não tem nenhum commit. Só este pode ir para a `main`.
+    pub first: bool,
     /// `Nome <e-mail>`, que fica no commit para sempre.
     pub author: String,
     pub message: String,

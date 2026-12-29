@@ -126,6 +126,12 @@ enum EffectSummary<'a> {
         files: usize,
         tree: &'a str,
     },
+    Init,
+    Push {
+        url: &'a str,
+        branch: &'a str,
+        head: &'a str,
+    },
 }
 
 /// Caminhos e programas, mas não os argumentos nem o conteúdo, que podem ter
@@ -147,6 +153,12 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
                 branch: &plan.branch,
                 files: plan.files.len(),
                 tree: &plan.tree,
+            },
+            Effect::GitInit => EffectSummary::Init,
+            Effect::GitPush(plan) => EffectSummary::Push {
+                url: &plan.url,
+                branch: &plan.branch,
+                head: &plan.head,
             },
             Effect::RunProgram { program, args } => EffectSummary::Run {
                 program,

@@ -137,17 +137,46 @@ fn a_branch_is_created_and_keeps_the_changes() {
 }
 
 #[test]
-fn a_repository_without_commits_works() {
-    let project = Project::with_git("git_unborn");
+fn a_project_without_git_starts_one_and_commits_on_the_empty_main() {
+    let project = Project::with_git("alone_git_init");
     fs::remove_dir_all(project.root().join(".git")).unwrap();
-    assert!(!project.offers_git());
-    project.by_hand(&["init", "--quiet", "--initial-branch=main"]);
+    assert_eq!(project.git_tools(), ["git_init"]);
+    let by_command = json!({"program": "git", "args": ["init"]});
+    let (_, message) = project.call("run_command", &by_command).unwrap_err();
+    assert!(message.contains("git_init"), "{message}");
+
+    project.text("git_init", &json!({}));
+    assert_eq!(project.declared(), [Effect::GitInit]);
+    assert!(project.offers_git());
+    assert!(!project.root().join(".git/hooks").exists());
+    assert!(project.call("git_init", &json!({})).is_err());
+    let (_, message) = commit(&project, &["."]).unwrap_err();
+    assert!(message.contains("user.email"), "{message}");
+
     project.by_hand(&["config", "user.name", "Ana"]);
     project.by_hand(&["config", "user.email", "ana@teste"]);
-    assert!(project.offers_git());
-    project.text("git_branch", &json!({"name": "feat/z"}));
     commit(&project, &["."]).unwrap();
-    assert_eq!(commits(&project), "1");
+    assert_eq!(
+        project.by_hand(&["log", "--format=%s %D"]),
+        "feat: muda HEAD -> main"
+    );
+    // Só o primeiro.
+    project.write("a", "x");
+    assert!(commit(&project, &["."]).is_err());
+    let (_, message) = project.call("run_command", &by_command).unwrap_err();
+    assert!(message.contains("git_commit"), "{message}");
+    fs::remove_dir_all(project.home().parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_project_inside_another_repository_does_not_start_one() {
+    let project = Project::with_git("alone_git_inside");
+    fs::remove_dir_all(project.root().join(".git")).unwrap();
+    fs::create_dir(project.home().parent().unwrap().join(".git")).unwrap();
+    assert!(project.git_tools().is_empty());
+    assert!(project.call("git_init", &json!({})).is_err());
+    assert!(!project.root().join(".git").exists());
+    fs::remove_dir_all(project.home().parent().unwrap()).unwrap();
 }
 
 #[test]

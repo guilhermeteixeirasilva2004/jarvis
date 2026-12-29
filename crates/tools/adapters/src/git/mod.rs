@@ -1,7 +1,9 @@
-//! Branch e commit, só neste computador. Enviar, apagar e reescrever histórico
-//! não existem aqui: `PROJETO.md`, ADR 061.
+//! Começar o git, criar branch, fazer commit e enviar para o GitHub. Apagar e
+//! reescrever histórico não existem aqui: `PROJETO.md`, ADRs 061 e 062.
 
+mod init;
 mod parse;
+mod push;
 mod repository;
 mod runner;
 
@@ -15,6 +17,8 @@ use serde::Deserialize;
 
 use crate::workspace::refuse;
 use crate::{Sandbox, Workspace};
+use init::Init;
+use push::Push;
 use runner::Repository;
 
 const MAX_MESSAGE: usize = 2_000;
@@ -25,12 +29,18 @@ const PREPARE: RunLimits<'static> = RunLimits {
     time_left: Duration::from_secs(20),
 };
 
+pub const GITHUB: &str = "https://github.com";
+
 pub struct GitTools {
     pub sandbox: Rc<Sandbox>,
     /// Pasta pessoal, onde o git guarda o nome e o e-mail do usuário.
     pub home: PathBuf,
     /// Esta linha tem uma chave ou senha?
     pub holds_key: fn(&str) -> bool,
+    /// Onde o usuário guarda a chave do GitHub que criou para o Nexus.
+    pub token: PathBuf,
+    /// O único lugar para onde se envia: [`GITHUB`], menos nos testes.
+    pub server: String,
 }
 
 impl GitTools {
@@ -42,27 +52,43 @@ impl GitTools {
             Box::new(CreateBranch {
                 git: self,
                 workspace,
-                definition: ToolDefinition {
-                    name: "git_branch".parse()?,
-                    description: "Create a git branch from where the project is and switch to it. \
-                                  Use only when the user asks for a branch or a commit."
-                        .to_owned(),
-                    input_schema: r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}"#
-                        .to_owned(),
-                },
+                definition: definition(
+                    "git_branch",
+                    "Create a git branch from where the project is and switch to it. \
+                                  Use only when the user asks for a branch or a commit.",
+                    r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}"#,
+                )?,
             }),
             Box::new(Commit {
                 git: self,
                 workspace,
-                definition: ToolDefinition {
-                    name: "git_commit".parse()?,
-                    description: "Commit changed files to the current branch, never to main. The \
+                definition: definition(
+                    "git_commit",
+                    "Commit changed files to the current branch, never to main, except the first one. The \
                                   user sees every change first. paths are files or directories; \
-                                  \".\" is everything. Use only when the user asks for a commit."
-                        .to_owned(),
-                    input_schema: r#"{"type":"object","properties":{"message":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}}},"required":["message","paths"],"additionalProperties":false}"#
-                        .to_owned(),
-                },
+                                  \".\" is everything. Use only when the user asks for a commit.",
+                    r#"{"type":"object","properties":{"message":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}}},"required":["message","paths"],"additionalProperties":false}"#,
+                )?,
+            }),
+            Box::new(Init {
+                git: self,
+                workspace,
+                definition: definition(
+                    "git_init",
+                    "Start using git in this project, which does not have it yet. Use when the \
+                     user asks for a commit, a branch or GitHub.",
+                    NOTHING,
+                )?,
+            }),
+            Box::new(Push {
+                git: self,
+                workspace,
+                definition: definition(
+                    "git_push",
+                    "Send the commits of the current branch to GitHub, never main. The user sees \
+                     what goes first. Use only when the user asks to push or send.",
+                    NOTHING,
+                )?,
             }),
         ])
     }
@@ -109,6 +135,28 @@ fn only_text(path: &Path) -> Result<PathBuf, ToolError> {
         ));
     }
     Ok(clean)
+}
+
+/// Uma ferramenta sem argumentos.
+const NOTHING: &str = r#"{"type":"object","properties":{},"additionalProperties":false}"#;
+
+fn definition(name: &str, text: &str, schema: &str) -> Result<ToolDefinition, ToolNameError> {
+    Ok(ToolDefinition {
+        name: name.parse()?,
+        description: text.to_owned(),
+        input_schema: schema.to_owned(),
+    })
+}
+
+/// O que dizer a quem pede um comando do git que muda algo. Sem o próximo passo, o
+/// modelo repetia o mesmo comando até a tarefa parar.
+pub(crate) fn instead_of_command(workspace: &Workspace) -> &'static str {
+    if repository::is_missing(workspace) {
+        "this project does not use git yet, and run_command cannot start it; call git_init"
+    } else {
+        "run_command only reads git; call git_branch, git_commit or git_push instead. Nothing else \
+         can be done here: for anything else, tell the user which git command to run"
+    }
 }
 
 fn parsed<'a, T: Deserialize<'a>>(arguments: &'a str) -> Result<T, ToolError> {

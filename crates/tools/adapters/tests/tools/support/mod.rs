@@ -67,7 +67,13 @@ impl Project {
     }
 
     pub fn with_limits(test: &str, limits: FileLimits) -> Self {
-        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("tools_{test}"));
+        // A pasta comum dos testes fica dentro do repositório do Nexus.
+        let folder = if test.starts_with("alone_") {
+            std::env::temp_dir()
+        } else {
+            env!("CARGO_TARGET_TMPDIR").into()
+        };
+        let base = folder.join(format!("tools_{test}"));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("projeto/src")).unwrap();
         fs::create_dir_all(base.join("fora")).unwrap();
@@ -121,7 +127,7 @@ impl Project {
             memory: Box::new(FakeMemory(Rc::clone(&project.free_mb))),
             reserve_mb: 4_096,
             needs_more: Box::new(
-                |effect| matches!(effect, Effect::RunProgram { program, .. } if program == "git"),
+                |effect| matches!(effect, Effect::RunProgram { program, args } if program == "git" || args == &["update"]),
             ),
         });
         project
@@ -136,6 +142,8 @@ impl Project {
             sandbox: Rc::clone(&project.commands.as_ref().unwrap().sandbox),
             home: project.home(),
             holds_key: |line| line.contains("CHAVE-SECRETA"),
+            token: project.home().join("github-token"),
+            server: "https://github.invalid".to_owned(),
         });
         project.by_hand(&["init", "--quiet", "--initial-branch=main"]);
         project.by_hand(&["config", "user.name", "Ana"]);
@@ -205,8 +213,21 @@ impl Project {
     }
 
     pub fn offers_git(&self) -> bool {
+        self.git_tools() == ["git_branch", "git_commit", "git_push"]
+    }
+
+    pub fn git_tools(&self) -> Vec<String> {
         let tools = self.git.as_ref().unwrap().tools(&self.files.workspace);
-        tools.unwrap().iter().all(|tool| tool.is_available())
+        tools
+            .unwrap()
+            .iter()
+            .filter(|tool| tool.is_available())
+            .map(|tool| tool.definition().name.to_string())
+            .collect()
+    }
+
+    pub fn send_to(&mut self, server: String) {
+        self.git.as_mut().unwrap().server = server;
     }
 
     pub fn python(&self, code: &str) -> Result<ToolOutput, ToolFailure> {

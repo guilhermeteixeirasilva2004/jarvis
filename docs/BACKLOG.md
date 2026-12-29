@@ -291,6 +291,8 @@ Com o 9B real, em um projeto descartável em Python, uma rodada:
 - **Pedido sem falar em commit:** nenhum commit.
 - **"commita tudo", com um `.env` solto:** o `.env` ficou de fora.
 
+No primeiro uso real, "commite e pushe" em uma pasta sem git acabou em `no_progress`: `git init` era recusado sem dizer o que fazer. Daí vieram `git_init`, `git_push` e recusas com o próximo passo.
+
 ## 5. Ideias para depois
 
 Tudo que surgir no meio do caminho entra aqui, não no código.

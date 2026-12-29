@@ -105,10 +105,15 @@ impl Tool for RunCommand<'_> {
         let download = is_download(&program, &args);
         let effect = Effect::RunProgram { program, args };
         if !download && (self.commands.needs_more)(&effect) {
+            if matches!(&effect, Effect::RunProgram { program, .. } if program == "git") {
+                return Err(refuse(
+                    ErrorCode::Unavailable,
+                    crate::git::instead_of_command(self.workspace),
+                ));
+            }
             return Err(refuse(
                 ErrorCode::Unavailable,
-                "commands cannot use the network, change git history or leave the workspace; \
-                 to save to git use git_branch and git_commit, if you have them; to download dependencies use exactly: cargo fetch, or go mod download",
+                "commands cannot use the network or leave the workspace; to download dependencies use exactly: cargo fetch, or go mod download",
             ));
         }
         let mut effects = vec![effect];

@@ -40,10 +40,12 @@ impl Undo {
             .all(|effect| matches!(effect, Effect::SaveNote(_) | Effect::SaveUserNote(_)))
         {
             Self::DeleteNote
-        } else if effects
-            .iter()
-            .all(|effect| matches!(effect, Effect::GitBranch { .. } | Effect::GitCommit(_)))
-        {
+        } else if effects.iter().all(|effect| {
+            matches!(
+                effect,
+                Effect::GitInit | Effect::GitBranch { .. } | Effect::GitCommit(_)
+            )
+        }) {
             Self::KeptLocal
         } else if effects
             .iter()

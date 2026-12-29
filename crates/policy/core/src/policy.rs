@@ -95,11 +95,7 @@ impl<'a> Policy<'a> {
             }
             Risk::R3 | Risk::R4 => {
                 let started = self.clock.monotonic();
-                let effects: Vec<String> = action
-                    .effects
-                    .iter()
-                    .map(|effect| self.rules.describe(effect))
-                    .collect();
+                let effects = self.rules.describe_all(action.effects);
                 let files: Vec<FileChange> = action
                     .effects
                     .iter()

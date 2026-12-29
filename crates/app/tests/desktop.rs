@@ -80,6 +80,10 @@ fn a_commit_is_shown_file_by_file_and_waits_for_a_yes() {
         git(project, &["init", "--quiet", "--initial-branch=main"]);
         git(project, &["config", "user.name", "Ana"]);
         git(project, &["config", "user.email", "ana@teste"]);
+        git(
+            project,
+            &["commit", "--quiet", "--allow-empty", "-m", "inicio"],
+        );
         let mut window = Window::open(socket, project);
         window.send(&json!({"type": "ask", "text": "grava"}));
         // Na `main` nem pergunta.
@@ -107,7 +111,7 @@ fn a_commit_is_shown_file_by_file_and_waits_for_a_yes() {
         }
         window.until("finished");
         assert_eq!(
-            git(project, &["log", "--format=%s %D"]),
+            git(project, &["log", "-1", "--format=%s %D"]),
             "feat: a HEAD -> feat/a"
         );
     });

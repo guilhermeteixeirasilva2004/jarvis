@@ -13,4 +13,6 @@ mod history;
 #[cfg(test)]
 mod mcp;
 #[cfg(test)]
+mod push;
+#[cfg(test)]
 mod support;

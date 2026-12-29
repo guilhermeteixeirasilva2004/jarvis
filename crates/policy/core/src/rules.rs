@@ -5,6 +5,9 @@ use nexus_kernel::{CommitPlan, Effect, Risk, is_main_branch};
 
 use crate::{escape_for_terminal, paths, programs};
 
+/// Quantos commits a pergunta mostra.
+const MAX_COMMITS: usize = 30;
+
 /// Regras fixas mais o pouco que a configuração pode mudar. Nenhuma opção
 /// rebaixa o que é R5.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,8 +44,10 @@ impl Rules {
                 Effect::SaveNote(_) | Effect::SaveUserNote(_) => Risk::R3,
                 // A ferramenta já recusa; aqui a regra não depende dela.
                 Effect::GitBranch { name: branch, .. } if is_main_branch(branch) => Risk::R5,
-                Effect::GitCommit(plan) if is_main_branch(&plan.branch) => Risk::R5,
-                Effect::GitBranch { .. } | Effect::GitCommit(_) => Risk::R3,
+                Effect::GitCommit(plan) if is_main_branch(&plan.branch) && !plan.first => Risk::R5,
+                Effect::GitPush(plan) if is_main_branch(&plan.branch) => Risk::R5,
+                Effect::GitInit | Effect::GitBranch { .. } | Effect::GitCommit(_) => Risk::R3,
+                Effect::GitPush(_) => Risk::R4,
                 // Mudar o teste é o jeito mais fácil de fingir que o código funciona.
                 Effect::ChangeTests => Risk::R3,
                 Effect::WithoutCopy => Risk::R4,
@@ -50,6 +55,31 @@ impl Rules {
             })
             .max()
             .unwrap_or(Risk::R5)
+    }
+
+    /// Como [`Self::describe`], com uma linha para cada commit de um envio.
+    pub(crate) fn describe_all(&self, effects: &[Effect]) -> Vec<String> {
+        let mut lines = Vec::new();
+        for effect in effects {
+            lines.push(self.describe(effect));
+            if let Effect::GitPush(plan) = effect {
+                let commits = plan.commits.iter().take(MAX_COMMITS);
+                lines.extend(
+                    commits.map(|commit| format!("commit {}", escape_for_terminal(commit))),
+                );
+                if plan.commits.len() > MAX_COMMITS {
+                    let more = plan.commits.len() - MAX_COMMITS;
+                    lines.push(format!("mais {more} commits que não aparecem aqui"));
+                }
+                if !plan.authors.is_empty() {
+                    let authors = escape_for_terminal(&plan.authors.join(", "));
+                    lines.push(format!(
+                        "quem puder ver o repositório verá os autores: {authors}"
+                    ));
+                }
+            }
+        }
+        lines
     }
 
     /// Uma linha dizendo o que o efeito faz, pronta para o terminal.
@@ -81,6 +111,13 @@ impl Rules {
                 escape_for_terminal(from)
             ),
             Effect::GitCommit(plan) => describe_commit(plan),
+            Effect::GitInit => "começar a usar git neste projeto, no branch \"main\"".to_owned(),
+            Effect::GitPush(plan) => format!(
+                "ENVIAR PELA INTERNET o branch \"{}\" para {}, com {} commits novos",
+                escape_for_terminal(&plan.branch),
+                escape_for_terminal(&plan.url),
+                plan.commits.len()
+            ),
             Effect::RunProgram { program, args } => {
                 let mut text = format!("executar {}", escape_for_terminal(program));
                 for arg in args {
@@ -119,6 +156,7 @@ fn describe_commit(plan: &CommitPlan) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nexus_kernel::PushPlan;
 
     #[test]
     fn descriptions_show_the_real_target() {
@@ -158,6 +196,7 @@ mod tests {
         let commit = |branch: &str| {
             Effect::GitCommit(Box::new(CommitPlan {
                 branch: branch.to_owned(),
+                first: false,
                 author: "Ana <a@b>".to_owned(),
                 message: "feat: x\n\ny\u{202e}".to_owned(),
                 files: vec![],
@@ -174,11 +213,44 @@ mod tests {
         for forbidden in [commit("main"), commit("master"), branch("main")] {
             assert_eq!(rules.classify(&[forbidden]), Risk::R5);
         }
+        let Effect::GitCommit(mut first) = commit("main") else {
+            panic!("not a commit");
+        };
+        first.first = true;
+        assert_eq!(rules.classify(&[Effect::GitCommit(first)]), Risk::R3);
         assert_eq!(
             rules.describe(&commit("feat/x")),
             "gravar um commit no branch \"feat/x\", só neste computador, como Ana <a@b>, com a \
              mensagem: \"feat: x ⏎  ⏎ y\\u{202e}\"; ficam de fora, com cara de segredo: .env"
         );
+    }
+
+    #[test]
+    fn a_push_shows_everything_that_leaves_and_never_goes_to_main() {
+        let rules = Rules {
+            workspace: "/home/u/p".to_owned(),
+            home: "/home/u".to_owned(),
+            allowed_programs: vec![],
+            server_tools: BTreeMap::new(),
+        };
+        let push = |branch: &str, commits: usize| {
+            Effect::GitPush(Box::new(PushPlan {
+                url: "https://github.com/a/b".to_owned(),
+                branch: branch.to_owned(),
+                head: String::new(),
+                commits: vec!["abc x\u{202e}".to_owned(); commits],
+                authors: vec!["Ana <a@b>".to_owned()],
+            }))
+        };
+        assert_eq!(rules.classify(&[push("feat/x", 1)]), Risk::R4);
+        assert_eq!(rules.classify(&[push("main", 1)]), Risk::R5);
+        assert_eq!(rules.classify(&[Effect::GitInit]), Risk::R3);
+        let shown = rules.describe_all(&[push("feat/x", 32)]);
+        assert_eq!(shown.len(), 1 + MAX_COMMITS + 2);
+        assert!(shown[0].contains("https://github.com/a/b, com 32 commits"));
+        assert_eq!(shown[1], "commit abc x\\u{202e}");
+        assert_eq!(shown[31], "mais 2 commits que não aparecem aqui");
+        assert!(shown[32].ends_with("Ana <a@b>"));
     }
 
     #[test]

@@ -30,6 +30,8 @@ const OPTIONS: &[&str] = &[
     "-c",
     "commit.gpgSign=false",
     "-c",
+    "log.showSignature=false",
+    "-c",
     "gc.auto=0",
     "-c",
     "maintenance.auto=false",
@@ -124,7 +126,7 @@ impl Repository<'_> {
             End::TooMuchOutput => {
                 return Err(refuse(
                     ErrorCode::TooLarge,
-                    "too many changes for one commit; commit fewer paths at a time",
+                    "too many changes to check at once; only the user can do this one",
                 ));
             }
         };
