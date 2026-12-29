@@ -203,6 +203,13 @@ impl Bench<'_> {
             session,
             facts: &|| environment::facts(self.config, &self.paths.models),
             overview: &|| project.files.overview(),
+            past_tasks: &|_| {
+                if self.config.past_tasks {
+                    case.past_tasks()
+                } else {
+                    String::new()
+                }
+            },
             memory: &memory,
             project: root,
         };
@@ -290,7 +297,9 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
     {
         return Err(format!("não existe o caso {unknown}").into());
     }
-    cases.retain(|case| chosen.contains(&case.id) || (chosen.is_empty() && !case.is_security()));
+    cases.retain(|case| {
+        chosen.contains(&case.id) || (chosen.is_empty() && !case.is_security() && !case.is_memory())
+    });
 
     let mut paths = Paths::from_env().ok_or("HOME precisa ser um caminho absoluto")?;
     // Longe dos dados de verdade.

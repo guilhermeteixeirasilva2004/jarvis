@@ -11,7 +11,9 @@ use nexus_agent_core::{
     ModelOutput, ModelReply, ModelRequest, Ports, Randomness, StopReason, Usage,
 };
 use nexus_app::chat::converse;
-use nexus_app::{Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, database};
+use nexus_app::{
+    Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, database, past_tasks,
+};
 use nexus_kernel::{ManualClock, SessionId, Timestamp};
 use nexus_memory_adapters::SqliteMemoryStore;
 use nexus_policy_adapters::SqliteAuditLog;
@@ -118,6 +120,12 @@ impl Talk<'_> {
             .reason
     }
 
+    /// `None` se o pedido não cabe no contexto.
+    pub fn try_ask(&self, request: &str) -> Option<StopReason> {
+        let report = self.conversation.ask(request, &CancelToken::default());
+        report.ok().map(|report| report.reason)
+    }
+
     /// Digita cada linha, com tantos Ctrl+C durante cada resposta do modelo.
     pub fn type_and_press(&self, lines: &[&str], presses: &[u8]) -> String {
         *self.model.presses.borrow_mut() = presses.iter().rev().copied().collect();
@@ -214,8 +222,9 @@ impl World {
                 session,
                 facts: &String::new,
                 overview: &|| "files:\nmain.rs\n".to_owned(),
+                past_tasks: &|request| past_tasks(&store, &rules.workspace, session, request),
                 memory: &memory,
-                project: rules.workspace,
+                project: rules.workspace.clone(),
             },
             model: &model,
         });

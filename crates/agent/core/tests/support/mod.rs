@@ -257,6 +257,7 @@ impl World {
             facts: "",
             project: "",
             notes: &self.notes,
+            past_tasks: "",
         };
         agent.run(input, &self.cancel)
     }

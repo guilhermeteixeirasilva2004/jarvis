@@ -1,0 +1,1 @@
+cria em estoque.py a função relatorio_estoque(itens), que devolve o texto do relatório de estoque no mesmo formato do relatório de vendas

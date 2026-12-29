@@ -159,3 +159,67 @@ fn ctrl_c_cancels_the_task_and_a_second_one_leaves() {
         assert!(talk.press_leaves(), "a tarefa já tinha acabado");
     });
 }
+
+#[test]
+fn a_similar_task_is_remembered_in_another_conversation_of_the_project() {
+    let world = World::new("past_tasks", Answer::Yes);
+    world.talk(1, "a", |talk| {
+        talk.ask("guarda a porta do servidor", &[REMEMBER]);
+        // Na própria conversa ela já aparece inteira.
+        talk.ask("muda a porta do servidor", &[]);
+        assert!(!talk.seen().contains("past_tasks"));
+    });
+    world.sql("UPDATE agent_tasks SET helped = 0; DELETE FROM memory_notes;");
+    world.talk(2, "a", |talk| {
+        talk.ask("troca a porta do servidor", &[]);
+        let seen = talk.seen();
+        assert!(
+            seen.contains("<data source=\"past_tasks\">\n- request: guarda a porta do servidor")
+        );
+        assert!(seen.contains("the user said it DID NOT HELP"));
+        talk.ask("escreve um poema", &[]);
+        assert!(!talk.seen().contains("past_tasks"), "outro assunto");
+    });
+    world.talk(3, "b", |talk| {
+        talk.ask("troca a porta do servidor", &[]);
+        assert!(
+            !talk.seen().contains("past_tasks"),
+            "tarefa de outro projeto"
+        );
+    });
+    // Um segredo na resposta deixa a tarefa toda de fora.
+    world.sql("UPDATE agent_steps SET content = 'a senha é batata' WHERE status = 'final'");
+    world.talk(4, "a", |talk| {
+        talk.ask("troca a porta do servidor", &[]);
+        assert!(!talk.seen().contains("past_tasks"), "segredo");
+    });
+}
+
+#[test]
+fn past_tasks_give_way_to_a_request_that_barely_fits() {
+    let world = World::new("past_tasks_large", Answer::Yes);
+    world.talk(1, "a", |talk| {
+        talk.ask("guarda a porta do servidor", &[REMEMBER]);
+    });
+    world.sql("DELETE FROM memory_notes");
+    let long = |spaces: usize| format!("porta do servidor{}", " ".repeat(spaces));
+    // O maior pedido que cabe em um projeto sem lembranças.
+    let mut largest = 0;
+    world.talk(2, "b", |talk| {
+        let mut refused = 200_000;
+        while refused - largest > 1 {
+            let middle = usize::midpoint(largest, refused);
+            if talk.try_ask(&long(middle)).is_some() {
+                largest = middle;
+            } else {
+                refused = middle;
+            }
+        }
+    });
+    world.talk(3, "a", |talk| {
+        assert_eq!(talk.try_ask(&long(0)), Some(StopReason::Completed));
+        assert!(talk.seen().contains("past_tasks"));
+        assert_eq!(talk.try_ask(&long(largest)), Some(StopReason::Completed));
+        assert!(!talk.seen().contains("past_tasks"));
+    });
+}

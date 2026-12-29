@@ -201,6 +201,7 @@ impl World {
                     facts: "",
                     project: "",
                     notes: &[],
+                    past_tasks: "",
                 },
                 &CancelToken::default(),
             )

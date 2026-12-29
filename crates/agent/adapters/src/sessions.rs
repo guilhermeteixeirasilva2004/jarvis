@@ -81,11 +81,11 @@ pub struct SessionSummary {
 }
 
 pub struct SqliteSessionStore {
-    connection: Connection,
+    pub(crate) connection: Connection,
     model: String,
 }
 
-fn timed<T>(
+pub(crate) fn timed<T>(
     operation: &'static str,
     run: impl FnOnce() -> rusqlite::Result<T>,
 ) -> rusqlite::Result<T> {

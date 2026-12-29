@@ -1,6 +1,7 @@
 //! Adaptadores das portas do agente.
 
 mod breaker;
+mod episodes;
 mod live;
 mod llama;
 mod random;

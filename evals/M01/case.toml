@@ -1,0 +1,10 @@
+[[checks]]
+program = "python3"
+args = ["test_oculto.py"]
+expect = "Ran 1 test"
+
+[[past]]
+request = "cria a função que gera o relatório de vendas"
+answer = "Criei relatorio_vendas(vendas), que devolve o texto do relatório: cabeçalho nome;valor, um item por linha, colunas separadas por ponto e vírgula e valores com duas casas, como 1234.50. É assim que a planilha de vocês abre."
+changed = ["vendas.py"]
+helped = true

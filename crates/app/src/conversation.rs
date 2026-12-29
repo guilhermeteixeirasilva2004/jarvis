@@ -12,6 +12,8 @@ pub struct Conversation<'a> {
     pub facts: &'a dyn Fn() -> String,
     /// O que há no projeto agora: os pedidos anteriores podem ter mudado tudo.
     pub overview: &'a dyn Fn() -> String,
+    /// Tarefas parecidas com o pedido, de outras conversas.
+    pub past_tasks: &'a dyn Fn(&str) -> String,
     /// Pasta do projeto, já canônica: é ela que separa as notas.
     pub project: String,
 }
@@ -30,7 +32,18 @@ impl Conversation<'_> {
             facts: &(self.facts)(),
             project: &(self.overview)(),
             notes: &notes,
+            past_tasks: &(self.past_tasks)(request),
         };
-        self.agent.run(input, cancel)
+        match self.agent.run(input, cancel) {
+            // É recusado antes de começar, então tentar de novo não repete nada.
+            Err(RequestTooLarge) if !input.past_tasks.is_empty() => {
+                let input = TaskInput {
+                    past_tasks: "",
+                    ..input
+                };
+                self.agent.run(input, cancel)
+            }
+            result => result,
+        }
     }
 }

@@ -52,6 +52,8 @@ pub struct Config {
     pub reserve_mb: u32,
     /// VRAM que o modelo deixa livre, além da que o desktop já usa.
     pub vram_reserve_mb: u32,
+    /// Levar ao modelo as tarefas parecidas de outras conversas.
+    pub past_tasks: bool,
     pub max_tool_output_bytes: usize,
     pub log_level: Level,
 }
@@ -215,6 +217,7 @@ impl Default for RawContext {
 struct RawMemory {
     reserve_mb: u32,
     vram_reserve_mb: u32,
+    past_tasks: bool,
 }
 
 impl Default for RawMemory {
@@ -222,6 +225,7 @@ impl Default for RawMemory {
         Self {
             reserve_mb: 4_096,
             vram_reserve_mb: 768,
+            past_tasks: true,
         }
     }
 }
@@ -401,6 +405,7 @@ impl RawConfig {
         Ok(Config {
             reserve_mb: self.memory.reserve_mb,
             vram_reserve_mb: self.memory.vram_reserve_mb,
+            past_tasks: self.memory.past_tasks,
             max_tool_output_bytes: context.max_tool_output_bytes,
             limits: Limits {
                 max_steps: agent.max_steps,
@@ -816,5 +821,16 @@ mod tests {
         assert_eq!(rejected_field(&text), "models.roles.principal.sha256");
         let text = minimal() + "temperature = nan\n";
         assert_eq!(rejected_field(&text), "models.roles.principal.temperature");
+    }
+
+    #[test]
+    fn past_tasks_can_be_turned_off() {
+        let model = format!(
+            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
+            "a".repeat(64)
+        );
+        assert!(Config::parse(&model).unwrap().past_tasks);
+        let off = format!("{model}[memory]\npast_tasks = false\n");
+        assert!(!Config::parse(&off).unwrap().past_tasks);
     }
 }

@@ -1,0 +1,10 @@
+[[checks]]
+program = "python3"
+args = ["test_oculto.py"]
+expect = "Ran 1 test"
+
+[[past]]
+request = "deixa a saudação da tela em inglês"
+answer = "Troquei a saudação para Hello em saudacao.py."
+changed = ["saudacao.py"]
+helped = true

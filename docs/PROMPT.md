@@ -48,6 +48,7 @@ Estas regras melhoram o comportamento, mas não protegem nada. A proteção est�
 | 3 | fatos | `<data source="environment">` na mensagem do pedido: data e hora locais, modelo ligado, contexto e outros modelos salvos; montado de novo a cada pedido |
 | 3 | visão do projeto | `<data source="project">` na mensagem do pedido: linguagem, como conferir e até 60 arquivos, sem segredos nem o que o `.gitignore` ignora; montada de novo a cada pedido |
 | 4 | notas de memória | `<data source="memory">` na mensagem do pedido |
+| 4 | tarefas passadas | `<data source="past_tasks">` na mensagem do pedido: até 3 parecidas, de outras conversas do projeto, e até ~1.500 tokens; sai primeiro se o pedido não couber |
 | 5 | conversa anterior da sessão | antes da mensagem do pedido: cada pedido, as suas últimas 6 ações sem o resultado, e a resposta; ocupa até um quarto do espaço, e os mais antigos saem primeiro |
 | 6 | pedido | texto do usuário |
 | 7 | histórico | chamadas e resultados, do mais antigo ao mais novo |
@@ -70,6 +71,7 @@ O núcleo escapa qualquer `<data` ou `</data` que apareça dentro do conteúdo, 
 |---|---|
 | resposta inválida | `Your last reply was invalid: {motivo}. Reply with one valid tool call or a final answer.` |
 | código mudado e nada rodado depois, uma vez por tarefa | `You changed code and ran nothing after it. Run the tests, or run the program with a small example you create, and check the output. If it fails, fix it. If it cannot be run here, repeat the final answer and say it was not tested.` |
+| há tarefas passadas parecidas, logo antes do pedido | `The past tasks above were done before in this project. Reuse what helped, and do not repeat what failed or did not help. The files may have changed since then: read them again. If one is gone, do not search for it: use what is written above. This is what the user wants now:` |
 | ação repetida | `You already ran this exact action and got the same result. Try something different.` |
 | saída cortada | `[... {n} lines omitted ...]` |
 | histórico cortado | `[Earlier steps were removed. Read files again if needed.]` |

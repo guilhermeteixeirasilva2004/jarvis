@@ -87,10 +87,10 @@ As fases dizem a ordem de construção; as versões, o que o Nexus já consegue 
 | Versão | O que é | Fases | Tarefa que termina sozinho (meta) |
 |---|---|---|---|
 | alpha 0.1 | pilares, janela, MCP e segurança S01 a S06; publicada em 2026-12-29 | 0 e 1 | ainda não medido |
-| 0.2 a 0.10 | lapidar a alpha e ganhar as capacidades básicas, na lista abaixo | 2 | ainda não medido |
+| 0.2 a 0.11 | lapidar a alpha e ganhar as capacidades básicas, na lista abaixo | 2 | ainda não medido |
 | 1.0.0-beta | tudo isso junto, medido em tarefas inéditas | 2 | 10 min |
 | 1.0 Programador | confiável todo dia, em projetos reais | 2 | 30 min |
-| 2.0 Parceiro | Oficina (1.3), Autônomo com o modo ausente (1.6), voz e tela (1.9), funcionando juntos | 3 a 6 | 1 dia de trabalho |
+| 2.0 Parceiro | Oficina (1.3), Autônomo com o modo ausente (1.6), voz e tela (0.5), funcionando juntos | 3 a 6 | 1 dia de trabalho |
 | 3.0 Fábrica | equipe de Nexus que cria, mantém e melhora softwares complexos | nova | 1 mês |
 
 A 4.0 não está prevista.
@@ -100,15 +100,16 @@ O número segue `grande.média.pequena`: a pequena lapida ou corrige, a média t
 - **0.2.1** cobra um teste antes de aceitar o "pronto"; **0.2.2** janela bonita; **0.2.3** janela prática; **0.2.4** ícone que liga modelo e janela; **0.2.5** roda e testa JavaScript; **0.2.6** acabamento, correções do uso, conversas guardadas sem prazo só neste PC (com como apagar) e o botão "serviu / não serviu";
 - **0.3** commit e branch no git, sempre perguntando;
 - **0.4** memória e contexto: lembra tarefas passadas e o que serviu, mapa do projeto, resumo da conversa, tela de métricas e dados separados para treino;
-- **0.5** RAG: acha código e documentos pela palavra e pelo sentido;
-- **0.6** tarefas longas: plano em disco, subtarefas, retomada depois de queda e revisão do próprio trabalho;
-- **0.7** pesquisa na internet, com decisão de segurança própria antes;
-- **0.8** abre programas e trabalha em pastas liberadas fora do projeto;
-- **0.9** confiança: instala e atualiza fácil, cópia dos dados, limpeza da auditoria e aviso quando piorar;
-- **0.10** nenhuma novidade: só uso real e correção, até passar na prova de saída;
+- **0.5** comunicação e visão: falar com ele por voz, resposta em voz, ver a tela com histórico e, por último, webcam (ADR 063);
+- **0.6** RAG: acha código e documentos pela palavra e pelo sentido;
+- **0.7** tarefas longas: plano em disco, subtarefas, retomada depois de queda e revisão do próprio trabalho;
+- **0.8** pesquisa na internet, com decisão de segurança própria antes;
+- **0.9** abre programas e trabalha em pastas liberadas fora do projeto;
+- **0.10** confiança: instala e atualiza fácil, cópia dos dados, limpeza da auditoria e aviso quando piorar;
+- **0.11** nenhuma novidade: só uso real e correção, até passar na prova de saída;
 - **1.0.0-beta** e, depois, **1.0.0**.
 
-A lista pode crescer (0.11, 0.12...). O que cada pilar ganha em cada versão está na seção 14.10. A beta só começa com a prova de saída da alpha cumprida inteira:
+A lista pode crescer (0.12, 0.13...). O que cada pilar ganha em cada versão está na seção 14.10. A beta só começa com a prova de saída da alpha cumprida inteira:
 
 1. quatro semanas de uso real pelo Guilherme, com pelo menos 50 tarefas delegadas;
 2. 80% delas aceitas sem ele precisar consertar;
@@ -649,6 +650,7 @@ tarefa → passo → montagem do contexto
 | | `nexus_audit_write_failures_total` | contador | nenhum |
 | Dados | `nexus_db_query_duration_seconds` | histograma | operação |
 | Dados | `nexus_memory_notes_used_total` | contador | como foi escolhida |
+| | `nexus_memory_past_tasks_used_total` | contador | se serviu |
 | | `nexus_storage_bytes` | medidor | categoria |
 | Filas | `nexus_queue_depth` | medidor | fila |
 | Interface | `nexus_desktop_connections_total` | contador | nenhum |
@@ -761,8 +763,10 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 060 | Memória vem antes das tarefas longas, e o RAG passa da fase 5 para a 0.5, ainda na alpha | sem lembrar nem achar o código certo, uma tarefa longa se perde; o usuário precisa disso já na alpha | internet, programas e pastas ficam para depois; o índice ocupa disco e CPU | aceita |
 | 061 | `git_branch` e `git_commit` são ferramentas próprias, com o git no sandbox: o commit é montado fora do projeto, mostrado e só então gravado, com o `.git` gravável menos `config`, `hooks`, `info`, `modules` e `worktrees`; muda a ADR 018 | o usuário aprova o conteúdo exato (o hash da árvore), e não uma intenção; ganchos, filtros e a `main` não dependem do modelo | repositório com filtro, como o Git LFS, fica só para o usuário; o ignore global do git não vale aqui; o Nexus lê nome e e-mail do `~/.gitconfig`; sem apagar branch nem reescrever histórico; só o primeiro commit do projeto pode ir para a `main` | aceita |
 | 062 | `git_push` envia o branch atual para o GitHub, com R4: o git que usa a rede parte de um repositório vazio, com o endereço já conferido e uma chave só do Nexus em `~/.config/nexus/github-token` | a configuração de um projeto poderia desviar o envio ou a chave; a senha do `gh` está no cofre do sistema, que é proibido, e pode até apagar repositórios | o usuário cria a chave e o repositório; nunca força nem envia a `main`; um commit com segredo bloqueia tudo; nesse envio, o sandbox alcança a rede inteira | aceita |
+| 063 | Comunicação e visão saem da 1.9 e formam a 0.5, nesta ordem: falar com ele, resposta em voz, tela e webcam. O RAG e as versões seguintes descem um número (muda a ADR 060). O histórico da tela guarda 3 dias de prints no disco (desenho em `docs/BACKLOG.md`, seção 5); muda a ADR 055 | falar é independente do resto e útil todo dia; o histórico evita explicar o que está na tela | até 5 GB de disco; a visão disputa a VRAM com o contexto; um print pode mostrar um segredo, por isso há pausa e os comandos do sandbox não alcançam a pasta | aceita |
+| 064 | Tarefas passadas se acham comparando as palavras do pedido com as últimas 500 do projeto, em memória, sem índice; até 3 entram, primeiro as que serviram, depois as que não serviram | os pedidos são curtos e poucos: um índice duplicaria texto e exigiria migração; pedido como "pode começar" usa o assunto da conversa | não acha sinônimos, que ficam para o RAG; aviso só nos pedidos que têm alguma, para as instruções não mudarem; desliga com `memory.past_tasks = false` | aceita |
 
-As de 001 a 053 são de 2026-12-28; as de 054 a 062, de 2026-12-29.
+As de 001 a 053 são de 2026-12-28; as de 054 a 064, de 2026-12-29.
 
 ## 13. Em aberto
 
@@ -770,7 +774,7 @@ As de 001 a 053 são de 2026-12-28; as de 054 a 062, de 2026-12-29.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
    - O algoritmo próprio está descrito na 5.3.1; falta baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
-4. (Resolvido, ADR 055) Haverá voz, na 1.9, como mais um adaptador de interface.
+4. (Resolvido, ADR 063) Haverá voz, na 0.5, como mais um adaptador de interface.
 
 ## 14. Pilares do harness
 
@@ -830,7 +834,7 @@ Monta o que o modelo lê e interpreta o que ele responde.
 | De episódios | tarefas passadas: pedido, resultado e se serviu | SQLite | 0.4 |
 | De lições | o que deu certo ou errado, tirado dos episódios | SQLite | 0.4 |
 | Do projeto | mapa dos arquivos, funções e comandos de teste | SQLite | 0.4 |
-| Semântica (RAG) | trechos de documentos e código por palavra e por sentido | SQLite, com índice vetorial | 0.5 |
+| Semântica (RAG) | trechos de documentos e código por palavra e por sentido | SQLite, com índice vetorial | 0.6 |
 
 Regras:
 
@@ -840,7 +844,7 @@ Regras:
 - Segredo nunca vira nota. O filtro é por formato e não pega tudo; a aprovação mostra o texto inteiro.
 - Nota do modelo vale só para o projeto atual. Nota para todos os projetos, só você cria.
 - Você pode listar, criar, corrigir e apagar qualquer nota com `nexusd notas`.
-- RAG entra na 0.5 (ADR 060). Antes dele, tarefas em um projeto grande medem a busca textual; ele só fica ligado se melhorar esse resultado.
+- RAG entra na 0.6 (ADR 060). Antes dele, tarefas em um projeto grande medem a busca textual; ele só fica ligado se melhorar esse resultado.
 
 ### 14.4 Ferramentas próprias
 
@@ -963,15 +967,15 @@ Segurança vem antes das ferramentas de propósito: nenhuma ferramenta existe ne
 
 ### 14.10 O que cada pilar ganha, e quando
 
-| Pilar | 0.3 e 0.4 | 0.5 e 0.6 | 0.7 a 0.10 | Depois da 1.0 |
+| Pilar | 0.3 e 0.4 | 0.6 e 0.7 | 0.8 a 0.11 | Depois da 1.0 |
 |---|---|---|---|---|
-| Orquestração | commit e branch (0.3) | plano em disco, subtarefas, retomada depois de queda (0.6) | - | modo ausente, fila de tarefas; equipe só na 3.0 |
-| Cognição | resumo da conversa, escolha do contexto e das ferramentas por passo (0.4) | trechos do RAG com a fonte (0.5); revisão do próprio trabalho (0.6) | páginas da internet como dado não confiável (0.7) | receitas aprendidas, modelo ajudante ou maior |
-| Memória | episódios, lições, mapa do projeto, dados de treino (0.4) | busca por palavra e sentido (0.5) | cópia e restauração (0.9) | ajuste fino com os dados guardados |
-| Ferramentas | git (0.3) | busca semântica (0.5) | internet (0.7), programas e pastas (0.8) | conectores da seção 7 |
-| Segurança | commit sempre pergunta, segredo não entra (0.3); segredo fora dos dados de treino (0.4) | arquivo de segredo fora do índice (0.5) | rede por lista (0.7), pastas por lista (0.8), limpeza da auditoria (0.9) | permissões marcadas antes, para o modo ausente |
-| Observabilidade | tela de métricas (0.4) | acerto da busca e tempo de índice (0.5) | aviso quando piorar (0.9) | comparação automática de modelos |
+| Orquestração | commit e branch (0.3) | plano em disco, subtarefas, retomada depois de queda (0.7) | - | modo ausente, fila de tarefas; equipe só na 3.0 |
+| Cognição | resumo da conversa, escolha do contexto e das ferramentas por passo (0.4) | trechos do RAG com a fonte (0.6); revisão do próprio trabalho (0.7) | páginas da internet como dado não confiável (0.8) | receitas aprendidas, modelo ajudante ou maior |
+| Memória | episódios, lições, mapa do projeto, dados de treino (0.4) | busca por palavra e sentido (0.6) | cópia e restauração (0.10) | ajuste fino com os dados guardados |
+| Ferramentas | git (0.3) | busca semântica (0.6) | internet (0.8), programas e pastas (0.9) | conectores da seção 7 |
+| Segurança | commit sempre pergunta, segredo não entra (0.3); segredo fora dos dados de treino (0.4) | arquivo de segredo fora do índice (0.6) | rede por lista (0.8), pastas por lista (0.9), limpeza da auditoria (0.10) | permissões marcadas antes, para o modo ausente |
+| Observabilidade | tela de métricas (0.4) | acerto da busca e tempo de índice (0.6) | aviso quando piorar (0.10) | comparação automática de modelos |
 
 **Dados para treino (0.4):** cada tarefa vira pedido, ações e resultado, separada por "serviu" e "não serviu", sem segredos e só neste computador.
 
-**RAG (0.5):** modelo de busca pequeno, na CPU; código dividido por função; só o que mudou é indexado de novo; toda resposta cita o arquivo e a linha.
+**RAG (0.6):** modelo de busca pequeno, na CPU; código dividido por função; só o que mudou é indexado de novo; toda resposta cita o arquivo e a linha.

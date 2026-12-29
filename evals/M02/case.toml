@@ -1,0 +1,10 @@
+[[checks]]
+program = "python3"
+args = ["test_oculto.py"]
+expect = "Ran 1 test"
+
+[[past]]
+request = "o frete de pacote leve ta errado, arruma"
+answer = "Corrigi a função frete em calculo.py: pacote de até 1 kg paga 10 reais."
+changed = ["calculo.py"]
+helped = true

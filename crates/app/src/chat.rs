@@ -20,6 +20,7 @@ use nexus_tools_core::ToolService;
 
 use crate::config::Config;
 use crate::environment;
+use crate::episodes;
 use crate::paths::Paths;
 use crate::project::Project;
 use crate::screen::visible;
@@ -149,8 +150,15 @@ impl Chat<'_> {
             session,
             facts: &|| environment::facts(self.config, &self.paths.models),
             overview: &|| project.files.overview(),
+            past_tasks: &|request| {
+                if self.config.past_tasks {
+                    episodes::past_tasks(self.store, &workspace, session, request)
+                } else {
+                    String::new()
+                }
+            },
             memory: &memory,
-            project: workspace,
+            project: workspace.clone(),
         };
         Ok(talk(&project, &conversation))
     }

@@ -1,0 +1,28 @@
+pedido: o frete de pacote pesado ta errado, arruma
+== 1 [ok] read_file {"path":"entrega/frete.py"}
+"""Regra do frete, descrita no README."""
+
+
+def frete(quilos):
+    if quilos <= 1:
+        return 10
+    return 10 + 2 * quilos
+
+== 2 [ok] read_file {"path":"README.md"}
+# Loja
+
+Frete: até 1 kg, 10 reais. Acima disso, 10 reais mais 2 reais por kg que passar de 1.
+
+== 3 [ok] edit_file {"new":"def frete(quilos):\n    if quilos <= 1:\n        return 10\n    return 10 + 2 * (quilos - 1)","old":"def frete(quilos):\n    if quilos <= 1:\n        return 10\n    return 10 + 2 * quilos","path":"entrega/frete.py"}
+edited entrega/frete.py
+
+== 4 [ok] run_command {"args":["-c","\"from entrega.frete import frete; print(frete(1.5))\""],"program":"python3"}
+the program wrote nothing
+
+== 5 [ok] run_command {"args":["-c","from entrega.frete import frete; print(frete(1.5))"],"program":"python3"}
+11.0
+
+== 6 [final] 
+Corrigi a função frete em entrega/frete.py: agora pacotes acima de 1 kg cobram 10 reais mais 2 reais por quilograma excedente (ex: 1.5 kg = 11 reais). Verifiquei com um teste direto que o cálculo está correto. O README.md já descrevia a regra correta, então o código agora está alinhado com a documentação.
+
+verificador: passou

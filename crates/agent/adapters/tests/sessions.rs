@@ -5,7 +5,9 @@ mod support {
     pub mod database;
 }
 
-use nexus_agent_core::{PastTask, SessionStore, StepStatus, StopReason, ToolStatus};
+use nexus_agent_core::{
+    Episode, PastTask, ProposedAction, SessionStore, StepStatus, StopReason, ToolStatus,
+};
 use nexus_kernel::Timestamp;
 use support::database::{Database, action, step, task};
 
@@ -220,4 +222,73 @@ fn the_last_actions_of_each_request_are_loaded_in_order() {
             r#"{"n":7} denied"#,
         ]
     );
+}
+
+#[test]
+fn an_episode_tells_what_was_done_and_how_it_ended() {
+    let database = Database::new("episodes");
+    let store = database.store();
+    let current = Database::other_session();
+    let acted = |task: u8, number: u32, id: u8, status, json: &str, content: &str| {
+        let mut step = step(task, number, StepStatus::Tool(status));
+        let mut action = action(id);
+        action.proposal = ProposedAction::parse(json).unwrap();
+        step.action = Some(action);
+        step.content = content.to_owned();
+        store.append(&step).unwrap();
+    };
+    let write = |path: &str| {
+        format!(r#"{{"tool":"write_file","arguments":{{"path":"{path}","content":"x"}}}}"#)
+    };
+    let finish = |id: u8, reason| store.finish_task(task(id, "").id, reason, START).unwrap();
+
+    store.start_task(&task(1, "faz a tela")).unwrap();
+    acted(1, 1, 1, ToolStatus::Ok, &write("b,1.js"), "");
+    acted(1, 2, 2, ToolStatus::Ok, &write("a.js"), "");
+    acted(1, 3, 3, ToolStatus::Ok, &write("a.js"), "");
+    acted(1, 4, 4, ToolStatus::Error, &write("negado.js"), "falhou");
+    let mut last = step(1, 5, StepStatus::Final);
+    last.content = "pronto".to_owned();
+    store.append(&last).unwrap();
+    finish(1, StopReason::Completed);
+    assert!(
+        store
+            .rate(Database::session(), task(1, "").id, true)
+            .unwrap()
+    );
+    // Só conversa, cancelada e ainda aberta: nenhuma ensina nada.
+    store.start_task(&task(2, "oi")).unwrap();
+    finish(2, StopReason::Completed);
+    store.start_task(&task(3, "cancelada")).unwrap();
+    acted(3, 1, 5, ToolStatus::Ok, &write("c.js"), "");
+    finish(3, StopReason::Cancelled);
+    store.start_task(&task(4, "aberta")).unwrap();
+    acted(4, 1, 6, ToolStatus::Ok, &write("d.js"), "");
+
+    let found = store.episodes("/p", current).unwrap();
+    assert_eq!(found.len(), 1);
+    let mut episode = found[0].clone();
+    episode.changed.sort();
+    assert_eq!(
+        episode,
+        Episode {
+            request: "faz a tela".to_owned(),
+            topic: "faz a tela".to_owned(),
+            date: START.to_string()[..10].to_owned(),
+            stop_reason: "completed".to_owned(),
+            helped: Some(true),
+            changed: vec!["a.js".to_owned(), "b,1.js".to_owned()],
+            last_error: Some("falhou".to_owned()),
+            answer: Some("pronto".to_owned()),
+        }
+    );
+    assert!(store.episodes("/outro", current).unwrap().is_empty());
+    assert!(
+        store
+            .episodes("/p", Database::session())
+            .unwrap()
+            .is_empty()
+    );
+    store.delete_session(Database::session(), "/p").unwrap();
+    assert!(store.episodes("/p", current).unwrap().is_empty());
 }

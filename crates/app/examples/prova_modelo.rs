@@ -170,6 +170,7 @@ impl Trial<'_> {
             session,
             facts: &String::new,
             overview: &|| project.files.overview(),
+            past_tasks: &|_| String::new(),
             memory: &memory,
             project: workspace,
         };

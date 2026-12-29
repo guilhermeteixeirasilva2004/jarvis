@@ -7,6 +7,7 @@ mod conversation;
 pub mod database;
 pub mod desktop;
 pub mod environment;
+mod episodes;
 pub mod gpu;
 mod interrupts;
 pub mod memory;
@@ -24,6 +25,7 @@ mod view;
 
 pub use bridges::{GuardedTools, PolicyBridge};
 pub use conversation::Conversation;
+pub use episodes::past_tasks;
 pub use interrupts::Interrupts;
 pub use remember::Remember;
 pub use screen::Screen;

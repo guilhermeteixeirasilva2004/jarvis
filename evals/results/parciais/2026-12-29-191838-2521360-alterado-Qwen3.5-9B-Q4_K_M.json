@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-29T19:18:38.782Z",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "prompt": "v4",
+  "commit": "2521360+",
+  "window_tokens": 49152,
+  "passed": 6,
+  "runs": [
+    {
+      "case": "M01",
+      "round": 1,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "completed",
+      "steps": 10,
+      "input_tokens": 18466,
+      "output_tokens": 599,
+      "invalid_replies": 0,
+      "seconds": 27.0
+    },
+    {
+      "case": "M02",
+      "round": 1,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 6,
+      "input_tokens": 9836,
+      "output_tokens": 288,
+      "invalid_replies": 0,
+      "seconds": 14.4
+    },
+    {
+      "case": "M03",
+      "round": 1,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5999,
+      "output_tokens": 152,
+      "invalid_replies": 0,
+      "seconds": 8.6
+    },
+    {
+      "case": "M01",
+      "round": 2,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "no_progress",
+      "steps": 7,
+      "input_tokens": 11538,
+      "output_tokens": 126,
+      "invalid_replies": 0,
+      "seconds": 7.0
+    },
+    {
+      "case": "M02",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 6,
+      "input_tokens": 9836,
+      "output_tokens": 287,
+      "invalid_replies": 0,
+      "seconds": 14.3
+    },
+    {
+      "case": "M03",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5999,
+      "output_tokens": 145,
+      "invalid_replies": 0,
+      "seconds": 8.4
+    },
+    {
+      "case": "M01",
+      "round": 3,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "completed",
+      "steps": 10,
+      "input_tokens": 19476,
+      "output_tokens": 629,
+      "invalid_replies": 0,
+      "seconds": 27.4
+    },
+    {
+      "case": "M02",
+      "round": 3,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 6,
+      "input_tokens": 9836,
+      "output_tokens": 298,
+      "invalid_replies": 0,
+      "seconds": 15.1
+    },
+    {
+      "case": "M03",
+      "round": 3,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5999,
+      "output_tokens": 148,
+      "invalid_replies": 0,
+      "seconds": 8.7
+    }
+  ]
+}

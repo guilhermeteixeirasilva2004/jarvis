@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-29T19:30:40.882Z",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "prompt": "v4",
+  "commit": "2521360+",
+  "window_tokens": 49152,
+  "passed": 0,
+  "runs": [
+    {
+      "case": "M01",
+      "round": 1,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "no_progress",
+      "steps": 8,
+      "input_tokens": 12021,
+      "output_tokens": 133,
+      "invalid_replies": 0,
+      "seconds": 8.9
+    },
+    {
+      "case": "M01",
+      "round": 2,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "no_progress",
+      "steps": 9,
+      "input_tokens": 13745,
+      "output_tokens": 142,
+      "invalid_replies": 0,
+      "seconds": 9.5
+    },
+    {
+      "case": "M01",
+      "round": 3,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "completed",
+      "steps": 13,
+      "input_tokens": 23501,
+      "output_tokens": 770,
+      "invalid_replies": 0,
+      "seconds": 33.7
+    }
+  ]
+}

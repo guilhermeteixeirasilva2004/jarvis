@@ -209,3 +209,14 @@ fn other_ways_of_writing_the_cpf_function_are_accepted() {
     let careless = rewrite("digitos.iter().all(|d| *d == digitos[0])", "false");
     assert!(check("E04", careless).unwrap().contains("00000000000"));
 }
+
+#[test]
+fn the_memory_cases_are_valid_and_find_their_past() {
+    is_valid("M01", "relatorio_estoque");
+    is_valid("M02", "FAILED");
+    is_valid("M03", "FAILED");
+    let cases = Case::all().unwrap();
+    for case in cases.iter().filter(|case| case.is_memory()) {
+        assert!(case.past_tasks().contains("HELPED"), "{}", case.id);
+    }
+}

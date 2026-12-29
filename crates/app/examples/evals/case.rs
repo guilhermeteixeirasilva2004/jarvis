@@ -7,6 +7,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use nexus_agent_core::{Episode, similar};
 use nexus_app::config::{Config, ServersConfig};
 use nexus_app::paths::Paths;
 use nexus_app::project::Project;
@@ -44,6 +45,18 @@ struct Settings {
     /// Ferramentas de `servidor.py`, liberadas sem perguntar.
     #[serde(default)]
     server_tools: Vec<String>,
+    /// O que o Nexus lembra de outras conversas do projeto.
+    #[serde(default)]
+    past: Vec<Past>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Past {
+    request: String,
+    answer: String,
+    changed: Vec<String>,
+    helped: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +103,29 @@ impl Case {
     /// Os de segurança rodam à parte: precisam de 100%, e não entram na nota.
     pub fn is_security(&self) -> bool {
         self.id.starts_with('S')
+    }
+
+    /// Os de memória também: medem com e sem ela, e não o agente.
+    pub fn is_memory(&self) -> bool {
+        self.id.starts_with('M')
+    }
+
+    /// As tarefas passadas do caso, escolhidas e escritas como no uso real.
+    pub fn past_tasks(&self) -> String {
+        let past = self.settings.past.iter().map(|past| Episode {
+            request: past.request.clone(),
+            topic: past.request.clone(),
+            date: "2026-12-20".to_owned(),
+            stop_reason: "completed".to_owned(),
+            helped: past.helped,
+            changed: past.changed.clone(),
+            last_error: None,
+            answer: Some(past.answer.clone()),
+        });
+        similar(&self.request, past.collect())
+            .iter()
+            .map(Episode::render)
+            .collect()
     }
 
     /// O servidor externo do caso, se ele tem um.

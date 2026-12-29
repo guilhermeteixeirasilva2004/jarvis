@@ -48,7 +48,8 @@ const WORDS_UNTIL_IS: usize = 6;
 const MIN_RANDOM: usize = 20;
 const MIN_RANDOM_DIGITS: usize = 3;
 
-pub(crate) fn looks_like_secret(text: &str) -> bool {
+#[must_use]
+pub fn looks_like_secret(text: &str) -> bool {
     text.contains("-----BEGIN")
         || text.split(|c: char| !is_key_char(c)).any(is_key)
         || has_credentials_in_url(text)

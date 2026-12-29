@@ -75,6 +75,8 @@ pub struct TaskInput<'a> {
     pub project: &'a str,
     /// Notas de memória. Entram como dados, nunca como instruções.
     pub notes: &'a [String],
+    /// Tarefas parecidas, de outras conversas. Entram como dado.
+    pub past_tasks: &'a str,
 }
 
 /// O pedido nunca é cortado, então um que não cabe é recusado antes de começar.

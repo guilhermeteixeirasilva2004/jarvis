@@ -140,7 +140,7 @@ A limpeza roda ao iniciar e nunca durante uma tarefa. Artefatos contam do últim
 
 ## 5. Configuração
 
-Hoje valem `[agent]`, `[context]`, `[models]`, `[policy]`, `[sandbox]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
+Hoje valem `[agent]`, `[context]`, `[memory]`, `[models]`, `[policy]`, `[sandbox]` e `telemetry.log_level`. As outras opções abaixo são recusadas até a etapa que as usa, para nada ser aceito e ignorado.
 
 Campo desconhecido ou valor fora da faixa impede o início, com mensagem clara. Todos têm padrão, exceto o arquivo do modelo.
 
@@ -158,6 +158,7 @@ max_tool_output_bytes = 8192
 [memory]
 reserve_mb = 4096                    # RAM para o resto da máquina; o Nexus inteiro usa no máximo o que sobra
 vram_reserve_mb = 768                 # VRAM livre além da que o desktop usa; se faltar, o contexto encolhe
+past_tasks = true                     # levar ao modelo até 3 tarefas parecidas de outras conversas
 
 [models]
 endpoint = "http://127.0.0.1:8080"   # só endereço local é aceito

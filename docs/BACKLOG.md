@@ -293,6 +293,18 @@ Com o 9B real, em um projeto descartável em Python, uma rodada:
 
 No primeiro uso real, "commite e pushe" em uma pasta sem git acabou em `no_progress`: `git init` era recusado sem dizer o que fazer. Daí vieram `git_init`, `git_push` e recusas com o próximo passo.
 
+### Prova da 0.4, tarefas passadas (2026-12-29)
+
+Com o 9B real, 3 rodadas de cada:
+
+| Caso | Com memória | Sem memória |
+|---|---|---|
+| M01, formato lembrado | 3/3 | 0/3 |
+| M02, lembrança desatualizada | 3/3 | 3/3 |
+| M03, pedido novo contraria o antigo | 3/3 | 3/3 |
+
+O M01 falhou em todas as rodadas das duas primeiras versões do caso. Elas também cobravam vírgula decimal, que o 9B errou ao programar, e um cabeçalho descrito de forma ambígua; o verificador passou a cobrar só as linhas. Antes disso, o modelo procurava o arquivo antigo até parar, e o aviso passou a dizer o que fazer. Com o texto final do aviso, o M03 teve só 2 rodadas; a terceira foi interrompida pelo tempo. São poucos casos, feitos para isto: o ganho no uso real ainda não foi medido. As 20 tarefas não foram repetidas, porque um pedido sem lembrança continua idêntico.
+
 ## 5. Ideias para depois
 
 Tudo que surgir no meio do caminho entra aqui, não no código.
@@ -302,7 +314,15 @@ Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: compa
 - Defeitos vistos em 2026-12-29, para a 0.2.6:
   - cobrado a testar, o modelo pode ligar um servidor, que nunca termina, e esperar os 2 minutos do limite (visto no E12 com o 14B);
   - o 9B junta vários fatos em uma nota só, mesmo com a regra na descrição da ferramenta; em 1 de 3 rodadas misturou um fato do projeto na nota sobre o usuário;
-- Voz
+- **Voz e visão (ADR 063)**, desenho combinado em 2026-12-29. Nada foi medido ainda:
+  - falar: segurar um botão, transcrição com Whisper fora da GPU e texto que ele corrige antes de enviar. Permissão continua no clique, nunca na voz;
+  - resposta em voz: Piper ou Kokoro na CPU, só um resumo curto, sem ler código;
+  - tela: começa por um print a pedido, com o 9B e o arquivo de visão dele (`mmproj`). Medir antes se cabe na VRAM junto do contexto;
+  - histórico da tela: modo que ele liga, com aviso visível e pausa; 1 print a cada 10 s (configurável), sem os repetidos; 3 dias no disco, com teto de 5 GB, apagando os mais antigos;
+  - o modelo só olha quando ele pergunta: a tela atual e mais 2 ou 3 prints dos últimos 10 minutos, os de maior mudança, ou os de um horário que ele pedir;
+  - a pasta dos prints fica fora dos projetos e do alcance do sandbox. O texto que aparece na tela é dado, nunca instrução;
+  - no Wayland, a captura usa o portal do desktop, com a autorização dele;
+  - webcam: por último, uma foto por vez, a pedido.
 - Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `nexusd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
 - **Speculative decoding próprio (`nexus-infer`), adiado em 2026-12-28 por decisão do Guilherme**: primeiro terminar o Nexus. Números, desenho e protótipo em `PROJETO.md`, seção 5.3.1, e em `experimentos/speculative`. Para retomar:
   - ponto de partida: 9B 48 mil + 0.8B 16 mil, blocos de 3 a 10, em fila; ações JSON a 46–58 tokens/s, contra 29 do 9B sozinho. Meta dele: 2x a 3x;
