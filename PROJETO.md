@@ -247,7 +247,8 @@ A API do `llama-server` b13758 não confere tokens vindos de fora (só dá proba
 - Resposta de 1.200 tokens: código 28 → 49 tokens/s, de 37 a 62 conforme o trecho; texto 29 → 35.
 - A escrita foi ~85% do tempo dos 20 casos dos `evals/` (estimado dos tokens). Ganho de 1,5x nela daria ~1,4x por tarefa.
 - **2B no lugar do 0.8B, rejeitado:** não cabe com 48 mil + 16 mil. Com 24 mil + 8 mil, acerta mais (69% contra 63% em código novo), mas é mais lento: 34,2 contra 36,0 tokens/s, e 52,3 contra 71,7 ao repetir código.
-- Falta: medir com o formato JSON das ações, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
+- **Contra o speculative pronto do `llama-server` b13758**, com 9B inteiro + 0.8B, até 10 palpites, dúvida 0,6, 200 tokens, uma rodada (tokens/s, pronto → nosso): três ações em JSON com código novo 43,0 → 50,2, 38,4 → 46,2 e 44,5 → 58,5; código novo 30,1 → 36,0; texto 24,6 → 31,4; repetir código 77,2 → 71,5; edição quase toda copiada 73,2 → 73,1. O nosso ainda não impõe o esquema JSON nem passa por HTTP. O pronto desiste do bloco quando o ajudante duvida do primeiro token, e cada rodada dele demora mais.
+- Falta: desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
 
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 

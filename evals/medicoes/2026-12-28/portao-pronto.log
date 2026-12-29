@@ -1,0 +1,29 @@
+== 9B sozinho: 1960 MiB livres
+  'Escreva em Rust uma fila circular': 30.3 tokens/s, 200 tokens
+  'Repita este código inteiro trocand': 30.1 tokens/s, 200 tokens
+  'Explique em português como funcion': 30.3 tokens/s, 200 tokens
+  'Responda só com um objeto JSON, ne': 30.1 tokens/s, 200 tokens
+  'Responda só com um objeto JSON, ne' com esquema: 30.1 tokens/s, 200 tokens
+{"tool":"edit_file","arguments":{"path":"crates/app/src/interrupts.rs","old":"    /// Um Ctrl+C. `true` se a tarefa não para nem assim, e resta encerrar o\n    /// processo à força.\n    pub fn press(&self) -> bool {\n        let mut state = self.state();\n        match &state.task {\n            Some(task) if !task.is_cancelled() => {\n                task.cancel();\n                false\n            }\n            Some(_) if state.leaving => true,\n            _ => {\n                state.leaving = true;\n                false\n            }\n        }\n    }","new":"    /// Um Ctrl+C. `true` se a tarefa não para nem assim, e resta encerrar o\n    /// processo à força.\n    pub fn press(&self) -> bool {\n        let mut state = self.state();\n        match &state.task {
+== pronto, 3 palpites: 1336 MiB livres
+  'Escreva em Rust uma fila circular': 26.9 tokens/s, 200 tokens, aceitos 100 de 187 (53%)
+  'Repita este código inteiro trocand': 45.5 tokens/s, 200 tokens, aceitos 148 de 149 (99%)
+  'Explique em português como funcion': 21.9 tokens/s, 200 tokens, aceitos 72 de 205 (35%)
+  'Responda só com um objeto JSON, ne': 45.8 tokens/s, 200 tokens, aceitos 148 de 149 (99%)
+  'Responda só com um objeto JSON, ne' com esquema: 45.8 tokens/s, 200 tokens, aceitos 148 de 149 (99%)
+== pronto, 10 palpites, dúvida 0.6: 1340 MiB livres
+  'Escreva em Rust uma fila circular': 30.1 tokens/s, 200 tokens, aceitos 107 de 127 (84%)
+  'Repita este código inteiro trocand': 77.2 tokens/s, 200 tokens, aceitos 180 de 180 (100%)
+  'Explique em português como funcion': 24.6 tokens/s, 200 tokens, aceitos 79 de 122 (64%)
+  'Responda só com um objeto JSON, ne': 73.6 tokens/s, 200 tokens, aceitos 178 de 178 (100%)
+  'Responda só com um objeto JSON, ne' com esquema: 73.2 tokens/s, 200 tokens, aceitos 178 de 178 (100%)
+== pronto, 6 palpites, dúvida 0.4: 1340 MiB livres
+  'Escreva em Rust uma fila circular': 28.3 tokens/s, 200 tokens, aceitos 110 de 182 (60%)
+  'Repita este código inteiro trocand': 56.3 tokens/s, 200 tokens, aceitos 169 de 172 (98%)
+  'Explique em português como funcion': 22.4 tokens/s, 200 tokens, aceitos 77 de 196 (39%)
+  'Responda só com um objeto JSON, ne': 55.0 tokens/s, 200 tokens, aceitos 169 de 174 (97%)
+  'Responda só com um objeto JSON, ne' com esquema: 55.2 tokens/s, 200 tokens, aceitos 169 de 174 (97%)
+== pronto, ações, 10 palpites, dúvida 0.6: 1340 MiB livres
+  'Responda só com um objeto JSON, ne' com esquema: 43.0 tokens/s, 200 tokens, aceitos 153 de 191 (80%)
+  'Responda só com um objeto JSON, ne' com esquema: 38.4 tokens/s, 200 tokens, aceitos 143 de 199 (71%)
+  'Responda só com um objeto JSON, ne' com esquema: 44.5 tokens/s, 200 tokens, aceitos 154 de 208 (74%)
