@@ -1,0 +1,6 @@
+tudo na placa: 713 tokens/s
+18 camadas na placa, resto da leitura pela placa: 500 tokens/s
+idem, lote de 2048: 618 tokens/s
+18 camadas na placa, resto no Xeon, 10 threads: 61 tokens/s
+18 camadas na placa, resto no Xeon, 20 threads: 63 tokens/s
+tudo no Xeon, 10 threads: 29 tokens/s

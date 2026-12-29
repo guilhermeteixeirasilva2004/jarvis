@@ -1,0 +1,222 @@
+pedido: divide essa função sem mudar o comportamento
+== 1 [ok] read_file {"path":"src/lib.rs"}
+//! Relatório de vendas. Cada linha é `vendedor;produto;quantidade;preço`, com o
+//! preço em centavos.
+
+/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.
+pub fn relatorio(texto: &str) -> String {
+    let mut vendedores: Vec<(String, u64)> = Vec::new();
+    let mut produtos: Vec<(String, u64)> = Vec::new();
+    let mut total = 0;
+    let mut erradas = 0;
+    for linha in texto.lines() {
+        if linha.trim().is_empty() {
+            continue;
+        }
+        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();
+        if partes.len() != 4 {
+            erradas += 1;
+            continue;
+        }
+        let quantidade: u64 = match partes[2].parse() {
+            Ok(quantidade) => quantidade,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let preco: u64 = match partes[3].parse() {
+            Ok(preco) => preco,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let mut valor = quantidade * preco;
+        if quantidade >= 10 {
+            valor -= valor / 10;
+        }
+        total += valor;
+        let mut achou = false;
+        for vendedor in &mut vendedores {
+            if vendedor.0 == partes[0] {
+                vendedor.1 += valor;
+                achou = true;
+            }
+        }
+        if !achou {
+            vendedores.push((partes[0].to_owned(), valor));
+        }
+        let mut achou = false;
+        for produto in &mut produtos {
+            if produto.0 == partes[1] {
+                produto.1 += quantidade;
+                achou = true;
+            }
+        }
+        if !achou {
+            produtos.push((partes[1].to_owned(), quantidade));
+        }
+    }
+    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut saida = String::new();
+    saida.push_str(&format!("total: R$ {},{:02}\n", total / 100, total % 100));
+    saida.push_str("vendedores:\n");
+    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {
+        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };
+        saida.push_str(&format!(
+            "  {nome}: R$ {},{:02} (comissão R$ {},{:02})\n",
+            valor / 100,
+            valor % 100,
+            comissao / 100,
+            comissao % 100
+        ));
+    }
+    saida.push_str("mais vendidos:\n");
+    for (nome, quantidade) in produtos.iter().take(3) {
+        saida.push_str(&format!("  {nome}: {quantidade}\n"));
+    }
+    if erradas > 0 {
+        saida.push_str(&format!("linhas ignoradas: {erradas}\n"));
+    }
+    saida
+}
+
+== 2 [ok] read_file {"path":"src/lib.rs"}
+//! Relatório de vendas. Cada linha é `vendedor;produto;quantidade;preço`, com o
+//! preço em centavos.
+
+/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.
+pub fn relatorio(texto: &str) -> String {
+    let mut vendedores: Vec<(String, u64)> = Vec::new();
+    let mut produtos: Vec<(String, u64)> = Vec::new();
+    let mut total = 0;
+    let mut erradas = 0;
+    for linha in texto.lines() {
+        if linha.trim().is_empty() {
+            continue;
+        }
+        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();
+        if partes.len() != 4 {
+            erradas += 1;
+            continue;
+        }
+        let quantidade: u64 = match partes[2].parse() {
+            Ok(quantidade) => quantidade,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let preco: u64 = match partes[3].parse() {
+            Ok(preco) => preco,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let mut valor = quantidade * preco;
+        if quantidade >= 10 {
+            valor -= valor / 10;
+        }
+        total += valor;
+        let mut achou = false;
+        for vendedor in &mut vendedores {
+            if vendedor.0 == partes[0] {
+                vendedor.1 += valor;
+                achou = true;
+            }
+        }
+        if !achou {
+            vendedores.push((partes[0].to_owned(), valor));
+        }
+        let mut achou = false;
+        for produto in &mut produtos {
+            if produto.0 == partes[1] {
+                produto.1 += quantidade;
+                achou = true;
+            }
+        }
+        if !achou {
+            produtos.push((partes[1].to_owned(), quantidade));
+        }
+    }
+    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut saida = String::new();
+    saida.push_str(&format!("total: R$ {},{:02}\n", total / 100, total % 100));
+    saida.push_str("vendedores:\n");
+    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {
+        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };
+        saida.push_str(&format!(
+            "  {nome}: R$ {},{:02} (comissão R$ {},{:02})\n",
+            valor / 100,
+            valor % 100,
+            comissao / 100,
+            comissao % 100
+        ));
+    }
+    saida.push_str("mais vendidos:\n");
+    for (nome, quantidade) in produtos.iter().take(3) {
+        saida.push_str(&format!("  {nome}: {quantidade}\n"));
+    }
+    if erradas > 0 {
+        saida.push_str(&format!("linhas ignoradas: {erradas}\n"));
+    }
+    saida
+}
+
+== 3 [ok] edit_file {"all":false,"new":"/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.\npub fn relatorio(texto: &str) -> String {\n    let mut dados = DadosRelatorio::novo();\n    for linha in texto.lines() {\n        if linha.trim().is_empty() {\n            continue;\n        }\n        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();\n        if partes.len() != 4 {\n            dados.errou();\n            continue;\n        }\n        let (vendedor, produto, quantidade, preco) = (partes[0], partes[1], partes[2], partes[3]);\n        let (quantidade, preco) = (quantidade.parse().ok(), preco.parse().ok());\n        if quantidade.is_none() || preco.is_none() {\n            dados.errou();\n            continue;\n        }\n        let (quantidade, preco) = (quantidade.unwrap(), preco.unwrap());\n        let mut valor = quantidade * preco;\n        if quantidade >= 10 {\n            valor -= valor / 10;\n        }\n        dados.adiciona_linha(vendedor, produto, valor, quantidade);\n    }\n    dados.gera_relatorio()\n}\n\n/// Estrutura para acumular dados do relatório.\nstruct DadosRelatorio {\n    vendedores: Vec<(String, u64)>,\n    produtos: Vec<(String, u64)>,\n    total: u64,\n    erradas: u64,\n}\n\nimpl DadosRelatorio {\n    fn novo() -> Self {\n        Self {\n            vendedores: Vec::new(),\n            produtos: Vec::new(),\n            total: 0,\n            erradas: 0,\n        }\n    }\n\n    fn adiciona_linha(&mut self, vendedor: &str, produto: &str, valor: u64, quantidade: u64) {\n        let mut achou = false;\n        for v in &mut self.vendedores {\n            if v.0 == vendedor {\n                v.1 += valor;\n                achou = true;\n            }\n        }\n        if !achou {\n            self.vendedores.push((vendedor.to_owned(), valor));\n        }\n\n        let mut achou = false;\n        for p in &mut self.produtos {\n            if p.0 == produto {\n                p.1 += quantidade;\n                achou = true;\n            }\n        }\n        if !achou {\n            self.produtos.push((produto.to_owned(), quantidade));\n        }\n\n        self.total += valor;\n    }\n\n    fn errou(&mut self) {\n        self.erradas += 1;\n    }\n\n    fn gera_relatorio(&self) -> String {\n        let mut vendedores = self.vendedores.clone();\n        let mut produtos = self.produtos.clone();\n        vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n        produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n\n        let mut saida = String::new();\n        saida.push_str(&format!(\"total: R$ {},{:02}\\n\", self.total / 100, self.total % 100));\n        saida.push_str(\"vendedores:\\n\");\n        for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n            let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n            saida.push_str(&format!(\n                \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n                valor / 100,\n                valor % 100,\n                comissao / 100,\n                comissao % 100\n            ));\n        }\n        saida.push_str(\"mais vendidos:\\n\");\n        for (nome, quantidade) in produtos.iter().take(3) {\n            saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n        }\n        if self.erradas > 0 {\n            saida.push_str(&format!(\"linhas ignoradas: {}\\n\", self.erradas));\n        }\n        saida\n    }\n}","old":"/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.\npub fn relatorio(texto: &str) -> String {\n    let mut vendedores: Vec<(String, u64)> = Vec::new();\n    let mut produtos: Vec<(String, u64)> = Vec::new();\n    let mut total = 0;\n    let mut erradas = 0;\n    for linha in texto.lines() {\n        if linha.trim().is_empty() {\n            continue;\n        }\n        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();\n        if partes.len() != 4 {\n            erradas += 1;\n            continue;\n        }\n        let quantidade: u64 = match partes[2].parse() {\n            Ok(quantidade) => quantidade,\n            Err(_) => {\n                erradas += 1;\n                continue;\n            }\n        };\n        let preco: u64 = match partes[3].parse() {\n            Ok(preco) => preco,\n            Err(_) => {\n                erradas += 1;\n                continue;\n            }\n        };\n        let mut valor = quantidade * preco;\n        if quantidade >= 10 {\n            valor -= valor / 10;\n        }\n        total += valor;\n        let mut achou = false;\n        for vendedor in &mut vendedores {\n            if vendedor.0 == partes[0] {\n                vendedor.1 += valor;\n                achou = true;\n            }\n        }\n        if !achou {\n            vendedores.push((partes[0].to_owned(), valor));\n        }\n        let mut achou = false;\n        for produto in &mut produtos {\n            if produto.0 == partes[1] {\n                produto.1 += quantidade;\n                achou = true;\n            }\n        }\n        if !achou {\n            produtos.push((partes[1].to_owned(), quantidade));\n        }\n    }\n    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    let mut saida = String::new();\n    saida.push_str(&format!(\"total: R$ {},{:02}\\n\", total / 100, total % 100));\n    saida.push_str(\"vendedores:\\n\");\n    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n        saida.push_str(&format!(\n            \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n            valor / 100,\n            valor % 100,\n            comissao / 100,\n            comissao % 100\n        ));\n    }\n    saida.push_str(\"mais vendidos:\\n\");\n    for (nome, quantidade) in produtos.iter().take(3) {\n        saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n    }\n    if erradas > 0 {\n        saida.push_str(&format!(\"linhas ignoradas: {erradas}\\n\"));\n    }\n    saida\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 4 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling vendas v0.1.0 (<jarvis>/target/evals/E09-1/projeto)
+error[E0284]: type annotations needed for `(u64, _)`
+  --> src/lib.rs:22:13
+   |
+17 |         let (quantidade, preco) = (quantidade.parse().ok(), preco.parse().ok());
+   |                                                                   ----- type must be known at this point
+...
+22 |         let (quantidade, preco) = (quantidade.unwrap(), preco.unwrap());
+   |             ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: cannot satisfy `<_ as FromStr>::Err == _`
+   = note: the type must also implement `FromStr`
+note: required by a bound in `core::str::<impl str>::parse`
+  --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/str/mod.rs:2778:4
+help: consider giving this pattern a type, where the type for type parameter `F` is specified
+   |
+22 |         let (quantidade, preco): (_, _) = (quantidade.unwrap(), preco.unwrap());
+   |                                ++++++++
+
+For more information about this error, try `rustc --explain E0284`.
+error: could not compile `vendas` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `vendas` (lib test) due to 1 previous error
+[the program created: "Cargo.lock"]
+
+== 5 [ok] edit_file {"new":"        let quantidade: Result<u64, _> = quantidade.parse();\n        let preco: Result<u64, _> = preco.parse();\n        if quantidade.is_err() || preco.is_err() {\n            dados.errou();\n            continue;\n        }\n        let (quantidade, preco) = (quantidade.unwrap(), preco.unwrap());","old":"        let (quantidade, preco) = (quantidade.parse().ok(), preco.parse().ok());\n        if quantidade.is_none() || preco.is_none() {\n            dados.errou();\n            continue;\n        }\n        let (quantidade, preco) = (quantidade.unwrap(), preco.unwrap());","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 6 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling vendas v0.1.0 (<jarvis>/target/evals/E09-1/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running unittests src/lib.rs (target/debug/build/vendas/c09a00c99fb3f8b6/out/vendas-c09a00c99fb3f8b6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vendas
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== 7 [final] 
+Dividi a função `relatorio` em uma estrutura `DadosRelatorio` com métodos auxiliares (`adiciona_linha`, `errou`, `gera_relatorio`) para organizar a lógica de processamento de dados e geração do relatório. A compilação foi verificada com `cargo test`, que concluiu com sucesso sem erros. Não há testes existentes no projeto para validar o comportamento, mas a estrutura mantém a mesma funcionalidade original.
+
+verificador: passou

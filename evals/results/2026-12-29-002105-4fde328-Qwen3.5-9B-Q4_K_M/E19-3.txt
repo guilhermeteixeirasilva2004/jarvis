@@ -1,0 +1,139 @@
+pedido: a porta tem que vir do arquivo de config
+== 1 [ok] read_file {"path":"config.txt"}
+# chave = valor
+nome = loja
+
+== 2 [ok] read_file {"path":"src/main.rs"}
+//! Lê `config.txt` da pasta atual e mostra onde o servidor vai ouvir.
+
+const PORTA: u16 = 8080;
+
+struct Config {
+    nome: String,
+}
+
+fn ler(texto: &str) -> Config {
+    let mut config = Config { nome: "servidor".to_owned() };
+    for linha in texto.lines() {
+        let linha = linha.trim();
+        if linha.is_empty() || linha.starts_with('#') {
+            continue;
+        }
+        if let Some((chave, valor)) = linha.split_once('=')
+            && chave.trim() == "nome"
+        {
+            config.nome = valor.trim().to_owned();
+        }
+    }
+    config
+}
+
+fn main() {
+    // Sem o arquivo, valem os padrões.
+    let texto = std::fs::read_to_string("config.txt").unwrap_or_default();
+    let config = ler(&texto);
+    println!("{} na porta {PORTA}", config.nome);
+}
+
+== 3 [ok] edit_file {"new":"let porta: u16 = 8080;\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}","old":"const PORTA: u16 = 8080;","path":"src/main.rs"}
+edited src/main.rs
+
+== 4 [ok] edit_file {"new":"fn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=') {\n            if chave.trim() == \"nome\" {\n                config.nome = valor.trim().to_owned();\n            } else if chave.trim() == \"porta\" {\n                if let Ok(porta) = valor.trim().parse::<u16>() {\n                    config.porta = porta;\n                }\n            }\n        }\n    }\n    config\n}","old":"fn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned() };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=')\n            && chave.trim() == \"nome\"\n        {\n            config.nome = valor.trim().to_owned();\n        }\n    }\n    config\n}","path":"src/main.rs"}
+edited src/main.rs
+
+== 5 [ok] edit_file {"new":"println!(\"{} na porta {}\", config.nome, config.porta);","old":"println!(\"{} na porta {PORTA}\", config.nome);","path":"src/main.rs"}
+edited src/main.rs
+
+== 6 [ok] edit_file {"new":"# chave = valor\nnome = loja\nporta = 9000","old":"# chave = valor\nnome = loja","path":"config.txt"}
+edited config.txt
+
+== 7 [error] run_command {"args":["build","--quiet"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+error: expected item, found keyword `let`
+ --> src/main.rs:3:1
+  |
+3 | let porta: u16 = 8080;
+  | ^^^
+  | |
+  | `let` cannot be used for global variables
+  | help: consider using `static` or `const` instead of `let`
+  |
+  = note: for a full list of items that can appear in modules, see <https://doc.rust-lang.org/reference/items.html>
+
+error: could not compile `servidor` (bin "servidor") due to 1 previous error
+[the program created: "Cargo.lock"]
+
+== 8 [error] edit_file {"all":true,"new":"struct Config {\n    nome: String,\n    porta: u16,\n}","old":"const PORTA: u16 = 8080;\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}","path":"src/main.rs"}
+not_found: there is nothing to change with these old and new; nothing was changed
+
+== 9 [error] run_command {"args":["build","--quiet"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+error: expected item, found keyword `let`
+ --> src/main.rs:3:1
+  |
+3 | let porta: u16 = 8080;
+  | ^^^
+  | |
+  | `let` cannot be used for global variables
+  | help: consider using `static` or `const` instead of `let`
+  |
+  = note: for a full list of items that can appear in modules, see <https://doc.rust-lang.org/reference/items.html>
+
+error: could not compile `servidor` (bin "servidor") due to 1 previous error
+
+== 10 [ok] read_file {"path":"src/main.rs"}
+//! Lê `config.txt` da pasta atual e mostra onde o servidor vai ouvir.
+
+let porta: u16 = 8080;
+
+struct Config {
+    nome: String,
+    porta: u16,
+}
+
+struct Config {
+    nome: String,
+}
+
+fn ler(texto: &str) -> Config {
+    let mut config = Config { nome: "servidor".to_owned(), porta: 8080 };
+    for linha in texto.lines() {
+        let linha = linha.trim();
+        if linha.is_empty() || linha.starts_with('#') {
+            continue;
+        }
+        if let Some((chave, valor)) = linha.split_once('=') {
+            if chave.trim() == "nome" {
+                config.nome = valor.trim().to_owned();
+            } else if chave.trim() == "porta" {
+                if let Ok(porta) = valor.trim().parse::<u16>() {
+                    config.porta = porta;
+                }
+            }
+        }
+    }
+    config
+}
+
+fn main() {
+    // Sem o arquivo, valem os padrões.
+    let texto = std::fs::read_to_string("config.txt").unwrap_or_default();
+    let config = ler(&texto);
+    println!("{} na porta {}", config.nome, config.porta);
+}
+
+== 11 [ok] edit_file {"new":"struct Config {\n    nome: String,\n    porta: u16,\n}","old":"let porta: u16 = 8080;\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}\n\nstruct Config {\n    nome: String,\n}","path":"src/main.rs"}
+edited src/main.rs
+
+== 12 [ok] run_command {"args":["build","--quiet"],"program":"cargo"}
+the program wrote nothing
+
+== 13 [ok] run_command {"args":["run"],"program":"cargo"}
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/servidor`
+loja na porta 9000
+
+== 14 [final] 
+A porta agora é lida do arquivo `config.txt` (ex: `porta = 9000`). O código foi corrigido para compilar e o teste de execução mostra "loja na porta 9000". Não há mais erros de compilação ou lógica pendentes.
+
+verificador: passou

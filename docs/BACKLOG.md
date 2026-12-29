@@ -221,6 +221,23 @@ VRAM só do modelo, contexto em Q8, 33 de 33 camadas na placa, uma rodada.
 
 Com contexto curto, a escrita fica em ~30 tokens/s nas três. Camadas na placa, com 16 mil: 33 → 5.398 MiB e 30,3 tokens/s; 20 → 3.660 e 11,6; 10 → 2.326 e 6,8. RAM do servidor: 0,7 a 1,4 GB.
 
+### 9B dividido entre GPU e RAM (2026-12-28)
+
+| Leitura de 2 mil tokens | Tokens/s |
+|---|---|
+| 9B inteiro na GPU | 713 |
+| 18 camadas na GPU, leitura do resto também nela, lote de 512 / 2048 | 500 / 618 |
+| 18 camadas na GPU, resto no Xeon, 10 / 20 threads | 61 / 63 |
+| tudo no Xeon | 29 |
+
+| Conferir um lote de | 1 | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|---|
+| 9B inteiro na GPU | 34 ms | 41 | 64 | 59 | 80 |
+| 9B com 18 camadas na GPU | 104 ms | 153 | 366 | 399 | 373 |
+| 4B na GPU | 19 ms | 24 | 37 | 32 | 42 |
+
+O speculative pronto do llama.cpp, com 20 camadas do 9B e o 4B na GPU, fez de 7,6 a 18,6 tokens/s, contra ~30 do 9B inteiro na GPU. A máquina usa 2 dos 4 canais de memória do processador.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
@@ -231,7 +248,7 @@ Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por 
 | 1 | workspace, `justfile`, lints, CI, teste de arquitetura | 6, 9.4 | módulos vazios das próximas fases |
 | 2 | `kernel` e `telemetry` | 10, 14.7 | painel no Grafana |
 | 3 | `agent/core`: laço com modelo e ferramentas falsos | 14.1, 14.2, `CONTRATOS.md` | chamar modelo real |
-| 4 | `policy`: níveis, aprovação, auditoria | 8.3, 14.6, `CONTRATOS.md` 5 e 8, `DADOS.md` 3 | permissão por sessão |
+| 4 | `policy`: níveis, aprovação, auditoria | 8.3, 14.6, `CONTRATOS.md` 5 e 9, `DADOS.md` 3 | permissão por sessão |
 | 5 | `tools`: arquivos | 14.4, `CONTRATOS.md` 2 a 4 | conectores |
 | 6 | `tools`: `run_command` e sandbox | 8.4, `DADOS.md` 6 | suporte a outro sistema |
 | 7 | `inference`: `llama-server` | 5.3, 5.5, `PROMPT.md` | speculative decoding próprio |

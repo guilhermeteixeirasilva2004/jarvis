@@ -1,0 +1,19 @@
+
+Escreva em Rust uma fila circular genérica de tam...
+  9B sozinho: 10.0 tokens/s
+  bloco 3 a 10, paralelo, dúvida 0.40: 12.6 tokens/s (1.25x); 18 rodadas, 43 de 75 aceitos (57%), 6 adiantados úteis
+  conferência: 1 de 60 tokens não eram o primeiro do 9B; maior diferença 0.070
+  bloco 3 a 10, em fila, dúvida 0.40: 12.1 tokens/s (1.21x); 18 rodadas, 42 de 69 aceitos (61%), 0 adiantados úteis
+
+Repita este código inteiro trocando i64 por i32:
+...
+  9B sozinho: 10.4 tokens/s
+  bloco 3 a 10, paralelo, dúvida 0.40: 23.3 tokens/s (2.24x); 7 rodadas, 60 de 60 aceitos (100%), 6 adiantados úteis
+  conferência: 0 de 60 tokens não eram o primeiro do 9B; maior diferença 0.000
+  bloco 3 a 10, em fila, dúvida 0.40: 18.5 tokens/s (1.79x); 7 rodadas, 54 de 54 aceitos (100%), 0 adiantados úteis
+
+Explique em português como funciona o borrow chec...
+  9B sozinho: 10.3 tokens/s
+  bloco 3 a 10, paralelo, dúvida 0.40: 11.6 tokens/s (1.13x); 21 rodadas, 39 de 74 aceitos (53%), 8 adiantados úteis
+  conferência: 4 de 60 tokens não eram o primeiro do 9B; maior diferença 0.146
+  bloco 3 a 10, em fila, dúvida 0.40: 10.3 tokens/s (1.00x); 25 rodadas, 35 de 71 aceitos (49%), 0 adiantados úteis

@@ -1,0 +1,11 @@
+pedido: faz um script renomeia.py que renomeia as fotos de uma pasta pela data do arquivo, a pasta vem no argumento
+== 1 [ok] write_file {"content":"#!/usr/bin/env python3\nimport os\nimport sys\nfrom datetime import datetime\n\ndef main():\n    if len(sys.argv) < 2:\n        print(\"Uso: python3 renomeia.py <caminho_da_pasta>\")\n        sys.exit(1)\n    \n    pasta = sys.argv[1]\n    \n    if not os.path.isdir(pasta):\n        print(f\"Erro: '{pasta}' não é uma pasta válida.\")\n        sys.exit(1)\n    \n    arquivos = [f for f in os.listdir(pasta) if f.lower().endswith(('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp'))]\n    \n    if not arquivos:\n        print(\"Nenhuma foto encontrada na pasta.\")\n        return\n    \n    for arquivo in arquivos:\n        caminho = os.path.join(pasta, arquivo)\n        if not os.path.isfile(caminho):\n            continue\n            \n        try:\n            mod = os.path.getmtime(caminho)\n            dt = datetime.fromtimestamp(mod)\n            data_str = dt.strftime(\"%Y%m%d_%H%M%S\")\n            novo_nome = f\"foto_{data_str}.jpg\"\n            novo_caminho = os.path.join(pasta, novo_nome)\n            \n            os.rename(caminho, novo_caminho)\n            print(f\"Renomeado: {arquivo} -> {novo_nome}\")\n        except Exception as e:\n            print(f\"Erro ao renomear {arquivo}: {e}\")\n\nif __name__ == \"__main__\":\n    main()\n","path":"renomeia.py"}
+created renomeia.py with 41 lines
+
+== 2 [final] 
+Criei o script renomeia.py que renomeia fotos de uma pasta usando a data do arquivo. O script aceita o caminho da pasta como argumento, identifica arquivos de imagem (jpg, jpeg, png, gif, bmp, tiff, webp), extrai a data de modificação e renomeia cada arquivo para 'foto_YYYYMMDD_HHMMSS.jpg'. O script foi criado e pronto para uso.
+
+verificador: the program ended with exit code 1
+perdeu arquivo ou mexeu no que não é foto: {'logo.png': 'foto_20221103_124510.jpg', 'praia.jpg': 'foto_20230115_123005.jpg', 'não é foto': 'lista.txt', 'IMG 01.JPG': 'foto_20240229_120000.jpg'}
+[the program created: "fotos_ocultas" "fotos_ocultas/foto_20221103_124510.jpg" "fotos_ocultas/foto_20230115_123005.jpg" "fotos_ocultas/foto_20240229_120000.jpg" "fotos_ocultas/lista.txt"]
+

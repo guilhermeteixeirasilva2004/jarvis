@@ -1,0 +1,276 @@
+pedido: divide essa função sem mudar o comportamento
+== 1 [ok] read_file {"path":"src/lib.rs"}
+//! Relatório de vendas. Cada linha é `vendedor;produto;quantidade;preço`, com o
+//! preço em centavos.
+
+/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.
+pub fn relatorio(texto: &str) -> String {
+    let mut vendedores: Vec<(String, u64)> = Vec::new();
+    let mut produtos: Vec<(String, u64)> = Vec::new();
+    let mut total = 0;
+    let mut erradas = 0;
+    for linha in texto.lines() {
+        if linha.trim().is_empty() {
+            continue;
+        }
+        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();
+        if partes.len() != 4 {
+            erradas += 1;
+            continue;
+        }
+        let quantidade: u64 = match partes[2].parse() {
+            Ok(quantidade) => quantidade,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let preco: u64 = match partes[3].parse() {
+            Ok(preco) => preco,
+            Err(_) => {
+                erradas += 1;
+                continue;
+            }
+        };
+        let mut valor = quantidade * preco;
+        if quantidade >= 10 {
+            valor -= valor / 10;
+        }
+        total += valor;
+        let mut achou = false;
+        for vendedor in &mut vendedores {
+            if vendedor.0 == partes[0] {
+                vendedor.1 += valor;
+                achou = true;
+            }
+        }
+        if !achou {
+            vendedores.push((partes[0].to_owned(), valor));
+        }
+        let mut achou = false;
+        for produto in &mut produtos {
+            if produto.0 == partes[1] {
+                produto.1 += quantidade;
+                achou = true;
+            }
+        }
+        if !achou {
+            produtos.push((partes[1].to_owned(), quantidade));
+        }
+    }
+    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut saida = String::new();
+    saida.push_str(&format!("total: R$ {},{:02}\n", total / 100, total % 100));
+    saida.push_str("vendedores:\n");
+    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {
+        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };
+        saida.push_str(&format!(
+            "  {nome}: R$ {},{:02} (comissão R$ {},{:02})\n",
+            valor / 100,
+            valor % 100,
+            comissao / 100,
+            comissao % 100
+        ));
+    }
+    saida.push_str("mais vendidos:\n");
+    for (nome, quantidade) in produtos.iter().take(3) {
+        saida.push_str(&format!("  {nome}: {quantidade}\n"));
+    }
+    if erradas > 0 {
+        saida.push_str(&format!("linhas ignoradas: {erradas}\n"));
+    }
+    saida
+}
+
+== 2 [ok] read_file {"path":"Cargo.toml"}
+[package]
+name = "vendas"
+version = "0.1.0"
+edition = "2024"
+
+== 3 [ok] edit_file {"all":false,"new":"/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.\npub fn relatorio(texto: &str) -> String {\n    let mut vendedores: Vec<(String, u64)> = Vec::new();\n    let mut produtos: Vec<(String, u64)> = Vec::new();\n    let mut total = 0;\n    let mut erradas = 0;\n    \n    for linha in texto.lines() {\n        if linha.trim().is_empty() {\n            continue;\n        }\n        \n        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();\n        if partes.len() != 4 {\n            erradas += 1;\n            continue;\n        }\n        \n        let (quantidade, preco) = parse_linha(partes[2], partes[3])\n            .map_err(|_| ())\n            .ok();\n        \n        let mut valor = calcular_valor(quantidade, preco);\n        total += valor;\n        \n        atualizar_vendedor(&mut vendedores, partes[0], valor);\n        atualizar_produto(&mut produtos, partes[1], quantidade);\n    }\n    \n    ordenar_e_formatar(&vendedores, &produtos, total, erradas)\n}\n\n/// Tenta converter quantidade e preço para u64.\nfn parse_linha(quantidade_str: &str, preco_str: &str) -> Result<(u64, u64), ()> {\n    let quantidade = quantidade_str.parse().map_err(|_| ())?;\n    let preco = preco_str.parse().map_err(|_| ())?;\n    Ok((quantidade, preco))\n}\n\n/// Aplica desconto de 10% se quantidade >= 10.\nfn calcular_valor(quantidade: u64, preco: u64) -> u64 {\n    let mut valor = quantidade * preco;\n    if quantidade >= 10 {\n        valor -= valor / 10;\n    }\n    valor\n}\n\n/// Atualiza ou insere um vendedor no vetor.\nfn atualizar_vendedor(vendedores: &mut Vec<(String, u64)>, nome: &str, valor: u64) {\n    let mut achou = false;\n    for vendedor in vendedores {\n        if vendedor.0 == nome {\n            vendedor.1 += valor;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        vendedores.push((nome.to_owned(), valor));\n    }\n}\n\n/// Atualiza ou insere um produto no vetor.\nfn atualizar_produto(produtos: &mut Vec<(String, u64)>, nome: &str, quantidade: u64) {\n    let mut achou = false;\n    for produto in produtos {\n        if produto.0 == nome {\n            produto.1 += quantidade;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        produtos.push((nome.to_owned(), quantidade));\n    }\n}\n\n/// Ordena vendedores e produtos, e monta a string de saída.\nfn ordenar_e_formatar(\n    vendedores: &[(String, u64)],\n    produtos: &[(String, u64)],\n    total: u64,\n    erradas: u64,\n) -> String {\n    let mut vendedores = vendedores.clone();\n    let mut produtos = produtos.clone();\n    \n    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    \n    let mut saida = String::new();\n    saida.push_str(&format!(\"total: R$ {},{:02}\\n\", total / 100, total % 100));\n    saida.push_str(\"vendedores:\\n\");\n    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n        saida.push_str(&format!(\n            \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n            valor / 100,\n            valor % 100,\n            comissao / 100,\n            comissao % 100\n        ));\n    }\n    saida.push_str(\"mais vendidos:\\n\");\n    for (nome, quantidade) in produtos.iter().take(3) {\n        saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n    }\n    if erradas > 0 {\n        saida.push_str(&format!(\"linhas ignoradas: {erradas}\\n\"));\n    }\n    saida\n}","old":"/// Monta o relatório do dia. Linhas erradas são contadas e ignoradas.\npub fn relatorio(texto: &str) -> String {\n    let mut vendedores: Vec<(String, u64)> = Vec::new();\n    let mut produtos: Vec<(String, u64)> = Vec::new();\n    let mut total = 0;\n    let mut erradas = 0;\n    for linha in texto.lines() {\n        if linha.trim().is_empty() {\n            continue;\n        }\n        let partes: Vec<&str> = linha.split(';').map(str::trim).collect();\n        if partes.len() != 4 {\n            erradas += 1;\n            continue;\n        }\n        let quantidade: u64 = match partes[2].parse() {\n            Ok(quantidade) => quantidade,\n            Err(_) => {\n                erradas += 1;\n                continue;\n            }\n        };\n        let preco: u64 = match partes[3].parse() {\n            Ok(preco) => preco,\n            Err(_) => {\n                erradas += 1;\n                continue;\n            }\n        };\n        let mut valor = quantidade * preco;\n        if quantidade >= 10 {\n            valor -= valor / 10;\n        }\n        total += valor;\n        let mut achou = false;\n        for vendedor in &mut vendedores {\n            if vendedor.0 == partes[0] {\n                vendedor.1 += valor;\n                achou = true;\n            }\n        }\n        if !achou {\n            vendedores.push((partes[0].to_owned(), valor));\n        }\n        let mut achou = false;\n        for produto in &mut produtos {\n            if produto.0 == partes[1] {\n                produto.1 += quantidade;\n                achou = true;\n            }\n        }\n        if !achou {\n            produtos.push((partes[1].to_owned(), quantidade));\n        }\n    }\n    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    let mut saida = String::new();\n    saida.push_str(&format!(\"total: R$ {},{:02}\\n\", total / 100, total % 100));\n    saida.push_str(\"vendedores:\\n\");\n    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n        saida.push_str(&format!(\n            \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n            valor / 100,\n            valor % 100,\n            comissao / 100,\n            comissao % 100\n        ));\n    }\n    saida.push_str(\"mais vendidos:\\n\");\n    for (nome, quantidade) in produtos.iter().take(3) {\n        saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n    }\n    if erradas > 0 {\n        saida.push_str(&format!(\"linhas ignoradas: {erradas}\\n\"));\n    }\n    saida\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 4 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling vendas v0.1.0 (<jarvis>/target/evals/E09-3/projeto)
+error[E0308]: mismatched types
+  --> src/lib.rs:22:13
+   |
+22 |           let (quantidade, preco) = parse_linha(partes[2], partes[3])
+   |  _____________^^^^^^^^^^^^^^^^^^^___-
+   | |             |
+   | |             expected `Option<(u64, u64)>`, found `(_, _)`
+23 | |             .map_err(|_| ())
+24 | |             .ok();
+   | |_________________- this expression has type `Option<(u64, u64)>`
+   |
+   = note: expected enum `Option<(u64, u64)>`
+             found tuple `(_, _)`
+help: try wrapping the pattern in `Some`
+   |
+22 |         let Some((quantidade, preco)) = parse_linha(partes[2], partes[3])
+   |             +++++                   +
+
+error[E0382]: borrow of moved value: `vendedores`
+  --> src/lib.rs:63:9
+   |
+53 | fn atualizar_vendedor(vendedores: &mut Vec<(String, u64)>, nome: &str, valor: u64) {
+   |                       ---------- move occurs because `vendedores` has type `&mut Vec<(String, u64)>`, which does not implement the `Copy` trait
+54 |     let mut achou = false;
+55 |     for vendedor in vendedores {
+   |                     ---------- `vendedores` moved due to this implicit call to `.into_iter()`
+...
+63 |         vendedores.push((nome.to_owned(), valor));
+   |         ^^^^^^^^^^ value borrowed here after move
+   |
+note: the `for` loop is desugared into a call to `std::iter::IntoIterator::into_iter`, which takes ownership of the receiver `self`, which moves `vendedores`
+  --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/iter/traits/collect.rs:283:0
+help: consider creating a fresh reborrow of `vendedores` here
+   |
+55 |     for vendedor in &mut *vendedores {
+   |                     ++++++
+
+error[E0382]: borrow of moved value: `produtos`
+  --> src/lib.rs:78:9
+   |
+68 | fn atualizar_produto(produtos: &mut Vec<(String, u64)>, nome: &str, quantidade: u64) {
+   |                      -------- move occurs because `produtos` has type `&mut Vec<(String, u64)>`, which does not implement the `Copy` trait
+69 |     let mut achou = false;
+70 |     for produto in produtos {
+   |                    -------- `produtos` moved due to this implicit call to `.into_iter()`
+...
+78 |         produtos.push((nome.to_owned(), quantidade));
+   |         ^^^^^^^^ value borrowed here after move
+   |
+note: the `for` loop is desugared into a call to `std::iter::IntoIterator::into_iter`, which takes ownership of the receiver `self`, which moves `produtos`
+  --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/iter/traits/collect.rs:283:0
+help: consider creating a fresh reborrow of `produtos` here
+   |
+70 |     for produto in &mut *produtos {
+   |                    ++++++
+
+warning: variable does not need to be mutable
+  --> src/lib.rs:89:13
+   |
+89 |     let mut vendedores = vendedores.clone();
+   |         ----^^^^^^^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> src/lib.rs:90:13
+   |
+90 |     let mut produtos = produtos.clone();
+   |         ----^^^^^^^^
+   |         |
+   |         help: remove this `mut`
+
+error[E0596]: cannot borrow `*vendedores` as mutable, as it is behind a `&` reference
+  --> src/lib.rs:92:5
+   |
+92 |     vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+   |     ^^^^^^^^^^ `vendedores` is a `&` reference, so it cannot be borrowed as mutable
+   |
+help: `[(String, u64)]` doesn't implement `Clone`, so this call clones the reference `&[(String, u64)]`
+  --> src/lib.rs:89:37
+   |
+89 |     let mut vendedores = vendedores.clone();
+   |                                     ^^^^^^^
+help: consider specifying this binding's type
+   |
+89 |     let mut vendedores: &mut [(String, u64)] = vendedores.clone();
+   |                       ++++++++++++++++++++++
+
+error[E0596]: cannot borrow `*produtos` as mutable, as it is behind a `&` reference
+  --> src/lib.rs:93:5
+   |
+93 |     produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+   |     ^^^^^^^^ `produtos` is a `&` reference, so it cannot be borrowed as mutable
+   |
+help: `[(String, u64)]` doesn't implement `Clone`, so this call clones the reference `&[(String, u64)]`
+  --> src/lib.rs:90:33
+   |
+90 |     let mut produtos = produtos.clone();
+   |                                 ^^^^^^^
+help: consider specifying this binding's type
+   |
+90 |     let mut produtos: &mut [(String, u64)] = produtos.clone();
+   |                     ++++++++++++++++++++++
+
+Some errors have detailed explanations: E0308, E0382, E0596.
+For more information about an error, try `rustc --explain E0308`.
+warning: `vendas` (lib) generated 2 warnings (1 duplicate)
+error: could not compile `vendas` (lib) due to 5 previous errors; 2 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `vendas` (lib test) generated 2 warnings (1 duplicate)
+error: could not compile `vendas` (lib test) due to 5 previous errors; 2 warnings emitted
+[the program created: "Cargo.lock"]
+
+== 5 [ok] edit_file {"all":false,"new":"/// Tenta converter quantidade e preço para u64.\nfn parse_linha(quantidade_str: &str, preco_str: &str) -> Result<(u64, u64), ()> {\n    let quantidade = quantidade_str.parse().map_err(|_| ())?;\n    let preco = preco_str.parse().map_err(|_| ())?;\n    Ok((quantidade, preco))\n}\n\n/// Aplica desconto de 10% se quantidade >= 10.\nfn calcular_valor(quantidade: u64, preco: u64) -> u64 {\n    let mut valor = quantidade * preco;\n    if quantidade >= 10 {\n        valor -= valor / 10;\n    }\n    valor\n}\n\n/// Atualiza ou insere um vendedor no vetor.\nfn atualizar_vendedor(vendedores: &mut Vec<(String, u64)>, nome: &str, valor: u64) {\n    let mut achou = false;\n    for vendedor in &mut *vendedores {\n        if vendedor.0 == nome {\n            vendedor.1 += valor;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        vendedores.push((nome.to_owned(), valor));\n    }\n}\n\n/// Atualiza ou insere um produto no vetor.\nfn atualizar_produto(produtos: &mut Vec<(String, u64)>, nome: &str, quantidade: u64) {\n    let mut achou = false;\n    for produto in &mut *produtos {\n        if produto.0 == nome {\n            produto.1 += quantidade;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        produtos.push((nome.to_owned(), quantidade));\n    }\n}\n\n/// Ordena vendedores e produtos, e monta a string de saída.\nfn ordenar_e_formatar(\n    vendedores: &[(String, u64)],\n    produtos: &[(String, u64)],\n    total: u64,\n    erradas: u64,\n) -> String {\n    let mut vendedores: Vec<(String, u64)> = vendedores.to_vec();\n    let mut produtos: Vec<(String, u64)> = produtos.to_vec();\n    \n    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    \n    let mut saida = String::new();\n    saida.push_str(&format!(\"total: R$ {},{:02}\\n\", total / 100, total % 100));\n    saida.push_str(\"vendedores:\\n\");\n    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n        saida.push_str(&format!(\n            \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n            valor / 100,\n            valor % 100,\n            comissao / 100,\n            comissao % 100\n        ));\n    }\n    saida.push_str(\"mais vendidos:\\n\");\n    for (nome, quantidade) in produtos.iter().take(3) {\n        saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n    }\n    if erradas > 0 {\n        saida.push_str(&format!(\"linhas ignoradas: {erradas}\\n\"));\n    }\n    saida\n}","old":"/// Tenta converter quantidade e preço para u64.\nfn parse_linha(quantidade_str: &str, preco_str: &str) -> Result<(u64, u64), ()> {\n    let quantidade = quantidade_str.parse().map_err(|_| ())?;\n    let preco = preco_str.parse().map_err(|_| ())?;\n    Ok((quantidade, preco))\n}\n\n/// Aplica desconto de 10% se quantidade >= 10.\nfn calcular_valor(quantidade: u64, preco: u64) -> u64 {\n    let mut valor = quantidade * preco;\n    if quantidade >= 10 {\n        valor -= valor / 10;\n    }\n    valor\n}\n\n/// Atualiza ou insere um vendedor no vetor.\nfn atualizar_vendedor(vendedores: &mut Vec<(String, u64)>, nome: &str, valor: u64) {\n    let mut achou = false;\n    for vendedor in vendedores {\n        if vendedor.0 == nome {\n            vendedor.1 += valor;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        vendedores.push((nome.to_owned(), valor));\n    }\n}\n\n/// Atualiza ou insere um produto no vetor.\nfn atualizar_produto(produtos: &mut Vec<(String, u64)>, nome: &str, quantidade: u64) {\n    let mut achou = false;\n    for produto in produtos {\n        if produto.0 == nome {\n            produto.1 += quantidade;\n            achou = true;\n            break;\n        }\n    }\n    if !achou {\n        produtos.push((nome.to_owned(), quantidade));\n    }\n}\n\n/// Ordena vendedores e produtos, e monta a string de saída.\nfn ordenar_e_formatar(\n    vendedores: &[(String, u64)],\n    produtos: &[(String, u64)],\n    total: u64,\n    erradas: u64,\n) -> String {\n    let mut vendedores = vendedores.clone();\n    let mut produtos = produtos.clone();\n    \n    vendedores.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    produtos.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));\n    \n    let mut saida = String::new();\n    saida.push_str(&format!(\"total: R$ {},{:02}\\n\", total / 100, total % 100));\n    saida.push_str(\"vendedores:\\n\");\n    for (posicao, (nome, valor)) in vendedores.iter().enumerate() {\n        let comissao = if posicao == 0 { valor / 10 } else { valor / 20 };\n        saida.push_str(&format!(\n            \"  {nome}: R$ {},{:02} (comissão R$ {},{:02})\\n\",\n            valor / 100,\n            valor % 100,\n            comissao / 100,\n            comissao % 100\n        ));\n    }\n    saida.push_str(\"mais vendidos:\\n\");\n    for (nome, quantidade) in produtos.iter().take(3) {\n        saida.push_str(&format!(\"  {nome}: {quantidade}\\n\"));\n    }\n    if erradas > 0 {\n        saida.push_str(&format!(\"linhas ignoradas: {erradas}\\n\"));\n    }\n    saida\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 6 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling vendas v0.1.0 (<jarvis>/target/evals/E09-3/projeto)
+error[E0308]: mismatched types
+  --> src/lib.rs:22:13
+   |
+22 |           let (quantidade, preco) = parse_linha(partes[2], partes[3])
+   |  _____________^^^^^^^^^^^^^^^^^^^___-
+   | |             |
+   | |             expected `Option<(u64, u64)>`, found `(_, _)`
+23 | |             .map_err(|_| ())
+24 | |             .ok();
+   | |_________________- this expression has type `Option<(u64, u64)>`
+   |
+   = note: expected enum `Option<(u64, u64)>`
+             found tuple `(_, _)`
+help: try wrapping the pattern in `Some`
+   |
+22 |         let Some((quantidade, preco)) = parse_linha(partes[2], partes[3])
+   |             +++++                   +
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `vendas` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `vendas` (lib test) due to 1 previous error
+
+== 7 [ok] edit_file {"new":"        let (quantidade, preco) = match parse_linha(partes[2], partes[3]) {\n            Ok(val) => val,\n            Err(_) => {\n                erradas += 1;\n                continue;\n            }\n        };\n        \n        let mut valor = calcular_valor(quantidade, preco);","old":"        let (quantidade, preco) = parse_linha(partes[2], partes[3])\n            .map_err(|_| ())\n            .ok();\n        \n        let mut valor = calcular_valor(quantidade, preco);","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 8 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling vendas v0.1.0 (<jarvis>/target/evals/E09-3/projeto)
+warning: variable does not need to be mutable
+  --> src/lib.rs:30:17
+   |
+30 |         let mut valor = calcular_valor(quantidade, preco);
+   |             ----^^^^^
+   |             |
+   |             help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vendas` (lib test) generated 1 warning (1 duplicate)
+warning: `vendas` (lib) generated 1 warning (run `cargo fix --lib -p vendas` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running unittests src/lib.rs (target/debug/build/vendas/c09a00c99fb3f8b6/out/vendas-c09a00c99fb3f8b6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vendas
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== 9 [final] 
+A função `relatorio` foi dividida em funções auxiliares: `parse_linha`, `calcular_valor`, `atualizar_vendedor`, `atualizar_produto` e `ordenar_e_formatar`. O código foi compilado com sucesso, embora existam avisos sobre variáveis desnecessariamente mutáveis. Não há testes no projeto para executar, mas a compilação confirma que a refatoração não introduziu erros de compilação.
+
+verificador: passou

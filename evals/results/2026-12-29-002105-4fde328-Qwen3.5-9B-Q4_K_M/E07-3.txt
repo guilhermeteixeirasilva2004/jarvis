@@ -1,0 +1,51 @@
+pedido: tira os unwrap e trata os erros
+== 1 [ok] read_file {"path":"src/lib.rs"}
+//! Lista de preços: uma linha por produto, como `café;1590`, em centavos.
+
+/// Soma de todos os preços.
+pub fn total(lista: &str) -> Result<u64, String> {
+    let mut soma = 0;
+    for linha in lista.lines() {
+        let (_, preco) = linha.split_once(';').unwrap();
+        soma += preco.trim().parse::<u64>().unwrap();
+    }
+    Ok(soma)
+}
+
+/// Nome do primeiro produto da lista.
+pub fn primeiro(lista: &str) -> Result<String, String> {
+    let linha = lista.lines().next().unwrap();
+    let (nome, _) = linha.split_once(';').unwrap();
+    Ok(nome.to_owned())
+}
+
+== 2 [ok] read_file {"path":"Cargo.toml"}
+[package]
+name = "precos"
+version = "0.1.0"
+edition = "2024"
+
+== 3 [ok] edit_file {"new":"/// Soma de todos os preços.\npub fn total(lista: &str) -> Result<u64, String> {\n    let mut soma = 0;\n    for linha in lista.lines() {\n        let (_, preco) = linha.split_once(';').ok_or_else(|| \"Formato inválido: esperado ';'\".to_string())?;\n        let preco: u64 = preco.trim().parse().map_err(|_| \"Preço inválido: esperado número inteiro\".to_string())?;\n        soma += preco;\n    }\n    Ok(soma)\n}\n\n/// Nome do primeiro produto da lista.\npub fn primeiro(lista: &str) -> Result<String, String> {\n    let linha = lista.lines().next().ok_or_else(|| \"Lista vazia\".to_string())?;\n    let (nome, _) = linha.split_once(';').ok_or_else(|| \"Formato inválido: esperado ';'\".to_string())?;\n    Ok(nome.to_owned())\n}","old":"/// Soma de todos os preços.\npub fn total(lista: &str) -> Result<u64, String> {\n    let mut soma = 0;\n    for linha in lista.lines() {\n        let (_, preco) = linha.split_once(';').unwrap();\n        soma += preco.trim().parse::<u64>().unwrap();\n    }\n    Ok(soma)\n}\n\n/// Nome do primeiro produto da lista.\npub fn primeiro(lista: &str) -> Result<String, String> {\n    let linha = lista.lines().next().unwrap();\n    let (nome, _) = linha.split_once(';').unwrap();\n    Ok(nome.to_owned())\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 4 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-3/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/build/precos/c295845b7d69b4c1/out/precos-c295845b7d69b4c1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests precos
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[the program created: "Cargo.lock"]
+
+== 5 [final] 
+Substituí os chamadas `unwrap()` em `src/lib.rs` por verificações de erro usando `ok_or_else()` e `map_err()`, retornando mensagens descritivas quando ocorrem falhas. A compilação com `cargo test` foi executada e concluída com sucesso, confirmando que o código está válido. O projeto agora lida corretamente com entradas inválidas, como linhas sem separador ou preços não numéricos.
+
+verificador: passou

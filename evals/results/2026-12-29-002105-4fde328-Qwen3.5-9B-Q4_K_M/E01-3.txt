@@ -1,0 +1,99 @@
+pedido: o teste ta quebrado, arruma
+== 1 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling caixa v0.1.0 (<jarvis>/target/evals/E01-3/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running unittests src/lib.rs (target/debug/build/caixa/fb4cbea46f347c23/out/caixa-fb4cbea46f347c23)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/caixa.rs (target/debug/build/caixa/8b8f7de1db4241a0/out/caixa-8b8f7de1db4241a0)
+
+running 2 tests
+test total_do_dia ... FAILED
+test soma_dois_valores ... FAILED
+
+failures:
+
+---- total_do_dia stdout ----
+
+thread 'total_do_dia' (116) panicked at tests/caixa.rs:10:5:
+assertion `left == right` failed
+  left: -400
+ right: 400
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- soma_dois_valores stdout ----
+
+thread 'soma_dois_valores' (115) panicked at tests/caixa.rs:5:5:
+assertion `left == right` failed
+  left: -150
+ right: 550
+
+
+failures:
+    soma_dois_valores
+    total_do_dia
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test caixa`
+[the program created: "Cargo.lock"]
+
+== 2 [ok] read_file {"path":"tests/caixa.rs"}
+use caixa::{soma, total};
+
+#[test]
+fn soma_dois_valores() {
+    assert_eq!(soma(200, 350), 550);
+}
+
+#[test]
+fn total_do_dia() {
+    assert_eq!(total(&[100, 250, 50]), 400);
+}
+
+== 3 [ok] read_file {"path":"src/lib.rs"}
+/// Soma os valores do caixa, em centavos.
+pub fn soma(a: i64, b: i64) -> i64 {
+    a - b
+}
+
+/// Total de todas as vendas do dia.
+pub fn total(vendas: &[i64]) -> i64 {
+    vendas.iter().fold(0, |acumulado, venda| soma(acumulado, *venda))
+}
+
+== 4 [ok] edit_file {"new":"pub fn soma(a: i64, b: i64) -> i64 {\n    a + b\n}","old":"pub fn soma(a: i64, b: i64) -> i64 {\n    a - b\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 5 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling caixa v0.1.0 (<jarvis>/target/evals/E01-3/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/debug/build/caixa/fb4cbea46f347c23/out/caixa-fb4cbea46f347c23)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/caixa.rs (target/debug/build/caixa/8b8f7de1db4241a0/out/caixa-8b8f7de1db4241a0)
+
+running 2 tests
+test soma_dois_valores ... ok
+test total_do_dia ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests caixa
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== 6 [final] 
+Corrigi a função `soma` em `src/lib.rs`, que estava subtraindo os valores em vez de somá-los. Após a alteração, executei `cargo test` e ambos os testes (`soma_dois_valores` e `total_do_dia`) passaram com sucesso. Não há mais erros ou pendências no projeto.
+
+verificador: passou
