@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-memory-adapters"
+name = "nexus-memory-adapters"
 description = "Notas em SQLite, com busca textual"
 version.workspace = true
 edition.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-jarvis-kernel.workspace = true
-jarvis-memory-core.workspace = true
+nexus-kernel.workspace = true
+nexus-memory-core.workspace = true
 metrics.workspace = true
 rusqlite.workspace = true
 

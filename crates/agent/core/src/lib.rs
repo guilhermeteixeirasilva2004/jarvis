@@ -11,10 +11,10 @@ mod run;
 
 pub use action::{Action, Arguments, InvalidReply, ProposedAction};
 pub use context::{ContextBudget, PROMPT_VERSION};
-pub use outcome::{Execution, Flow, StopReason, ToolOutcome, ToolStatus};
+pub use outcome::{Execution, Flow, StopReason, ToolOutcome, ToolStatus, Work};
 pub use ports::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelOutput, ModelReply,
     ModelRequest, ModelRole, Randomness, SessionStore, StoreError, ToolExecutor, ToolSpec, Usage,
 };
 pub use record::{PastTask, StepRecord, StepStatus, TaskRecord};
-pub use run::{Agent, Limits, Ports, RequestTooLarge, TaskInput, TaskReport};
+pub use run::{Agent, Limits, Ports, RequestTooLarge, TaskInput, TaskReport, UNTESTED_ANSWER};

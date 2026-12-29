@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use jarvis_agent_adapters::{SESSIONS_SCHEMA, SqliteSessionStore};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{FEEDBACK_SCHEMA, SESSIONS_SCHEMA, SqliteSessionStore};
+use nexus_agent_core::{
     Action, PROMPT_VERSION, ProposedAction, StepRecord, StepStatus, TaskRecord, Usage,
 };
-use jarvis_kernel::{ActionId, SessionId, TaskId, Timestamp};
+use nexus_kernel::{ActionId, SessionId, TaskId, Timestamp};
 use rusqlite::Connection;
 
 const START: Timestamp = Timestamp::from_millis(1_798_416_000_000);
@@ -52,6 +52,7 @@ impl Database {
         let _ = fs::remove_file(&path);
         let database = Self(path);
         database.sql(SESSIONS_SCHEMA);
+        database.sql(FEEDBACK_SCHEMA);
         database
             .store()
             .create_session(Self::session(), "/p", START)

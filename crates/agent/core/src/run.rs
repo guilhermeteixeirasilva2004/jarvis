@@ -4,17 +4,21 @@
 use std::ops::ControlFlow;
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Clock, SessionId, TaskId};
+use nexus_kernel::{ActionId, Clock, SessionId, TaskId};
 
 use crate::context::{self, Opening, Turn};
 use crate::{
     Action, CallLimits, CancelToken, ContextBudget, Flow, InvalidReply, ModelError, ModelGateway,
     ModelOutput, ModelReply, ModelRequest, ModelRole, PROMPT_VERSION, ProposedAction, Randomness,
     SessionStore, StepRecord, StepStatus, StopReason, TaskRecord, ToolExecutor, ToolOutcome, Usage,
+    Work,
 };
 
 /// A mesma ação, tantas vezes sem nada de novo, encerra a tarefa.
 const MAX_REPEATS: u32 = 3;
+
+/// Começo do passo salvo quando a resposta volta para ser testada.
+pub const UNTESTED_ANSWER: &str = "not tested";
 
 #[derive(Clone, Copy)]
 pub struct Ports<'a> {
@@ -57,12 +61,16 @@ pub struct TaskReport {
     pub steps: u32,
     /// Presente só quando o motivo é `Completed`.
     pub answer: Option<String>,
+    /// Mudou código e não rodou nada depois da última mudança.
+    pub untested: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct TaskInput<'a> {
     pub session: SessionId,
     pub request: &'a str,
+    /// Data, modelo e computador. Entram como dado.
+    pub facts: &'a str,
     /// O que há no projeto. Entra como dado.
     pub project: &'a str,
     /// Notas de memória. Entram como dados, nunca como instruções.
@@ -101,6 +109,8 @@ impl Agent<'_> {
             history: History::default(),
             turns: Vec::new(),
             answer: None,
+            untested: false,
+            asked_to_test: false,
         };
         let record = TaskRecord {
             id: task,
@@ -193,6 +203,9 @@ struct Run<'a> {
     history: History,
     turns: Vec<Turn>,
     answer: Option<String>,
+    untested: bool,
+    /// Só cobra uma vez: insistir gastaria os passos de quem não tem como testar.
+    asked_to_test: bool,
 }
 
 /// Medidas do passo em andamento.
@@ -297,6 +310,11 @@ impl Run<'_> {
             self.agent.ports.tools.execute(&action, self.call_limits())
         };
         self.waited_for_user += execution.waited_for_user;
+        // Quem demorou a responder foi a pessoa, não a ferramenta.
+        let meter = StepMeter {
+            started: meter.started + execution.waited_for_user,
+            ..meter
+        };
         let outcome = execution.outcome;
         let proposal = action.proposal.clone();
         let status = StepStatus::Tool(outcome.status());
@@ -312,6 +330,12 @@ impl Run<'_> {
             Flow::Continue => {}
             Flow::StoppedByUser => return ControlFlow::Break(StopReason::Denied),
             Flow::Halt => return ControlFlow::Break(StopReason::InternalError),
+        }
+
+        match execution.work {
+            Work::ChangedCode => self.untested = true,
+            Work::RanProgram => self.untested = false,
+            Work::Other => {}
         }
 
         let same_result = self.history.record(&proposal, &outcome);
@@ -331,6 +355,15 @@ impl Run<'_> {
     }
 
     fn answer(&mut self, text: String, meter: StepMeter) -> ControlFlow<StopReason> {
+        let has_steps_left = self.step < self.agent.limits.max_steps;
+        if self.untested && !self.asked_to_test && has_steps_left {
+            self.asked_to_test = true;
+            metrics::counter!("nexus_untested_answers_total").increment(1);
+            let content = format!("{UNTESTED_ANSWER}: {text}");
+            self.save(None, StepStatus::Rejected, content, None, meter)?;
+            self.turns.push(Turn::Untested { answer: text });
+            return ControlFlow::Continue(());
+        }
         self.save(None, StepStatus::Final, text.clone(), None, meter)?;
         self.answer = Some(text);
         ControlFlow::Break(StopReason::Completed)
@@ -342,7 +375,7 @@ impl Run<'_> {
             InvalidReply::Malformed(_) => "malformed",
             InvalidReply::ToolName(_) => "tool_name",
         };
-        metrics::counter!("jarvis_repair_attempts_total", "reason" => label).increment(1);
+        metrics::counter!("nexus_repair_attempts_total", "reason" => label).increment(1);
         let reason = invalid.to_string();
         self.save(None, StepStatus::Rejected, reason.clone(), None, meter)?;
         self.turns.push(Turn::Rejected { reason });
@@ -447,14 +480,15 @@ impl Run<'_> {
         };
         let result = reason.as_str();
         let duration = ports.clock.monotonic().saturating_sub(self.started);
-        metrics::counter!("jarvis_tasks_total", "result" => result).increment(1);
-        metrics::histogram!("jarvis_task_steps", "result" => result).record(f64::from(self.step));
-        metrics::histogram!("jarvis_task_duration_seconds").record(duration.as_secs_f64());
+        metrics::counter!("nexus_tasks_total", "result" => result).increment(1);
+        metrics::histogram!("nexus_task_steps", "result" => result).record(f64::from(self.step));
+        metrics::histogram!("nexus_task_duration_seconds").record(duration.as_secs_f64());
         tracing::info!(result, steps = self.step, "task finished");
         TaskReport {
             task: self.task,
             reason,
             steps: self.step,
+            untested: self.untested,
             answer: self.answer.filter(|_| reason == StopReason::Completed),
         }
     }

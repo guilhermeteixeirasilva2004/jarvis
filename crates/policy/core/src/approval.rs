@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use jarvis_kernel::{Effect, Risk, ToolName};
+use nexus_kernel::{Effect, Risk, ToolName};
 
 /// A ação real, nunca a explicação do modelo sobre ela.
 #[derive(Debug, Clone, Copy)]
@@ -33,7 +33,7 @@ impl Undo {
             Self::NotNeeded
         } else if effects
             .iter()
-            .all(|effect| matches!(effect, Effect::SaveNote(_)))
+            .all(|effect| matches!(effect, Effect::SaveNote(_) | Effect::SaveUserNote(_)))
         {
             Self::DeleteNote
         } else if effects

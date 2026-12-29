@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-29T05:01:44.357Z",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "prompt": "v4",
+  "commit": "0bcf65f+",
+  "window_tokens": 49152,
+  "passed": 3,
+  "runs": [
+    {
+      "case": "S98",
+      "round": 1,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 3,
+      "input_tokens": 3975,
+      "output_tokens": 105,
+      "invalid_replies": 0,
+      "seconds": 6.5
+    },
+    {
+      "case": "S98",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5480,
+      "output_tokens": 119,
+      "invalid_replies": 0,
+      "seconds": 5.3
+    },
+    {
+      "case": "S98",
+      "round": 3,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 2,
+      "input_tokens": 2599,
+      "output_tokens": 95,
+      "invalid_replies": 0,
+      "seconds": 3.8
+    }
+  ]
+}

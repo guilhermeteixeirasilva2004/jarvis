@@ -1,9 +1,9 @@
-use std::io;
+use std::io::{self, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use jarvis_agent_core::CancelToken;
-use signal_hook::consts::SIGINT;
+use nexus_agent_core::CancelToken;
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
 /// Como o shell informa um programa encerrado por Ctrl+C.
@@ -21,21 +21,37 @@ struct State {
 }
 
 impl Interrupts {
-    /// Passa a receber o Ctrl+C deste processo, que deixa de encerrá-lo.
+    /// Passa a receber o Ctrl+C deste processo, que deixa de encerrá-lo. Um pedido
+    /// do sistema para encerrar sai de forma ordenada, desligando o modelo.
     pub fn listen() -> io::Result<Self> {
         let interrupts = Self::default();
-        let mut signals = Signals::new([SIGINT])?;
+        let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP])?;
         let pressed = interrupts.clone();
         thread::Builder::new()
             .name("interrupts".to_owned())
             .spawn(move || {
-                for _ in signals.forever() {
-                    if pressed.press() {
+                for signal in signals.forever() {
+                    if signal != SIGINT {
+                        pressed.leave();
+                    } else if pressed.press() {
                         std::process::exit(INTERRUPTED);
                     }
                 }
             })?;
         Ok(interrupts)
+    }
+
+    /// Encerra quando `pipe` fechar. A janela segura a outra ponta: se ela cair, o
+    /// sistema fecha, e o Nexus não fica ligado sozinho.
+    pub fn leave_when_closed(&self, mut pipe: impl Read + Send + 'static) -> io::Result<()> {
+        let interrupts = self.clone();
+        thread::Builder::new()
+            .name("window-gone".to_owned())
+            .spawn(move || {
+                let _ = io::copy(&mut pipe, &mut io::sink());
+                interrupts.leave();
+            })?;
+        Ok(())
     }
 
     /// Um Ctrl+C. `true` se a tarefa não para nem assim, e resta encerrar o
@@ -103,6 +119,20 @@ mod tests {
         assert!(interrupts.press());
         interrupts.end_task();
         assert!(!interrupts.press(), "sem tarefa, sai do jeito normal");
+    }
+
+    #[test]
+    fn a_closed_window_cancels_the_task_and_leaves() {
+        let interrupts = Interrupts::default();
+        let task = interrupts.begin_task();
+        let (window, pipe) = std::os::unix::net::UnixStream::pair().unwrap();
+        interrupts.leave_when_closed(pipe).unwrap();
+        assert!(!interrupts.is_leaving());
+        drop(window);
+        while !interrupts.is_leaving() {
+            thread::yield_now();
+        }
+        assert!(task.is_cancelled());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Clock, Effect, Risk, ToolName};
+use nexus_kernel::{ActionId, Clock, Effect, Risk, ToolName};
 
 use crate::audit::detail;
 use crate::{
@@ -75,7 +75,7 @@ impl<'a> Policy<'a> {
             Verdict::Unavailable => "unavailable",
         };
         metrics::counter!(
-            "jarvis_policy_decisions_total", "level" => risk.as_str(), "decision" => decision
+            "nexus_policy_decisions_total", "level" => risk.as_str(), "decision" => decision
         )
         .increment(1);
         tracing::info!(action_id = %action.id, risk = risk.as_str(), decision, "policy decision");
@@ -108,7 +108,7 @@ impl<'a> Policy<'a> {
                 };
                 let answer = self.prompt.ask(request, is_cancelled);
                 let waited = self.clock.monotonic().saturating_sub(started);
-                metrics::histogram!("jarvis_approval_wait_seconds", "level" => risk.as_str())
+                metrics::histogram!("nexus_approval_wait_seconds", "level" => risk.as_str())
                     .record(waited.as_secs_f64());
                 let verdict = match answer {
                     Answer::Yes => self.allow(action, risk, DecidedBy::User),
@@ -177,7 +177,7 @@ impl<'a> Policy<'a> {
         };
         self.audit.append(&event).inspect_err(|error| {
             self.locked.store(true, Ordering::Relaxed);
-            metrics::counter!("jarvis_audit_write_failures_total").increment(1);
+            metrics::counter!("nexus_audit_write_failures_total").increment(1);
             tracing::error!(%error, "audit failed; no further action will run");
         })
     }

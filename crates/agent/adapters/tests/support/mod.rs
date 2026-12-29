@@ -8,12 +8,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use jarvis_agent_adapters::{Live, LlamaServer, LlamaSettings, Retry};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{Live, LlamaServer, LlamaSettings, Retry};
+use nexus_agent_core::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelReply, ModelRequest,
     ModelRole, ToolSpec,
 };
-use jarvis_kernel::{Clock, Timestamp};
+use nexus_kernel::{Clock, Timestamp};
 
 pub enum Reply {
     Text(String),

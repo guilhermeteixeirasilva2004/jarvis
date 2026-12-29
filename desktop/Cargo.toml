@@ -1,13 +1,13 @@
 [package]
-name = "jarvis-desktop"
-description = "Janela do Jarvis: cliente fino do jarvisd"
+name = "nexus-desktop"
+description = "Janela do Nexus: cliente fino do nexusd"
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.101"
 license = "Apache-2.0"
 publish = false
 
-# Fora do projeto principal: o jarvisd não depende da janela nem das
+# Fora do projeto principal: o nexusd não depende da janela nem das
 # bibliotecas gráficas dela.
 [workspace]
 

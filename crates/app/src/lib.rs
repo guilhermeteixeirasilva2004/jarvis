@@ -1,4 +1,4 @@
-//! Composição dos módulos do Jarvis.
+//! Composição dos módulos do Nexus.
 
 mod bridges;
 pub mod chat;
@@ -6,10 +6,12 @@ pub mod config;
 mod conversation;
 pub mod database;
 pub mod desktop;
+pub mod environment;
 pub mod gpu;
 mod interrupts;
 pub mod memory;
 pub mod model_file;
+pub mod model_server;
 pub mod notes;
 pub mod paths;
 pub mod project;

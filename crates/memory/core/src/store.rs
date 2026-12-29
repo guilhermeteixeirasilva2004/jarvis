@@ -2,6 +2,8 @@ use crate::{NewNote, Note, NoteText};
 
 /// Quantas notas entram no contexto de um pedido.
 pub const MAX_IN_CONTEXT: u32 = 5;
+/// Fora as notas sobre o usuário, que servem para qualquer pedido.
+pub const MAX_ABOUT_USER: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("the notes could not be read or saved: {0}")]
@@ -18,6 +20,9 @@ pub trait MemoryStore {
     /// Da mais nova para a mais antiga.
     fn recent(&self, project: &str, limit: u32) -> Result<Vec<Note>, MemoryError>;
 
+    /// Só as globais, da mais nova para a mais antiga.
+    fn about_user(&self, limit: u32) -> Result<Vec<Note>, MemoryError>;
+
     /// Todas, de todos os projetos.
     fn list(&self) -> Result<Vec<Note>, MemoryError>;
 
@@ -28,27 +33,35 @@ pub trait MemoryStore {
     fn delete(&self, id: i64) -> Result<bool, MemoryError>;
 }
 
-/// Notas para um pedido: primeiro as que combinam com ele, depois as mais
+/// Notas para um pedido: as sobre o usuário, as que combinam com ele e as mais
 /// recentes. Só por palavras, "responda curto" quase nunca apareceria.
 pub fn relevant(
     store: &dyn MemoryStore,
     request: &str,
     project: &str,
 ) -> Result<Vec<Note>, MemoryError> {
-    let mut notes = store.search(request, project, MAX_IN_CONTEXT)?;
-    let matched = notes.len();
-    for note in store.recent(project, MAX_IN_CONTEXT)? {
-        if notes.iter().all(|kept| kept.id != note.id) {
-            notes.push(note);
+    let mut notes = store.about_user(MAX_ABOUT_USER)?;
+    let about_user = notes.len();
+    // As duas buscas também trazem notas globais; pedir a mais compensa as repetidas.
+    let wanted = MAX_IN_CONTEXT + MAX_ABOUT_USER;
+    let limit = about_user + usize::try_from(MAX_IN_CONTEXT).unwrap_or(usize::MAX);
+    let mut add = |found: Vec<Note>| {
+        for note in found {
+            if notes.len() < limit && notes.iter().all(|kept| kept.id != note.id) {
+                notes.push(note);
+            }
         }
-    }
-    notes.truncate(usize::try_from(MAX_IN_CONTEXT).unwrap_or(usize::MAX));
+        notes.len()
+    };
+    let matched = add(store.search(request, project, wanted)?) - about_user;
+    add(store.recent(project, wanted)?);
     let count = |how: &'static str, notes: usize| {
-        metrics::counter!("jarvis_memory_notes_used_total", "how" => how)
+        metrics::counter!("nexus_memory_notes_used_total", "how" => how)
             .increment(u64::try_from(notes).unwrap_or(u64::MAX));
     };
+    count("about_user", about_user);
     count("matched", matched);
-    count("recent", notes.len().saturating_sub(matched));
+    count("recent", notes.len() - about_user - matched);
     Ok(notes)
 }
 
@@ -57,6 +70,7 @@ mod tests {
     use super::*;
 
     struct Fixed {
+        about_user: Vec<i64>,
         found: Vec<i64>,
         recent: Vec<i64>,
     }
@@ -84,6 +98,9 @@ mod tests {
         fn recent(&self, _: &str, limit: u32) -> Result<Vec<Note>, MemoryError> {
             Ok(notes(&self.recent, limit))
         }
+        fn about_user(&self, limit: u32) -> Result<Vec<Note>, MemoryError> {
+            Ok(notes(&self.about_user, limit))
+        }
         fn list(&self) -> Result<Vec<Note>, MemoryError> {
             Ok(vec![])
         }
@@ -96,14 +113,24 @@ mod tests {
     }
 
     #[test]
-    fn matches_come_first_and_recent_notes_fill_up_to_five() {
-        for (found, recent, expected) in [
-            (vec![], vec![], vec![]),
-            (vec![], vec![9, 8], vec![9, 8]),
-            (vec![3, 1], vec![9, 3, 8, 7, 6], vec![3, 1, 9, 8, 7]),
-            (vec![1, 2, 3, 4, 5, 6], vec![9], vec![1, 2, 3, 4, 5]),
+    fn notes_about_the_user_always_come_and_five_others_join_them() {
+        for (about_user, found, recent, expected) in [
+            (vec![], vec![], vec![], vec![]),
+            (vec![], vec![], vec![9, 8], vec![9, 8]),
+            (vec![], vec![3, 1], vec![9, 3, 8, 7, 6], vec![3, 1, 9, 8, 7]),
+            (vec![], vec![1, 2, 3, 4, 5, 6], vec![9], vec![1, 2, 3, 4, 5]),
+            (
+                vec![20, 21],
+                vec![21, 1],
+                vec![20, 9, 8, 7, 6, 5],
+                vec![20, 21, 1, 9, 8, 7, 6],
+            ),
         ] {
-            let store = Fixed { found, recent };
+            let store = Fixed {
+                about_user,
+                found,
+                recent,
+            };
             let ids: Vec<i64> = relevant(&store, "x", "/p")
                 .unwrap()
                 .iter()

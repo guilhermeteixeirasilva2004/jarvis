@@ -1,17 +1,30 @@
 //! Uma mensagem JSON por linha, nos dois sentidos.
 
-use jarvis_policy_core::Answer;
+use nexus_policy_core::Answer;
 use serde::{Deserialize, Serialize};
 
-/// Muda quando uma interface antiga deixaria de entender o `jarvisd`.
+/// Muda quando uma interface antiga deixaria de entender o `nexusd`.
 pub const VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
-    /// Escolhe o projeto. Começa uma sessão nova.
+    /// Escolhe o projeto. Sem `session`, começa uma conversa nova.
     Open {
         project: String,
+        #[serde(default)]
+        session: Option<String>,
+    },
+    /// Pede as conversas deste projeto.
+    Sessions {},
+    /// Apaga uma conversa deste projeto.
+    DeleteSession {
+        session: String,
+    },
+    /// O resultado de uma tarefa desta conversa serviu?
+    Rate {
+        task: String,
+        helped: bool,
     },
     Ask {
         text: String,
@@ -25,7 +38,7 @@ pub enum Request {
     Undo {},
     /// Desfaz exatamente o que foi mostrado.
     ConfirmUndo {},
-    /// Encerra o `jarvisd`.
+    /// Encerra o `nexusd`.
     Quit {},
 }
 
@@ -65,6 +78,12 @@ pub enum Event<'a> {
         no_commands: Option<String>,
         /// Avisos sobre os servidores externos.
         notices: &'a [String],
+        session: String,
+        /// Os pedidos anteriores, quando a conversa foi retomada.
+        history: Vec<PastRequest>,
+    },
+    Sessions {
+        all: Vec<SessionItem>,
     },
     Started,
     /// Uma resposta do modelo começou; a tentativa anterior não vale mais.
@@ -104,8 +123,12 @@ pub enum Event<'a> {
         id: u64,
     },
     Finished {
+        /// Para dizer depois se serviu. `None` se não chegou a haver tarefa.
+        task: Option<String>,
         answer: Option<String>,
         stopped: Option<&'static str>,
+        /// Mudou código e não rodou nada depois.
+        untested: bool,
     },
     UndoPreview {
         title: String,
@@ -121,6 +144,20 @@ pub enum Event<'a> {
     Error {
         text: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PastRequest {
+    pub request: String,
+    /// `None` se a tarefa não chegou ao fim.
+    pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionItem {
+    pub id: String,
+    pub title: String,
+    pub last_used: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -1,6 +1,6 @@
 //! As duas últimas barreiras, dentro do `bwrap`: o Landlock limita as pastas e o
 //! seccomp, os pedidos ao kernel. As duas valem para quem as pede e para os
-//! filhos, sem volta. Por isso o Jarvis se executa de novo ali dentro, se
+//! filhos, sem volta. Por isso o Nexus se executa de novo ali dentro, se
 //! restringe e só então vira o programa pedido.
 
 use std::collections::BTreeMap;
@@ -93,15 +93,15 @@ const CLONE3: i64 = 435;
 /// programa não começou.
 pub fn run_confined(arguments: impl Iterator<Item = OsString>) -> ExitCode {
     let Some(order) = Order::parse(arguments) else {
-        eprintln!("jarvis: bad confine arguments");
+        eprintln!("nexus: bad confine arguments");
         return ExitCode::from(NOT_CONFINED);
     };
     if let Err(error) = restrict_files(&order).and_then(|()| restrict_calls()) {
-        eprintln!("jarvis: Landlock or seccomp is not available: {error}");
+        eprintln!("nexus: Landlock or seccomp is not available: {error}");
         return ExitCode::from(NOT_CONFINED);
     }
     let error = Command::new(&order.program).args(&order.args).exec();
-    eprintln!("jarvis: cannot run {}: {error}", order.program.display());
+    eprintln!("nexus: cannot run {}: {error}", order.program.display());
     ExitCode::from(NOT_FOUND)
 }
 

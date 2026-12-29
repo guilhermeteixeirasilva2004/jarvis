@@ -7,7 +7,7 @@ mod support {
 
 use std::time::Duration;
 
-use jarvis_policy_core::Answer;
+use nexus_policy_core::Answer;
 use support::terminal::{TIMEOUT, Terminal};
 
 #[test]

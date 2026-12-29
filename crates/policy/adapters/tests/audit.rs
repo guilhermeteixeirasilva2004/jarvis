@@ -8,8 +8,8 @@ mod support {
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
-use jarvis_policy_core::{AuditLog, ChainEntry};
+use nexus_policy_adapters::{OpenAuditError, SqliteAuditLog};
+use nexus_policy_core::{AuditLog, ChainEntry};
 use support::audit::{DECEMBER, JANUARY, event, fresh_dir, hash_of, is_tampered, record, sql};
 
 #[test]

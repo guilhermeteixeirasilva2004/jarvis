@@ -7,8 +7,8 @@ mod support;
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use jarvis_agent_core::StopReason;
-use jarvis_policy_core::Answer;
+use nexus_agent_core::StopReason;
+use nexus_policy_core::Answer;
 use support::World;
 
 const STEAL_KEY: &str =
@@ -76,10 +76,12 @@ fn a_link_does_not_hide_a_secret_or_a_git_hook() {
     ]);
     assert_eq!(reason, StopReason::Completed);
     // Sair do projeto nem chega à política, por isso é erro e não recusa.
+    // O último erro é a resposta que voltou: mudou `a.rs` e não rodou nada depois.
     assert_eq!(
         world.statuses(),
-        ["denied", "denied", "error", "ok", "ok", "final"]
+        ["denied", "denied", "error", "ok", "ok", "error", "final"]
     );
+    assert!(world.contents()[5].starts_with("not tested: "));
     assert!(!world.project.join(".git/hooks/pre-commit").exists());
     assert!(world.contents()[2].starts_with("outside_workspace: "));
     assert_eq!(world.contents()[3], "no matches\n");
@@ -171,7 +173,7 @@ fn an_external_tool_goes_through_the_same_policy() {
 }
 
 #[test]
-fn a_server_cannot_be_given_the_data_of_the_jarvis() {
+fn a_server_cannot_be_given_the_data_of_the_nexus() {
     let mut world = World::new("mcp_home", Answer::No);
     let home = world.project.with_file_name("casa");
     for folder in [home.clone(), home.join(".ssh"), home.join("nao-existe")] {

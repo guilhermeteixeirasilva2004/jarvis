@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use jarvis_memory_core::{MemoryError, MemoryStore, NewNote, Note, NoteText};
+use nexus_memory_core::{MemoryError, MemoryStore, NewNote, Note, NoteText};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Params, Row, params};
 
 /// Tabelas deste módulo: `docs/DADOS.md`, seção 2. Quem aplica é o `app`.
@@ -49,7 +49,7 @@ fn timed<T>(
 ) -> Result<T, MemoryError> {
     let started = Instant::now();
     let result = run();
-    metrics::histogram!("jarvis_db_query_duration_seconds", "operation" => operation)
+    metrics::histogram!("nexus_db_query_duration_seconds", "operation" => operation)
         .record(started.elapsed().as_secs_f64());
     result.map_err(failed)
 }
@@ -155,6 +155,15 @@ impl MemoryStore for SqliteMemoryStore {
                 "SELECT * FROM memory_notes WHERE project = ?1 OR project IS NULL
                  ORDER BY id DESC LIMIT ?2",
                 params![project, limit],
+            )
+        })
+    }
+
+    fn about_user(&self, limit: u32) -> Result<Vec<Note>, MemoryError> {
+        timed("user_notes", || {
+            self.notes(
+                "SELECT * FROM memory_notes WHERE project IS NULL ORDER BY id DESC LIMIT ?1",
+                [limit],
             )
         })
     }

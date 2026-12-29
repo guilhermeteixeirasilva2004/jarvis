@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use jarvis_kernel::{SessionId, TaskId, Timestamp, ToolName};
+use nexus_kernel::{SessionId, TaskId, Timestamp, ToolName};
 
 use crate::{Action, Execution, PastTask, ProposedAction, StepRecord, StopReason, TaskRecord};
 

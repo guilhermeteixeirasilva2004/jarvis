@@ -7,8 +7,8 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use jarvis_agent_adapters::{CheckError, Live};
-use jarvis_agent_core::{CancelToken, ModelError, ModelOutput, ProposedAction};
+use nexus_agent_adapters::{CheckError, Live};
+use nexus_agent_core::{CancelToken, ModelError, ModelOutput, ProposedAction};
 use support::{Client, FakeServer, Reply, answer, bad_request, props, unavailable};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -125,7 +125,7 @@ fn check_compares_model_and_window() {
     let mut client = Client::new(&server);
     let expected = Path::new("/m/certo.gguf");
     assert_eq!(client.server.check(expected).unwrap(), 32_768);
-    // Com pouca VRAM, o servidor abre com menos, e o Jarvis se adapta.
+    // Com pouca VRAM, o servidor abre com menos, e o Nexus se adapta.
     assert_eq!(client.server.check(expected).unwrap(), 16_384);
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::WrongModel { .. })));

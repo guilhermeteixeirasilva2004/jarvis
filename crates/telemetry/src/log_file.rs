@@ -4,15 +4,15 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use jarvis_kernel::{Clock, Date};
+use nexus_kernel::{Clock, Date};
 
 use crate::private_fs;
 
 const RETENTION_DAYS: u64 = 14;
-const PREFIX: &str = "jarvis-";
+const PREFIX: &str = "nexus-";
 const SUFFIX: &str = ".jsonl";
 
-/// Log com um arquivo por dia (UTC): `jarvis-AAAA-MM-DD.jsonl`.
+/// Log com um arquivo por dia (UTC): `nexus-AAAA-MM-DD.jsonl`.
 pub struct LogFile {
     dir: PathBuf,
     clock: Arc<dyn Clock>,

@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-tools-adapters"
+name = "nexus-tools-adapters"
 description = "Ferramentas de arquivos e comandos, presas ao projeto"
 version.workspace = true
 edition.workspace = true
@@ -10,8 +10,8 @@ publish.workspace = true
 [dependencies]
 cap-std.workspace = true
 ignore.workspace = true
-jarvis-kernel.workspace = true
-jarvis-tools-core.workspace = true
+nexus-kernel.workspace = true
+nexus-tools-core.workspace = true
 landlock.workspace = true
 seccompiler.workspace = true
 serde.workspace = true

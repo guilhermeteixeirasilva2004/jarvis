@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
+use nexus_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
+use nexus_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 

@@ -13,7 +13,7 @@ use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use jarvis_agent_core::CancelToken;
+use nexus_agent_core::CancelToken;
 use signal_hook::consts::SIGINT;
 use signal_hook::iterator::Signals;
 

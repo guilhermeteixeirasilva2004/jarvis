@@ -1,4 +1,4 @@
-//! `jarvisd notas`, com o binário de verdade.
+//! `nexusd notas`, com o binário de verdade.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ mod support {
 
         /// O que saiu, ou a mensagem de erro.
         pub fn notes_in(&self, directory: &Path, arguments: &[&str]) -> Result<String, String> {
-            let output = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+            let output = Command::new(env!("CARGO_BIN_EXE_nexusd"))
                 .arg("notas")
                 .args(arguments)
                 .current_dir(directory)

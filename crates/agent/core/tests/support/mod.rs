@@ -2,13 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use jarvis_agent_core::{
+use nexus_agent_core::{
     Action, Agent, CallLimits, CancelToken, ContextBudget, Execution, Flow, Limits, Message,
     ModelError, ModelGateway, ModelOutput, ModelReply, ModelRequest, PastTask, Ports, Randomness,
     RequestTooLarge, SessionStore, StepRecord, StepStatus, StopReason, StoreError, TaskInput,
-    TaskRecord, TaskReport, ToolExecutor, ToolOutcome, ToolSpec, Usage,
+    TaskRecord, TaskReport, ToolExecutor, ToolOutcome, ToolSpec, Usage, Work,
 };
-use jarvis_kernel::{Clock, ErrorCode, ManualClock, SessionId, TaskId, Timestamp, ToolError};
+use nexus_kernel::{Clock, ErrorCode, ManualClock, SessionId, TaskId, Timestamp, ToolError};
 
 type Reply = Result<ModelOutput, ModelError>;
 
@@ -67,6 +67,15 @@ pub struct FakeTools {
     pub error: Option<ErrorCode>,
     pub flow: Flow,
     pub waits: Duration,
+}
+
+/// `write_file` muda código e `run_command` roda algo.
+fn work(tool: &str) -> Work {
+    match tool {
+        "write_file" => Work::ChangedCode,
+        "run_command" => Work::RanProgram,
+        _ => Work::Other,
+    }
 }
 
 #[derive(Default)]
@@ -175,7 +184,7 @@ impl ToolExecutor for Timed<'_, FakeTools> {
         vec![]
     }
 
-    fn execute(&self, _: &Action, _: CallLimits<'_>) -> Execution {
+    fn execute(&self, action: &Action, _: CallLimits<'_>) -> Execution {
         let tools = self.0;
         tools.executed.set(tools.executed.get() + 1);
         self.1.advance(tools.waits);
@@ -194,6 +203,7 @@ impl ToolExecutor for Timed<'_, FakeTools> {
             },
             waited_for_user: tools.waits,
             flow: tools.flow,
+            work: work(action.proposal.tool.as_str()),
         }
     }
 }
@@ -244,6 +254,7 @@ impl World {
         let input = TaskInput {
             session,
             request,
+            facts: "",
             project: "",
             notes: &self.notes,
         };

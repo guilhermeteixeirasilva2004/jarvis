@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-use jarvis_kernel::Timestamp;
+use nexus_kernel::Timestamp;
 
 /// Apaga os arquivos de `dir` alterados antes de `cutoff`. Não entra em pastas
 /// nem segue links. Devolve quantos apagou.
@@ -28,7 +28,7 @@ mod tests {
 
     #[test]
     fn only_old_files_are_deleted() {
-        let dir = std::env::temp_dir().join(format!("jarvis-expire-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nexus-expire-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("pasta")).unwrap();
         for (name, seconds) in [("velho", 9), ("limite", 10), ("novo", 11)] {

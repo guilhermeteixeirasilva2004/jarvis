@@ -1,10 +1,10 @@
-//! `jarvisd desfazer`: volta a última ação do Jarvis no projeto da pasta atual.
+//! `nexusd desfazer`: volta a última ação do Nexus no projeto da pasta atual.
 
 use std::io::{self, BufRead, Write};
 use std::time::SystemTime;
 
-use jarvis_policy_core::escape_for_terminal;
-use jarvis_tools_adapters::{History, Problem, Summary, Undo, UndoStep, Workspace};
+use nexus_policy_core::escape_for_terminal;
+use nexus_tools_adapters::{History, Problem, Summary, Undo, UndoStep, Workspace};
 
 const MAX_SHOWN: usize = 30;
 
@@ -45,7 +45,7 @@ fn describe(action: &Undo, output: &mut dyn Write) -> io::Result<()> {
     if action.interrupted {
         writeln!(
             output,
-            "O Jarvis parou no meio dela. Tudo que mudou no projeto desde então vai voltar, \
+            "O Nexus parou no meio dela. Tudo que mudou no projeto desde então vai voltar, \
              inclusive o que você mudou."
         )?;
     }
@@ -71,7 +71,7 @@ fn list(steps: &[UndoStep], output: &mut dyn Write) -> io::Result<()> {
 pub(crate) const fn reason(problem: Problem) -> &'static str {
     match problem {
         Problem::ChangedLater => "mudou depois dessa ação",
-        Problem::Secret => "guarda segredos, e o Jarvis nunca copia o conteúdo",
+        Problem::Secret => "guarda segredos, e o Nexus nunca copia o conteúdo",
         Problem::LostCopy => "a cópia se perdeu",
         Problem::Failed => "não consegui mudar",
     }
@@ -107,7 +107,7 @@ pub fn changed(summary: &Summary) -> Option<String> {
     .collect();
     (!parts.is_empty()).then(|| {
         format!(
-            "     {} (para voltar, saia e rode: jarvisd desfazer)",
+            "     {} (para voltar, saia e rode: nexusd desfazer)",
             parts.join(", ")
         )
     })
@@ -128,7 +128,7 @@ mod tests {
         };
         assert_eq!(
             changed(&summary).unwrap(),
-            "     criou a\\u{1b}[2J, apagou 2 itens (para voltar, saia e rode: jarvisd desfazer)"
+            "     criou a\\u{1b}[2J, apagou 2 itens (para voltar, saia e rode: nexusd desfazer)"
         );
     }
 }

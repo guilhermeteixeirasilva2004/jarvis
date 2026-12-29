@@ -5,8 +5,8 @@ mod support {
     pub mod database;
 }
 
-use jarvis_agent_core::{PastTask, SessionStore, StepStatus, StopReason, ToolStatus};
-use jarvis_kernel::Timestamp;
+use nexus_agent_core::{PastTask, SessionStore, StepStatus, StopReason, ToolStatus};
+use nexus_kernel::Timestamp;
 use support::database::{Database, action, step, task};
 
 const START: Timestamp = Timestamp::from_millis(1_798_416_000_000);
@@ -131,27 +131,60 @@ fn failures_are_errors_and_not_silence() {
 }
 
 #[test]
-fn only_old_finished_tasks_are_deleted() {
+fn a_conversation_stays_until_the_user_deletes_it() {
     let database = Database::new("retention");
     let store = database.store();
-    let after = |days: u64| Timestamp::from_millis(START.as_millis() + days * 86_400_000);
-    for (id, finished) in [(1, Some(0)), (2, Some(10)), (3, None)] {
-        store.start_task(&task(id, "p")).unwrap();
-        store.append(&step(id, 1, StepStatus::Final)).unwrap();
-        if let Some(days) = finished {
-            store
-                .finish_task(task(id, "").id, StopReason::Completed, after(days))
-                .unwrap();
-        }
-    }
-    assert_eq!(store.delete_before(after(5)).unwrap(), 1);
-    assert_eq!(database.count("agent_tasks"), 2);
-    assert_eq!(database.count("agent_steps"), 2);
-    assert_eq!(database.count("agent_sessions"), 1);
+    let much_later = Timestamp::from_millis(START.as_millis() + 5_000 * 86_400_000);
+    let (session, empty) = (Database::session(), Database::other_session());
+    store.create_session(empty, "/p", START).unwrap();
+    store.start_task(&task(1, "p")).unwrap();
+    store.append(&step(1, 1, StepStatus::Final)).unwrap();
 
-    store.close_interrupted(after(10)).unwrap();
-    assert_eq!(store.delete_before(after(20)).unwrap(), 2);
-    assert_eq!(database.count("agent_sessions"), 0);
+    assert_eq!(store.delete_empty_before(START).unwrap(), 0, "nova demais");
+    assert_eq!(store.delete_empty_before(much_later).unwrap(), 1);
+    assert!(store.belongs_to(session, "/p").unwrap());
+
+    assert!(!store.delete_session(session, "/outro").unwrap());
+    assert!(store.delete_session(session, "/p").unwrap());
+    assert!(!store.delete_session(session, "/p").unwrap());
+    for table in ["agent_sessions", "agent_tasks", "agent_steps"] {
+        assert_eq!(database.count(table), 0, "{table}");
+    }
+}
+
+#[test]
+fn conversations_are_listed_by_project_from_the_newest() {
+    let database = Database::new("list");
+    let store = database.store();
+    let other = Database::other_session();
+    store.create_session(other, "/p", START).unwrap();
+    store.start_task(&task(1, "primeiro")).unwrap();
+    store.start_task(&task(2, "segundo")).unwrap();
+    let mut newest = task(3, "terceiro");
+    newest.session = other;
+    store.start_task(&newest).unwrap();
+
+    let found = store.sessions("/p").unwrap();
+    let titles: Vec<_> = found.iter().map(|one| one.title.as_str()).collect();
+    assert_eq!(titles, ["terceiro", "primeiro"]);
+    assert_eq!(found[1].id, Database::session().to_string());
+    assert!(found[0].last_used > found[1].last_used);
+    assert!(store.sessions("/outro").unwrap().is_empty());
+    assert!(!store.belongs_to(other, "/outro").unwrap());
+}
+
+#[test]
+fn the_user_says_if_the_result_helped() {
+    let database = Database::new("rate");
+    let store = database.store();
+    let one = task(1, "p");
+    store.start_task(&one).unwrap();
+    assert!(store.rate(one.session, one.id, true).unwrap());
+    // Mudar de ideia vale; opinar sobre outra conversa, não.
+    assert!(store.rate(one.session, one.id, false).unwrap());
+    assert!(!store.rate(Database::other_session(), one.id, true).unwrap());
+    assert!(!store.rate(one.session, task(2, "").id, true).unwrap());
+    assert_eq!(database.count("agent_tasks WHERE helped = 0"), 1);
 }
 
 #[test]

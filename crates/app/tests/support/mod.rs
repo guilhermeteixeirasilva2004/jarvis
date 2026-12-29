@@ -2,19 +2,19 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jarvis_agent_core::{
+use nexus_agent_core::{
     Agent, CallLimits, CancelToken, ContextBudget, Limits, ModelError, ModelGateway, ModelOutput,
     ModelReply, ModelRequest, PastTask, Ports, Randomness, SessionStore, StepRecord, StopReason,
     StoreError, TaskInput, TaskRecord, Usage,
 };
-use jarvis_app::config::Config;
-use jarvis_app::paths::Paths;
-use jarvis_app::project::Project;
-use jarvis_app::{GuardedTools, PolicyBridge};
-use jarvis_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
-use jarvis_policy_adapters::SqliteAuditLog;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
-use jarvis_tools_core::{
+use nexus_app::config::Config;
+use nexus_app::paths::Paths;
+use nexus_app::project::Project;
+use nexus_app::{GuardedTools, PolicyBridge};
+use nexus_kernel::{Effect, ManualClock, SessionId, TaskId, Timestamp, ToolError};
+use nexus_policy_adapters::SqliteAuditLog;
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
+use nexus_tools_core::{
     Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput, ToolService,
 };
 
@@ -151,7 +151,7 @@ impl World {
         .unwrap();
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap();
         let mut paths = Paths::new(self.base.join("casa"), runtime.into());
-        paths.launcher = env!("CARGO_BIN_EXE_jarvisd").into();
+        paths.launcher = env!("CARGO_BIN_EXE_nexusd").into();
         Project::open(&self.base.join(directory), &paths, &config)
     }
 
@@ -198,6 +198,7 @@ impl World {
                 TaskInput {
                     session,
                     request: "pedido",
+                    facts: "",
                     project: "",
                     notes: &[],
                 },

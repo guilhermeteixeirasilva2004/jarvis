@@ -55,7 +55,7 @@ fn supports(versions: Option<&Value>, wanted: &[&str]) -> bool {
 }
 
 fn client() -> Value {
-    json!({"name": "jarvis", "version": env!("CARGO_PKG_VERSION")})
+    json!({"name": "nexus", "version": env!("CARGO_PKG_VERSION")})
 }
 
 impl Session {
@@ -201,7 +201,7 @@ impl Session {
             let message = self.wire.receive(wait)?;
             let from = message.get("id").cloned();
             if let Some(method) = message.get("method") {
-                // O Jarvis não oferece nada ao servidor: nem modelo, nem arquivos.
+                // O Nexus não oferece nada ao servidor: nem modelo, nem arquivos.
                 if let Some(from) = from {
                     self.wire
                         .send(&answer_server(&from, text_of(Some(method))))?;

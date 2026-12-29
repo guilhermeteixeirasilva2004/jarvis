@@ -9,11 +9,13 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
-use jarvis_policy_core::{Answer, escape_for_terminal};
-use jarvis_tools_adapters::{Undo, UndoStep};
+use nexus_agent_core::SessionStore;
+use nexus_kernel::{SessionId, TaskId};
+use nexus_policy_core::{Answer, escape_for_terminal};
+use nexus_tools_adapters::{Undo, UndoStep};
 
 use super::link::{Link, WindowPrompt};
-use super::protocol::{Event, Request, UndoItem, VERSION};
+use super::protocol::{Event, PastRequest, Request, SessionItem, UndoItem, VERSION};
 use crate::chat::{Chat, ChatError, explain};
 use crate::project::Project;
 use crate::screen::visible;
@@ -29,7 +31,7 @@ const MAX_TITLE: usize = 200;
 pub fn socket_path(runtime: &Path) -> Option<PathBuf> {
     runtime
         .is_absolute()
-        .then(|| runtime.join("jarvis/jarvis.sock"))
+        .then(|| runtime.join("nexus/nexus.sock"))
 }
 
 /// Só o próprio usuário entra. Quem chama já tem a trava da auditoria, então um
@@ -54,6 +56,12 @@ pub struct Service<'a> {
     pub interrupts: &'a Interrupts,
 }
 
+/// O projeto e, se for para continuar, a conversa.
+struct Wanted {
+    project: String,
+    session: Option<String>,
+}
+
 /// O que uma janela pediu, já separado pela thread que a lê.
 struct Inbox {
     requests: Receiver<Result<Request, String>>,
@@ -75,7 +83,7 @@ impl Service<'_> {
         while !self.interrupts.is_leaving() {
             match clients.recv_timeout(POLL) {
                 Ok(stream) => {
-                    metrics::counter!("jarvis_desktop_connections_total").increment(1);
+                    metrics::counter!("nexus_desktop_connections_total").increment(1);
                     if let Err(error) = self.attend(stream) {
                         tracing::warn!(%error, "window connection failed");
                     }
@@ -100,10 +108,10 @@ impl Service<'_> {
         });
         let mut wanted = None;
         loop {
-            let project = match wanted.take() {
-                Some(project) => project,
+            let Wanted { project, session } = match wanted.take() {
+                Some(wanted) => wanted,
                 None => match self.next(&inbox) {
-                    Some(Request::Open { project }) => project,
+                    Some(Request::Open { project, session }) => Wanted { project, session },
                     Some(_) => {
                         self.error("escolha um projeto primeiro");
                         continue;
@@ -111,7 +119,14 @@ impl Service<'_> {
                     None => return Ok(()),
                 },
             };
-            match self.talk(Path::new(&project), &inbox) {
+            let session = match session.as_deref().map(str::parse::<SessionId>).transpose() {
+                Ok(session) => session,
+                Err(_) => {
+                    self.error("não entendi qual conversa abrir");
+                    continue;
+                }
+            };
+            match self.talk(Path::new(&project), session, &inbox) {
                 Ok(next) => match next {
                     Some(next) => wanted = Some(next),
                     None => return Ok(()),
@@ -122,21 +137,29 @@ impl Service<'_> {
     }
 
     /// Devolve o próximo projeto, ou `None` se a janela foi embora.
-    fn talk(&self, directory: &Path, inbox: &Inbox) -> Result<Option<String>, ChatError> {
+    fn talk(
+        &self,
+        directory: &Path,
+        session: Option<SessionId>,
+        inbox: &Inbox,
+    ) -> Result<Option<Wanted>, ChatError> {
         let prompt = WindowPrompt {
             link: self.link,
             decisions: &inbox.decisions,
             clock: self.chat.clock,
             timeout: self.chat.config.policy.approval_timeout,
         };
-        self.chat.open(directory, &prompt, |project, conversation| {
-            self.link.send(&Event::Ready {
-                project: &escape_for_terminal(&conversation.project),
-                no_commands: project.commands.as_ref().err().map(ToString::to_string),
-                notices: &project.servers.notices,
-            });
-            self.converse(project, conversation, inbox)
-        })
+        self.chat
+            .open(directory, session, &prompt, |project, conversation| {
+                self.link.send(&Event::Ready {
+                    project: &escape_for_terminal(&conversation.project),
+                    no_commands: project.commands.as_ref().err().map(ToString::to_string),
+                    notices: &project.servers.notices,
+                    session: conversation.session.to_string(),
+                    history: self.history(conversation.session),
+                });
+                self.converse(project, conversation, inbox)
+            })
     }
 
     fn converse(
@@ -144,11 +167,24 @@ impl Service<'_> {
         project: &Project,
         conversation: &Conversation<'_>,
         inbox: &Inbox,
-    ) -> Option<String> {
+    ) -> Option<Wanted> {
         let mut shown = None;
         while let Some(request) = self.next(inbox) {
             match request {
-                Request::Open { project } => return Some(project),
+                Request::Open { project, session } => return Some(Wanted { project, session }),
+                Request::Sessions {} => self.sessions(&conversation.project),
+                Request::DeleteSession { session } => {
+                    if self.delete_session(conversation, &session) {
+                        // A conversa aberta sumiu: começa outra no mesmo projeto.
+                        let project = conversation.project.clone();
+                        return Some(Wanted {
+                            project,
+                            session: None,
+                        });
+                    }
+                    self.sessions(&conversation.project);
+                }
+                Request::Rate { task, helped } => self.rate(conversation.session, &task, helped),
                 Request::Ask { text } => {
                     shown = None;
                     self.ask(conversation, &text, inbox);
@@ -180,16 +216,81 @@ impl Service<'_> {
         self.interrupts.end_task();
         match result {
             Ok(report) => self.link.send(&Event::Finished {
+                task: Some(report.task.to_string()),
+                untested: report.untested,
                 stopped: report.answer.is_none().then(|| explain(report.reason)),
                 answer: report.answer.map(|answer| visible(&answer, "")),
             }),
             Err(error) => {
                 self.error(&format!("pedido grande demais: {error}"));
                 self.link.send(&Event::Finished {
+                    task: None,
                     answer: None,
                     stopped: Some("pedido grande demais"),
+                    untested: false,
                 });
             }
+        }
+    }
+
+    fn history(&self, session: SessionId) -> Vec<PastRequest> {
+        // Se não der para ler, o laço recusa o próximo pedido e diz o motivo.
+        let past = self.chat.store.load(session).unwrap_or_default();
+        past.into_iter()
+            .map(|task| PastRequest {
+                request: visible(&task.request, ""),
+                answer: task.answer.map(|answer| visible(&answer, "")),
+            })
+            .collect()
+    }
+
+    fn sessions(&self, workspace: &str) {
+        match self.chat.store.sessions(workspace) {
+            Ok(all) => self.link.send(&Event::Sessions {
+                all: all
+                    .into_iter()
+                    .map(|session| SessionItem {
+                        id: session.id,
+                        title: escape_for_terminal(
+                            &session.title.chars().take(MAX_TITLE).collect::<String>(),
+                        ),
+                        last_used: session.last_used,
+                    })
+                    .collect(),
+            }),
+            Err(error) => self.error(&error.to_string()),
+        }
+    }
+
+    /// `true` se a conversa apagada é a que está aberta.
+    fn delete_session(&self, conversation: &Conversation<'_>, session: &str) -> bool {
+        let Ok(session) = session.parse::<SessionId>() else {
+            self.error("não entendi qual conversa apagar");
+            return false;
+        };
+        let deleted = self
+            .chat
+            .store
+            .delete_session(session, &conversation.project);
+        match deleted {
+            Ok(true) => return session == conversation.session,
+            Ok(false) => self.error("essa conversa não existe mais"),
+            Err(error) => self.error(&error.to_string()),
+        }
+        false
+    }
+
+    fn rate(&self, session: SessionId, task: &str, helped: bool) {
+        let rated = task.parse::<TaskId>().map_or(Ok(false), |task| {
+            self.chat.store.rate(session, task, helped)
+        });
+        match rated {
+            Ok(true) => {
+                let helped = if helped { "yes" } else { "no" };
+                metrics::counter!("nexus_task_feedback_total", "helped" => helped).increment(1);
+            }
+            Ok(false) => self.error("não achei a tarefa que você avaliou"),
+            Err(error) => self.error(&error.to_string()),
         }
     }
 

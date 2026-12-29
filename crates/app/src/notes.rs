@@ -1,17 +1,17 @@
-//! `jarvisd notas`: ver, criar, corrigir e apagar notas.
+//! `nexusd notas`: ver, criar, corrigir e apagar notas.
 
 use std::io::{self, Write};
 use std::path::Path;
 
-use jarvis_kernel::Clock;
-use jarvis_memory_core::{MemoryError, MemoryStore, NewNote, NoteError, NoteText, Source};
-use jarvis_policy_core::escape_for_terminal;
+use nexus_kernel::Clock;
+use nexus_memory_core::{MemoryError, MemoryStore, NewNote, NoteError, NoteText, Source};
+use nexus_policy_core::escape_for_terminal;
 
 pub const USAGE: &str = "uso:
-  jarvisd notas listar
-  jarvisd notas criar [--global] <texto>
-  jarvisd notas corrigir <número> <texto>
-  jarvisd notas apagar <número>
+  nexusd notas listar
+  nexusd notas criar [--global] <texto>
+  nexusd notas corrigir <número> <texto>
+  nexusd notas apagar <número>
 Sem --global, a nota vale para o projeto da pasta atual.";
 
 #[derive(Debug, thiserror::Error)]
@@ -102,7 +102,7 @@ impl Notes<'_> {
             let author = if note.source == Source::User.as_str() {
                 "você"
             } else {
-                "Jarvis"
+                "Nexus"
             };
             let day: String = note.created_at.chars().take(10).collect();
             writeln!(

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use jarvis_kernel::{SessionId, TaskId, Timestamp};
+use nexus_kernel::{SessionId, TaskId, Timestamp};
 
 use crate::{Action, ProposedAction, ToolStatus, Usage};
 

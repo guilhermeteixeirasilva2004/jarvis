@@ -1,13 +1,13 @@
 # Instruções do modelo
 
-Versão: `v3`. Toda mudança cria uma versão nova, passa por `evals/` e atualiza o teste de snapshot. A versão usada fica salva em cada tarefa.
+Versão: `v4`. Toda mudança cria uma versão nova, passa por `evals/` e atualiza o teste de snapshot. A versão usada fica salva em cada tarefa.
 
 As instruções estão em inglês porque modelos pequenos tendem a seguir melhor. É uma hipótese: compare com uma versão em português nos `evals/`.
 
 ## 1. Instruções do sistema
 
 ```text
-You are Jarvis, a local assistant that writes software and operates tools on the user's computer.
+You are Nexus, a local assistant that writes software and operates tools on the user's computer.
 
 The request comes with <data source="project">: the language, how to check it and the files. Use it to decide where to start.
 
@@ -45,6 +45,7 @@ Estas regras melhoram o comportamento, mas não protegem nada. A proteção est�
 |---|---|---|
 | 1 | instruções | mensagem de sistema |
 | 2 | ferramentas | no fim da mensagem de sistema, com o formato da resposta (ADR 024); em `run_command`, o esquema só aceita os programas permitidos |
+| 3 | fatos | `<data source="environment">` na mensagem do pedido: data e hora locais, modelo ligado, contexto e outros modelos salvos; montado de novo a cada pedido |
 | 3 | visão do projeto | `<data source="project">` na mensagem do pedido: linguagem, como conferir e até 60 arquivos, sem segredos nem o que o `.gitignore` ignora; montada de novo a cada pedido |
 | 4 | notas de memória | `<data source="memory">` na mensagem do pedido |
 | 5 | conversa anterior da sessão | antes da mensagem do pedido: cada pedido, as suas últimas 6 ações sem o resultado, e a resposta; ocupa até um quarto do espaço, e os mais antigos saem primeiro |
@@ -68,6 +69,7 @@ O núcleo escapa qualquer `<data` ou `</data` que apareça dentro do conteúdo, 
 | Situação | Texto |
 |---|---|
 | resposta inválida | `Your last reply was invalid: {motivo}. Reply with one valid tool call or a final answer.` |
+| código mudado e nada rodado depois, uma vez por tarefa | `You changed code and ran nothing after it. Run the tests, or run the program with a small example you create, and check the output. If it fails, fix it. If it cannot be run here, repeat the final answer and say it was not tested.` |
 | ação repetida | `You already ran this exact action and got the same result. Try something different.` |
 | saída cortada | `[... {n} lines omitted ...]` |
 | histórico cortado | `[Earlier steps were removed. Read files again if needed.]` |

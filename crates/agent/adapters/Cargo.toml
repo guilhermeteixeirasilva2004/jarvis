@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-agent-adapters"
+name = "nexus-agent-adapters"
 description = "Adaptadores do agente: llama-server, sessões em SQLite e aleatoriedade"
 version.workspace = true
 edition.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-jarvis-agent-core.workspace = true
-jarvis-kernel.workspace = true
+nexus-agent-core.workspace = true
+nexus-kernel.workspace = true
 metrics.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

@@ -1,4 +1,4 @@
-use jarvis_kernel::{ErrorCode, ToolError};
+use nexus_kernel::{ErrorCode, ToolError};
 
 /// Abaixo disso, compilar só faria a máquina sofrer.
 const MIN_COMMAND_MB: u32 = 1_024;
@@ -41,7 +41,7 @@ impl MemoryRules {
         let memory_mb = match gauge.available_mb() {
             Ok(available) => {
                 let bytes = u32::try_from(available).map_or(f64::from(u32::MAX), f64::from);
-                metrics::gauge!("jarvis_system_free_bytes", "resource" => "ram")
+                metrics::gauge!("nexus_system_free_bytes", "resource" => "ram")
                     .set(bytes * 1_048_576.0);
                 let left = available.saturating_sub(self.reserve_mb.into());
                 u32::try_from(left).unwrap_or(u32::MAX).min(self.max_mb)

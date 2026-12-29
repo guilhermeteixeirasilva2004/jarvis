@@ -1,7 +1,7 @@
 //! Risco de executar um programa. O que ele faz por dentro só o sandbox segura;
 //! aqui se decide o que dá para ver nos argumentos.
 
-use jarvis_kernel::Risk;
+use nexus_kernel::Risk;
 
 use crate::{Rules, paths};
 
@@ -97,6 +97,7 @@ pub(crate) fn classify(rules: &Rules, program: &str, args: &[String]) -> Risk {
         "go" => go(&args),
         "git" => git(&args),
         "python3" => python(&args),
+        // Inclui o `node`: sem rede e sem o `npm`, ele não instala nada.
         _ => Risk::R2,
     };
     let by_paths = if args.iter().any(|arg| paths::leaves_workspace(rules, arg)) {
@@ -166,7 +167,7 @@ mod tests {
             home: "/home/u".to_owned(),
             server_tools: std::collections::BTreeMap::new(),
             allowed_programs: [
-                "cargo", "rustc", "go", "python3", "git", "sudo", "sh", "./x",
+                "cargo", "rustc", "go", "python3", "node", "git", "sudo", "sh", "./x",
             ]
             .map(str::to_owned)
             .to_vec(),
@@ -195,6 +196,8 @@ mod tests {
                 "go test ./...",
                 "go mod init x",
                 "python3 script.py --json",
+                "node --test",
+                "node --check script.js",
                 "git status",
                 "git diff --stat",
                 "cargo run -- --out=/home/u/proj/x",
@@ -217,6 +220,7 @@ mod tests {
                 "python3 -mpip install x",
                 "cargo test --manifest-path=../outro/Cargo.toml",
                 "python3 /tmp/x.py",
+                "node /tmp/x.js",
                 "python3 -c open('/etc/hostname')",
                 "rustc ~/x.rs",
             ],
@@ -258,9 +262,11 @@ mod tests {
                 "git -c alias.x=!sh x",
                 "cargo --config x test",
                 "python3 ~/.ssh/id_rsa",
+                "node ~/.ssh/id_rsa",
+                "npm install x",
                 "python3 -c open('/home/u/.ssh/id_rsa')",
                 "rustc --cfg=/proc/self/environ",
-                "git diff --no-index a ../.config/jarvis/config.toml",
+                "git diff --no-index a ../.config/nexus/config.toml",
                 "python3 a\0b",
                 "./x",
                 "",

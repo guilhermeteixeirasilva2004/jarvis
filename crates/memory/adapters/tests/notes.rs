@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod support;
 
-use jarvis_memory_core::{MemoryStore, NoteText};
+use nexus_memory_core::{MemoryStore, NoteText};
 use support::Database;
 
 #[test]
@@ -37,6 +37,10 @@ fn each_project_sees_its_notes_and_the_global_ones() {
     }
     assert_eq!(store.recent("/a", 1).unwrap()[0].text, "porta de todos");
     assert_eq!(store.search("porta", "/a", 1).unwrap().len(), 1);
+    let about_user = store.about_user(5).unwrap();
+    assert_eq!(about_user.len(), 1);
+    assert_eq!(about_user[0].text, "porta de todos");
+    assert!(store.about_user(0).unwrap().is_empty());
 }
 
 #[test]

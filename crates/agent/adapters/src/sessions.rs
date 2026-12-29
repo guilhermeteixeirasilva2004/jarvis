@@ -1,11 +1,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use jarvis_agent_core::{
+use nexus_agent_core::{
     PastTask, ProposedAction, SessionStore, StepRecord, StopReason, StoreError, TaskRecord,
     ToolStatus,
 };
-use jarvis_kernel::{SessionId, TaskId, Timestamp};
+use nexus_kernel::{SessionId, TaskId, Timestamp};
 use rusqlite::{Connection, OpenFlags, params};
 
 /// Tabelas deste módulo: `docs/DADOS.md`, seção 2. Quem aplica é o `app`, junto
@@ -46,23 +46,38 @@ CREATE TABLE agent_steps (
 ) STRICT;
 ";
 
+/// O que o usuário achou do resultado: 1 serviu, 0 não serviu.
+pub const FEEDBACK_SCHEMA: &str =
+    "ALTER TABLE agent_tasks ADD COLUMN helped INTEGER CHECK (helped IN (0, 1));";
+
 /// Pedidos anteriores que se lê de uma sessão. O contexto corta mais, se
 /// precisar.
 const MAX_PAST_TASKS: u32 = 50;
 /// Ações lembradas de cada pedido anterior.
 const MAX_PAST_ACTIONS: u32 = 6;
+const MAX_LISTED_SESSIONS: u32 = 100;
 
 #[derive(Debug, thiserror::Error)]
 #[error("falha no banco de sessões: {0}")]
 pub struct SessionError(#[from] rusqlite::Error);
 
-/// Tarefa que estava aberta quando o Jarvis caiu.
+/// Tarefa que estava aberta quando o Nexus caiu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interrupted {
     pub task: String,
     pub request: String,
     /// Ferramenta e argumentos da ação que pode ou não ter acontecido.
     pub action: Option<(String, String)>,
+}
+
+/// Uma conversa que pode ser retomada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSummary {
+    pub id: String,
+    /// O primeiro pedido.
+    pub title: String,
+    /// Quando começou o último pedido.
+    pub last_used: String,
 }
 
 pub struct SqliteSessionStore {
@@ -76,7 +91,7 @@ fn timed<T>(
 ) -> rusqlite::Result<T> {
     let started = Instant::now();
     let result = run();
-    metrics::histogram!("jarvis_db_query_duration_seconds", "operation" => operation)
+    metrics::histogram!("nexus_db_query_duration_seconds", "operation" => operation)
         .record(started.elapsed().as_secs_f64());
     result
 }
@@ -110,6 +125,48 @@ impl SqliteSessionStore {
             )
         })?;
         Ok(())
+    }
+
+    /// As conversas de um projeto com pelo menos um pedido, da mais recente à mais
+    /// antiga.
+    pub fn sessions(&self, workspace: &str) -> Result<Vec<SessionSummary>, SessionError> {
+        let found = timed("list_sessions", || {
+            // Com `min` ou `max` sozinhos, o SQLite tira as outras colunas da mesma
+            // linha; com os dois, não. Por isso o título vem em uma subconsulta.
+            let mut statement = self.connection.prepare(
+                "SELECT session.id,
+                        (SELECT request FROM agent_tasks WHERE session_id = session.id
+                         ORDER BY started_at, id LIMIT 1),
+                        max(task.started_at) AS last_used
+                 FROM agent_sessions AS session
+                 JOIN agent_tasks AS task ON task.session_id = session.id
+                 WHERE session.workspace = ?1
+                 GROUP BY session.id
+                 ORDER BY last_used DESC, session.id DESC
+                 LIMIT ?2",
+            )?;
+            let rows = statement.query_map(params![workspace, MAX_LISTED_SESSIONS], |row| {
+                Ok(SessionSummary {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    last_used: row.get(2)?,
+                })
+            })?;
+            rows.collect()
+        })?;
+        Ok(found)
+    }
+
+    /// Uma conversa só continua no projeto em que começou.
+    pub fn belongs_to(&self, session: SessionId, workspace: &str) -> Result<bool, SessionError> {
+        let found = timed("find_session", || {
+            self.connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE id = ?1 AND workspace = ?2)",
+                params![session.to_string(), workspace],
+                |row| row.get(0),
+            )
+        })?;
+        Ok(found)
     }
 
     /// Encerra o que uma queda deixou aberto e diz o que era. Só pode ser
@@ -148,24 +205,47 @@ impl SqliteSessionStore {
         Ok(found)
     }
 
-    /// Apaga tarefas encerradas antes de `cutoff` e as sessões que ficaram
-    /// vazias. Devolve quantas tarefas saíram.
-    pub fn delete_before(&self, cutoff: Timestamp) -> Result<usize, SessionError> {
-        let cutoff = cutoff.to_string();
-        let deleted = timed("delete_expired", || {
-            let transaction = self.connection.unchecked_transaction()?;
-            let deleted = transaction.execute(
-                "DELETE FROM agent_tasks WHERE finished_at < ?1",
-                params![cutoff],
-            )?;
-            transaction.execute(
+    /// Guarda se o resultado serviu. `false` se a tarefa não é desta conversa.
+    pub fn rate(
+        &self,
+        session: SessionId,
+        task: TaskId,
+        helped: bool,
+    ) -> Result<bool, SessionError> {
+        let changed = timed("rate_task", || {
+            self.connection.execute(
+                "UPDATE agent_tasks SET helped = ?3 WHERE id = ?1 AND session_id = ?2",
+                params![task.to_string(), session.to_string(), helped],
+            )
+        })?;
+        Ok(changed == 1)
+    }
+
+    /// Apaga uma conversa do projeto, com tudo que ela guardou. `false` se não existe.
+    pub fn delete_session(
+        &self,
+        session: SessionId,
+        workspace: &str,
+    ) -> Result<bool, SessionError> {
+        let changed = timed("delete_session", || {
+            self.connection.execute(
+                "DELETE FROM agent_sessions WHERE id = ?1 AND workspace = ?2",
+                params![session.to_string(), workspace],
+            )
+        })?;
+        Ok(changed == 1)
+    }
+
+    /// Apaga as conversas em que nada foi pedido, criadas antes de `cutoff`. As
+    /// outras só o usuário apaga.
+    pub fn delete_empty_before(&self, cutoff: Timestamp) -> Result<usize, SessionError> {
+        let deleted = timed("delete_empty", || {
+            self.connection.execute(
                 "DELETE FROM agent_sessions
                  WHERE created_at < ?1
                    AND NOT EXISTS (SELECT 1 FROM agent_tasks WHERE session_id = agent_sessions.id)",
-                params![cutoff],
-            )?;
-            transaction.commit()?;
-            Ok(deleted)
+                params![cutoff.to_string()],
+            )
         })?;
         Ok(deleted)
     }

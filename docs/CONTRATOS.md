@@ -80,7 +80,7 @@ O núcleo transforma em ação interna:
 | `denied_by_policy` | nível R5 ou regra | não |
 | `denied_by_user` | você recusou | não com a mesma ação |
 | `unavailable` | sandbox, servidor ou auditoria fora | não |
-| `internal` | defeito do Jarvis | não |
+| `internal` | defeito do Nexus | não |
 
 ## 5. Decisão da política
 
@@ -107,7 +107,7 @@ O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapad
 | `invalid_output` | resposta inválida | 3 respostas inválidas seguidas |
 | `model_unavailable` | modelo indisponível | tentativas esgotadas |
 | `denied` | interrompido por você | você escolheu parar em uma aprovação |
-| `cancelled` | cancelado | Ctrl+C ou `jarvis stop` |
+| `cancelled` | cancelado | Ctrl+C ou `nexus stop` |
 | `internal_error` | erro interno | a auditoria ou o banco não gravou; nada mais executa |
 
 Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação recusada por limite ou repetição fica salva como passo, sem executar. Pedido que não cabe no contexto é recusado antes de começar, sem criar tarefa.
@@ -125,30 +125,36 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
 | `AuditLog` | `append(evento)`; abrir já confere a corrente inteira | ordem mantida; adulteração detectada |
 | `SessionStore` | `load(sessão)`, `start_task(tarefa)`, `begin(passo)` antes de executar, `append(passo)`, `finish_task(tarefa, motivo)` | o que foi confirmado sobrevive a queda |
-| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `recent(projeto, limite)`, `list()`, `correct(id, texto)`, `delete(id)` | respeita projeto e limite; texto apagado sai também da busca |
+| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `recent(projeto, limite)`, `about_user(limite)`, `list()`, `correct(id, texto)`, `delete(id)` | respeita projeto e limite; texto apagado sai também da busca |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
 | `MemoryGauge` | `available_mb() -> MB` | sem contar os pesos do modelo; se falhar, vale o menor limite |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
 
-## 8. Interface e `jarvisd`
+## 8. Interface e `nexusd`
 
-`jarvisd servir` escuta em `$XDG_RUNTIME_DIR/jarvis/jarvis.sock`, e só o próprio usuário entra (pasta `0700`, soquete `0600`). O sandbox não monta essa pasta: um programa rodado pelo Jarvis não alcança o soquete. Uma mensagem JSON por linha, até 1 MiB. Versão atual: 1.
+A janela liga o `nexusd` com `servir --com-a-janela`: ele encerra e desliga o modelo quando a entrada padrão fecha, mesmo se ela cair.
+
+`nexusd servir` escuta em `$XDG_RUNTIME_DIR/nexus/nexus.sock`, e só o próprio usuário entra (pasta `0700`, soquete `0600`). O sandbox não monta essa pasta: um programa rodado pelo Nexus não alcança o soquete. Uma mensagem JSON por linha, até 1 MiB. Versão atual: 1.
 
 | Da interface | Campos | Efeito |
 |---|---|---|
-| `open` | `project` | escolhe a pasta e começa uma sessão |
+| `open` | `project`, `session` opcional | escolhe a pasta; começa uma conversa ou continua a pedida |
+| `sessions` | | pede as conversas do projeto |
+| `delete_session` | `session` | apaga uma conversa do projeto; se era a aberta, começa outra |
+| `rate` | `task`, `helped` | diz se o resultado de uma tarefa desta conversa serviu |
 | `ask` | `text` | faz um pedido |
 | `decide` | `id`, `answer`: `yes`, `no` ou `stop` | responde a uma permissão |
 | `cancel` | | cancela a tarefa em andamento |
 | `undo` | | mostra o que voltaria |
 | `confirm_undo` | | desfaz exatamente o que foi mostrado |
-| `quit` | | encerra o `jarvisd` |
+| `quit` | | encerra o `nexusd` |
 
-| Do `jarvisd` | Quando |
+| Do `nexusd` | Quando |
 |---|---|
 | `hello`, `busy` | ao conectar; `busy` se outra janela já está em uso |
 | `ready` | o projeto abriu; `notices` traz avisos sobre os servidores externos |
-| `started`, `finished` | começo e fim de um pedido |
+| `started`, `finished` | começo e fim de um pedido; o fim traz a tarefa e `untested`, se mudou código e não rodou nada depois |
+| `sessions` | as conversas do projeto, da mais recente à mais antiga |
 | `thinking`, `answer`, `tool`, `written` | a resposta do modelo, aos poucos |
 | `step`, `changed` | resultado de uma ação e os arquivos que um comando mudou |
 | `permission`, `permission_closed` | pergunta, e quando ela deixa de valer |
@@ -158,7 +164,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 - Uma permissão só aceita a resposta com o `id` dela, que nunca se repete.
 - Se a janela fecha, a tarefa é cancelada e a permissão aberta conta como não.
 - Mensagem ou campo desconhecido é recusado.
-- Quem decide nível, permissão e caminho é o `jarvisd`. A interface só mostra e responde.
+- Quem decide nível, permissão e caminho é o `nexusd`. A interface só mostra e responde.
 
 ## 9. Sequência de uma ação com efeito
 
@@ -170,4 +176,4 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 6. Gravar `succeeded` ou `failed`. Falhou a gravação: encerrar a tarefa e bloquear novas ações.
 7. Salvar o passo.
 
-Antes do passo 2, a ação já está salva como `unknown`, e o passo 7 a completa. Uma queda no meio deixa essa marca. Ao voltar, o Jarvis não repete: mostra a ação e avisa que ela pode ou não ter acontecido.
+Antes do passo 2, a ação já está salva como `unknown`, e o passo 7 a completa. Uma queda no meio deixa essa marca. Ao voltar, o Nexus não repete: mostra a ação e avisa que ela pode ou não ter acontecido.

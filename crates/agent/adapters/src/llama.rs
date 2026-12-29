@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use jarvis_agent_core::{CallLimits, ModelError, ModelGateway, ModelReply, ModelRequest};
-use jarvis_kernel::Clock;
+use nexus_agent_core::{CallLimits, ModelError, ModelGateway, ModelReply, ModelRequest};
+use nexus_kernel::Clock;
 use serde::Deserialize;
 
 use crate::breaker::Breaker;
@@ -274,7 +274,7 @@ impl LlamaServer {
             match events.recv_timeout(TICK) {
                 Ok(Event::Text(text)) => {
                     if std::mem::take(&mut first) {
-                        metrics::histogram!("jarvis_llm_ttft_seconds", "model" => self.label())
+                        metrics::histogram!("nexus_llm_ttft_seconds", "model" => self.label())
                             .record(elapsed.as_secs_f64());
                     }
                     if let Some(event) = reader.push(&text) {
@@ -309,7 +309,7 @@ impl LlamaServer {
             Err(Failure::Transient(_) | Failure::Permanent(_)) => "error",
         };
         metrics::counter!(
-            "jarvis_llm_requests_total", "model" => self.label(), "result" => outcome
+            "nexus_llm_requests_total", "model" => self.label(), "result" => outcome
         )
         .increment(1);
         let Ok(completion) = result else { return };
@@ -319,7 +319,7 @@ impl LlamaServer {
             ("output", usage.output_tokens),
         ] {
             metrics::counter!(
-                "jarvis_llm_tokens_total", "model" => self.label(), "direction" => direction
+                "nexus_llm_tokens_total", "model" => self.label(), "direction" => direction
             )
             .increment(tokens.into());
         }
@@ -329,13 +329,13 @@ impl LlamaServer {
         ] {
             if let Some(speed) = speed {
                 metrics::histogram!(
-                    "jarvis_llm_tokens_per_second", "model" => self.label(), "phase" => phase
+                    "nexus_llm_tokens_per_second", "model" => self.label(), "phase" => phase
                 )
                 .record(speed);
             }
         }
         let used = f64::from(usage.input_tokens) + f64::from(usage.output_tokens);
-        metrics::histogram!("jarvis_llm_context_ratio", "model" => self.label())
+        metrics::histogram!("nexus_llm_context_ratio", "model" => self.label())
             .record(used / f64::from(self.settings.window_tokens.max(1)));
     }
 }

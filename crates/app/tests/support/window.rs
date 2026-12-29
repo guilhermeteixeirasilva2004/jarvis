@@ -6,16 +6,16 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use jarvis_agent_adapters::{Live, SqliteSessionStore};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{Live, SqliteSessionStore};
+use nexus_agent_core::{
     CallLimits, ModelError, ModelGateway, ModelOutput, ModelReply, ModelRequest, Usage,
 };
-use jarvis_app::chat::Chat;
-use jarvis_app::config::Config;
-use jarvis_app::desktop::{Link, Service, socket_path};
-use jarvis_app::paths::Paths;
-use jarvis_app::{Interrupts, SystemClock, View, database};
-use jarvis_policy_adapters::SqliteAuditLog;
+use nexus_app::chat::Chat;
+use nexus_app::config::Config;
+use nexus_app::desktop::{Link, Service, socket_path};
+use nexus_app::paths::Paths;
+use nexus_app::{Interrupts, SystemClock, View, database};
+use nexus_policy_adapters::SqliteAuditLog;
 use serde_json::{Value, json};
 
 /// O modelo só volta quando a tarefa é cancelada.
@@ -109,10 +109,10 @@ pub fn with_window(test: &str, replies: &[&'static str], window: impl FnOnce(&Pa
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("a.txt"), "um").unwrap();
     // O caminho de um soquete tem no máximo 107 bytes.
-    let runtime = std::env::temp_dir().join(format!("jarvis-{test}-{}", std::process::id()));
+    let runtime = std::env::temp_dir().join(format!("nexus-{test}-{}", std::process::id()));
     let mut paths = Paths::new(base.join("casa"), runtime.clone());
     fs::create_dir_all(&paths.home).unwrap();
-    paths.launcher = env!("CARGO_BIN_EXE_jarvisd").into();
+    paths.launcher = env!("CARGO_BIN_EXE_nexusd").into();
     let config = Config::parse(&format!(
         "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
         "a".repeat(64)

@@ -4,23 +4,23 @@
 
 | Caminho | Conteúdo | Permissão |
 |---|---|---|
-| `~/.config/jarvis/config.toml` | configuração | `0600` |
-| `~/.local/share/jarvis/jarvis.db` | sessões, passos, notas | `0600` |
-| `~/.local/share/jarvis/jarvis.db.vN.bak` | cópia feita antes de atualizar o banco da versão N | `0600` |
-| `~/.local/share/jarvis/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
-| `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
-| `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
-| `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
-| `~/.local/share/jarvis/snapshots/` | histórico para o `jarvisd desfazer`: `contents/` (o nome é o SHA-256), `records/` (uma ação por arquivo, o nome é o `action_id`) e `indexes/` (último estado de cada projeto) | `0600` |
-| `~/.local/share/jarvis/cache/` | dependências baixadas, compilação do Go e uma cópia do `jarvisd` (`launcher`), só para o sandbox | pasta `0700` |
-| `~/.local/share/jarvis/mcp.json` | SHA-256 da descrição e do formato de cada ferramenta externa aceita; `jarvisd mcp` mostra e `jarvisd mcp aceitar SERVIDOR` atualiza | `0600` |
-| `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
-| `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
-| `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
-| `$XDG_RUNTIME_DIR/jarvis/jarvis.sock` | soquete da interface, enquanto o `jarvisd servir` está ligado | `0600`, pasta `0700` |
-| `~/.local/state/jarvis/metrics.prom` | métricas do último processo | `0600` |
+| `~/.config/nexus/config.toml` | configuração | `0600` |
+| `~/.local/share/nexus/nexus.db` | sessões, passos, notas | `0600` |
+| `~/.local/share/nexus/nexus.db.vN.bak` | cópia feita antes de atualizar o banco da versão N | `0600` |
+| `~/.local/share/nexus/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
+| `~/.local/share/nexus/audit/head` | número e hash do último registro da auditoria | `0600` |
+| `~/.local/share/nexus/audit/lock` | trava: só um processo do Nexus por vez | `0600` |
+| `~/.local/share/nexus/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
+| `~/.local/share/nexus/snapshots/` | histórico para o `nexusd desfazer`: `contents/` (o nome é o SHA-256), `records/` (uma ação por arquivo, o nome é o `action_id`) e `indexes/` (último estado de cada projeto) | `0600` |
+| `~/.local/share/nexus/cache/` | dependências baixadas, compilação do Go e uma cópia do `nexusd` (`launcher`), só para o sandbox | pasta `0700` |
+| `~/.local/share/nexus/mcp.json` | SHA-256 da descrição e do formato de cada ferramenta externa aceita; `nexusd mcp` mostra e `nexusd mcp aceitar SERVIDOR` atualiza | `0600` |
+| `~/.local/state/nexus/logs/` | logs JSON, rotação diária | `0600` |
+| `~/.local/share/nexus/models/` | modelos `.gguf` | `0600` |
+| `~/.local/state/nexus/model-check` | última conferência do SHA-256 do modelo | `0600` |
+| `$XDG_RUNTIME_DIR/nexus/nexus.sock` | soquete da interface, enquanto o `nexusd servir` está ligado | `0600`, pasta `0700` |
+| `~/.local/state/nexus/metrics.prom` | métricas do último processo | `0600` |
 
-Pastas em `0700`. O Jarvis se recusa a iniciar se a configuração puder ser escrita por outro usuário. Configuração dentro do workspace é ignorada, com aviso.
+Pastas em `0700`. O Nexus se recusa a iniciar se a configuração puder ser escrita por outro usuário. Configuração dentro do workspace é ignorada, com aviso.
 
 ## 2. Banco principal
 
@@ -42,7 +42,8 @@ CREATE TABLE agent_tasks (
   stop_reason TEXT CHECK (stop_reason IN ('completed','step_limit','time_limit','no_progress',
               'invalid_output','model_unavailable','denied','cancelled','internal_error')),
   started_at  TEXT NOT NULL,
-  finished_at TEXT
+  finished_at TEXT,
+  helped      INTEGER CHECK (helped IN (0, 1))  -- serviu ou não, dito pelo usuário
 ) STRICT;
 CREATE INDEX agent_tasks_session ON agent_tasks(session_id, started_at);
 
@@ -88,7 +89,7 @@ CREATE TRIGGER memory_notes_au AFTER UPDATE ON memory_notes BEGIN
 END;
 ```
 
-Um passo que executa algo é gravado como `unknown` antes da ação e completado depois. Tarefa sem `finished_at` na partida foi cortada por uma queda: o Jarvis avisa, encerra com `internal_error` e deixa o passo como `unknown`.
+Um passo que executa algo é gravado como `unknown` antes da ação e completado depois. Tarefa sem `finished_at` na partida foi cortada por uma queda: o Nexus avisa, encerra com `internal_error` e deixa o passo como `unknown`.
 
 O prefixo da tabela indica o módulo dono. Nenhum outro módulo lê ou escreve nela. `project` nulo significa nota global. IDs de nota são inteiros porque a busca textual exige.
 
@@ -119,7 +120,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 - A retenção de 1 ano apaga arquivos inteiros. O último hash apagado fica registrado para a corrente continuar verificável.
 - A limpeza da auditoria ainda não existe. Ela vai precisar guardar o último hash apagado, porque hoje a conferência começa no primeiro registro.
 - `head` guarda o número e o hash do último registro. Um registro a mais que o `head` é uma queda no meio da gravação, e é aceito; qualquer outra diferença é adulteração.
-- A corrente inteira é conferida a cada partida. Se não bater, o Jarvis não inicia. Falha ao gravar bloqueia novas ações até reiniciar.
+- A corrente inteira é conferida a cada partida. Se não bater, o Nexus não inicia. Falha ao gravar bloqueia novas ações até reiniciar.
 - `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
 - Limite conhecido: quem já controla o seu usuário pode refazer a corrente e o `head`. Ela detecta alteração parcial, não um invasor completo.
 
@@ -127,14 +128,14 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 
 | Dado | Prazo |
 |---|---|
-| sessões e passos | 90 dias |
+| conversas: sessões, passos e se o resultado serviu | até você apagar, só neste computador (ADR 059) |
 | artefatos | 14 dias |
 | snapshots | 30 dias, e no máximo 5 GB: passando disso, sai o mais antigo |
 | logs | 14 dias |
 | auditoria | 1 ano |
 | notas | até você apagar |
 
-A limpeza roda ao iniciar e nunca durante uma tarefa. Sessões contam do fim de cada tarefa; artefatos, do último uso. A da auditoria ainda não existe.
+A limpeza roda ao iniciar e nunca durante uma tarefa. Artefatos contam do último uso. Uma conversa sem nenhum pedido some depois de 1 dia. A da auditoria ainda não existe.
 
 ## 5. Configuração
 
@@ -154,7 +155,7 @@ reserve_output_tokens = 3000
 max_tool_output_bytes = 8192
 
 [memory]
-reserve_mb = 4096                    # RAM para o resto da máquina; o Jarvis inteiro usa no máximo o que sobra
+reserve_mb = 4096                    # RAM para o resto da máquina; o Nexus inteiro usa no máximo o que sobra
 vram_reserve_mb = 768                 # VRAM livre além da que o desktop usa; se faltar, o contexto encolhe
 
 [models]
@@ -168,7 +169,7 @@ sha256 = ""                          # obrigatório; preencher ao baixar
 temperature = 0.2
 
 [policy]
-allowed_programs = ["cargo", "rustc", "go", "python3", "git"]
+allowed_programs = ["cargo", "rustc", "go", "python3", "node", "git"]
 approval_timeout_s = 300
 
 [sandbox]
@@ -195,4 +196,4 @@ Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaix
 
 O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. O `.cargo/config.toml` do projeto não vale durante o `cargo fetch` (ADR 039). A compilação roda depois, sem ela.
 
-O que é baixado fica em `~/.local/share/jarvis/cache/`, só leitura fora do download. O seu `~/.cargo` não é usado nem alterado. Ainda não há limpeza desse cache.
+O que é baixado fica em `~/.local/share/nexus/cache/`, só leitura fora do download. O seu `~/.cargo` não é usado nem alterado. Ainda não há limpeza desse cache.

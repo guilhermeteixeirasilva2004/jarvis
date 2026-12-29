@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jarvis_kernel::Timestamp;
+use nexus_kernel::Timestamp;
 
 use super::store::{CONTENTS, INDEXES, RECORDS, TEMPORARY, files};
 use super::{Content, History, Known, Record, State};

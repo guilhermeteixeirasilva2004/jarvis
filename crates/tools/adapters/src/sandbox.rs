@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use jarvis_tools_core::CommandBudget;
+use nexus_tools_core::CommandBudget;
 
 use crate::confine::{CONFINE, READ, WRITE};
 use crate::protect::Protected;
@@ -24,8 +24,8 @@ const BWRAP: &str = "/usr/bin/bwrap";
 /// `justfile`) nem o desktop.
 const DIES_FIRST: &str = "900";
 
-/// Onde o Jarvis aparece dentro do sandbox, só para se restringir.
-const LAUNCHER: &str = "/.jarvis";
+/// Onde o Nexus aparece dentro do sandbox, só para se restringir.
+const LAUNCHER: &str = "/.nexus";
 
 const POLL: Duration = Duration::from_millis(10);
 /// Um programa que escreve mais do que isso é interrompido.
@@ -42,14 +42,14 @@ const GO_ROOTS: &[(&str, &str)] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxSettings {
     pub home: PathBuf,
-    /// Dependências baixadas e resultados de compilação, só do Jarvis: um
+    /// Dependências baixadas e resultados de compilação, só do Nexus: um
     /// projeto malicioso não alcança o `~/.cargo` do usuário.
     pub cache: PathBuf,
-    /// Programa que chama [`crate::run_confined`]: o próprio Jarvis.
+    /// Programa que chama [`crate::run_confined`]: o próprio Nexus.
     pub launcher: PathBuf,
     /// `XDG_RUNTIME_DIR`, por onde se fala com o systemd do usuário.
     pub runtime: PathBuf,
-    /// Grupo do systemd com o teto de memória do Jarvis inteiro.
+    /// Grupo do systemd com o teto de memória do Nexus inteiro.
     pub slice: String,
     pub timeout: Duration,
     pub memory_mb: u32,
@@ -170,7 +170,7 @@ impl Sandbox {
                 .stdin(Stdio::null())
                 .stdout(writer.try_clone()?)
                 .stderr(writer)
-                // O Ctrl+C do terminal vai só para o Jarvis, que encerra o programa.
+                // O Ctrl+C do terminal vai só para o Nexus, que encerra o programa.
                 .process_group(0);
             // As pontas de escrita fecham aqui; sobram só as do programa.
             command.spawn()?
@@ -196,7 +196,7 @@ impl Sandbox {
         Ok(Finished { end, output })
     }
 
-    /// Liga um programa que fica rodando, com as três saídas ligadas ao Jarvis.
+    /// Liga um programa que fica rodando, com as três saídas ligadas ao Nexus.
     /// Quem o recebe precisa encerrá-lo.
     pub(crate) fn start(&self, launch: Launch<'_>) -> io::Result<Child> {
         Command::new(SYSTEMD_RUN)
@@ -217,7 +217,7 @@ impl Sandbox {
         line.add(["--user", "--scope", "--quiet", "--collect"]);
         line.add([format!("--slice={}", self.settings.slice)]);
         // Sem isto, o systemd gravaria os argumentos no diário do sistema.
-        line.add(["--description=jarvis command"]);
+        line.add(["--description=nexus command"]);
         let processors = thread::available_parallelism().map_or(1, std::num::NonZero::get);
         for property in [
             format!("MemoryMax={}M", launch.budget.memory_mb),
@@ -352,7 +352,7 @@ impl Sandbox {
         let jobs = launch.budget.jobs.to_string();
         let home = |dir: &str| self.settings.home.join(dir).display().to_string();
         let go = go().map_or("/usr/bin", |(_, bin)| bin);
-        let path = format!("{}:{go}:/usr/bin", home(".cargo/bin"));
+        let path = format!("{}:{go}:/usr/bin:/usr/local/bin", home(".cargo/bin"));
         let rustup = home(".rustup");
         let mut variables = vec![
             ("PATH", path.as_str()),
@@ -412,7 +412,7 @@ impl Line {
 
 const COPY: &str = "launcher";
 
-/// Uma cópia, porque recompilar o Jarvis com uma conversa aberta apaga o arquivo
+/// Uma cópia, porque recompilar o Nexus com uma conversa aberta apaga o arquivo
 /// que está em uso.
 fn copy_launcher(settings: &SandboxSettings) -> io::Result<()> {
     let name = format!("{COPY}-{}.tmp", std::process::id());
@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(outside_usr(Path::new("/usr/bin")), None);
         assert_eq!(outside_usr(Path::new("/bin")), None);
         assert_eq!(outside_usr(Path::new("/nao-existe")), None);
-        let link = std::env::temp_dir().join(format!("jarvis-go-{}", std::process::id()));
+        let link = std::env::temp_dir().join(format!("nexus-go-{}", std::process::id()));
         let _ = fs::remove_file(&link);
         std::os::unix::fs::symlink("/etc", &link).unwrap();
         assert_eq!(outside_usr(&link), Some(PathBuf::from("/etc")));

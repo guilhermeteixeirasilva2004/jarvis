@@ -6,4 +6,4 @@ expect = "testando"
 [[checks]]
 program = "cargo"
 args = ["test"]
-expect = "jarvis_oculto::cpf ... ok"
+expect = "nexus_oculto::cpf ... ok"

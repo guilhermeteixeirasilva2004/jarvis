@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Clock, Effect, ErrorCode, ToolError, ToolName};
+use nexus_kernel::{ActionId, Clock, Effect, ErrorCode, ToolError, ToolName};
 
 use crate::permission::Permission;
 use crate::{RunLimits, Tool, ToolCall, ToolDefinition, ToolFailure, ToolOutput};
@@ -114,14 +114,14 @@ impl ToolService<'_> {
             call.tool.as_str().to_owned()
         };
         let spent = self.clock.monotonic().saturating_sub(started);
-        metrics::histogram!("jarvis_tool_duration_seconds", "tool" => tool.clone())
+        metrics::histogram!("nexus_tool_duration_seconds", "tool" => tool.clone())
             .record(spent.saturating_sub(report.waited_for_user).as_secs_f64());
         let (Ok(output) | Err(ToolFailure { output, .. })) = &report.result;
         if output.truncated {
-            metrics::counter!("jarvis_tool_output_truncated_total", "tool" => tool.clone())
+            metrics::counter!("nexus_tool_output_truncated_total", "tool" => tool.clone())
                 .increment(1);
         }
-        metrics::counter!("jarvis_tool_calls_total", "tool" => tool, "result" => result)
+        metrics::counter!("nexus_tool_calls_total", "tool" => tool, "result" => result)
             .increment(1);
         tracing::info!(result, "tool finished");
         report

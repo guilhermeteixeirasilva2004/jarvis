@@ -5,7 +5,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use jarvis_kernel::Timestamp;
+use nexus_kernel::Timestamp;
 use sha2::{Digest, Sha256};
 
 use crate::expire;
@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn using_an_artifact_again_restarts_its_term() {
-        let dir = std::env::temp_dir().join(format!("jarvis-artifacts-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nexus-artifacts-{}", std::process::id()));
         let artifacts = Artifacts::open(&dir).unwrap();
         let name = artifacts.save(b"saida").unwrap();
         let file = File::open(dir.join(&name)).unwrap();

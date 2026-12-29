@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolName, ToolNameError};
-use jarvis_tools_core::{
+use nexus_kernel::{Effect, ErrorCode, ToolError, ToolName, ToolNameError};
+use nexus_tools_core::{
     Authorized, CommandBudget, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput,
 };
 use serde_json::Value;
@@ -142,7 +142,7 @@ fn named<'a>(tools: &'a [Value], name: &str) -> Option<&'a Value> {
 }
 
 impl Servers {
-    /// Liga cada servidor. Um que não funciona vira um aviso, e o Jarvis segue sem
+    /// Liga cada servidor. Um que não funciona vira um aviso, e o Nexus segue sem
     /// ele. `accept` é o servidor cujas mudanças o usuário acabou de aceitar.
     pub fn open(
         settings: &[ServerSettings],
@@ -213,7 +213,7 @@ impl Servers {
                 Some(_) if !accepted => {
                     self.notices.push(format!(
                         "Ferramenta externa {key} bloqueada: a descrição ou o formato dela mudou. \
-                         Para ver e aceitar: jarvisd mcp aceitar {from}"
+                         Para ver e aceitar: nexusd mcp aceitar {from}"
                     ));
                     continue;
                 }

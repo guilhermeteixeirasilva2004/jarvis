@@ -13,27 +13,29 @@ use std::process::{Command, ExitCode};
 use std::sync::Arc;
 use std::time::Duration;
 
-use jarvis_agent_adapters::{LlamaServer, SqliteSessionStore, SystemRandom};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{LlamaServer, SqliteSessionStore, SystemRandom};
+use nexus_agent_core::{
     Agent, CancelToken, PROMPT_VERSION, PastTask, Ports, Randomness, SessionStore, StepRecord,
-    StepStatus, StopReason, StoreError, TaskRecord, Usage,
+    StepStatus, StopReason, StoreError, TaskRecord, UNTESTED_ANSWER, Usage,
 };
-use jarvis_app::config::Config;
-use jarvis_app::paths::Paths;
-use jarvis_app::project::Project;
-use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, SystemClock, database};
-use jarvis_kernel::{Clock, SessionId, TaskId, Timestamp};
-use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_policy_adapters::SqliteAuditLog;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
-use jarvis_tools_adapters::{CONFINE, run_confined};
-use jarvis_tools_core::ToolService;
+use nexus_app::config::Config;
+use nexus_app::paths::Paths;
+use nexus_app::project::Project;
+use nexus_app::{
+    Conversation, GuardedTools, PolicyBridge, Remember, SystemClock, database, environment,
+};
+use nexus_kernel::{Clock, SessionId, TaskId, Timestamp};
+use nexus_memory_adapters::SqliteMemoryStore;
+use nexus_policy_adapters::SqliteAuditLog;
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy};
+use nexus_tools_adapters::{CONFINE, run_confined};
+use nexus_tools_core::ToolService;
 use serde::Serialize;
 
 use case::{Case, Lab};
 
 const ROUNDS: u32 = 3;
-/// O que o Jarvis respondeu, ao lado do que ele fez.
+/// O que o Nexus respondeu, ao lado do que ele fez.
 const ANSWER: &str = "resposta.txt";
 
 /// Ninguém está olhando: o que pede permissão é negado.
@@ -72,7 +74,10 @@ impl SessionStore for Counted {
             input_tokens: sum.input_tokens + step.usage.input_tokens,
             output_tokens: sum.output_tokens + step.usage.output_tokens,
         });
-        if step.status == StepStatus::Rejected && step.action.is_none() {
+        if step.status == StepStatus::Rejected
+            && step.action.is_none()
+            && !step.content.starts_with(UNTESTED_ANSWER)
+        {
             self.invalid_replies.set(self.invalid_replies.get() + 1);
         }
         let action = step.action.as_ref().map_or_else(String::new, |action| {
@@ -145,7 +150,7 @@ impl Bench<'_> {
         let workspace = dir.join("projeto");
         case.start(&workspace)?;
         // Um banco por rodada: uma nota não pode ajudar a próxima.
-        let database = dir.join("dados/jarvis.db");
+        let database = dir.join("dados/nexus.db");
         if let Some(old) = database.parent().filter(|old| old.exists()) {
             fs::remove_dir_all(old)?;
         }
@@ -196,6 +201,7 @@ impl Bench<'_> {
                 budget: self.config.budget,
             },
             session,
+            facts: &|| environment::facts(self.config, &self.paths.models),
             overview: &|| project.files.overview(),
             memory: &memory,
             project: root,
@@ -233,7 +239,7 @@ impl Bench<'_> {
         let log = log
             .replace(
                 &self::root().canonicalize()?.display().to_string(),
-                "<jarvis>",
+                "<nexus>",
             )
             .replace(&self.paths.home.display().to_string(), "~");
         let usage = store.usage.get();

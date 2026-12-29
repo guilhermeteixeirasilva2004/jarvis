@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-/// Pastas do Jarvis: `docs/DADOS.md`, seção 1.
+/// Pastas do Nexus: `docs/DADOS.md`, seção 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
     pub home: PathBuf,
@@ -12,10 +12,12 @@ pub struct Paths {
     pub cache: PathBuf,
     /// O que o usuário aceitou de cada ferramenta externa.
     pub server_pins: PathBuf,
-    /// O próprio Jarvis, que o sandbox executa para se restringir.
+    /// O próprio Nexus, que o sandbox executa para se restringir.
     pub launcher: PathBuf,
     pub config_file: PathBuf,
     pub models: PathBuf,
+    /// Onde o `llama.cpp` foi descompactado.
+    pub llama: PathBuf,
     pub state: PathBuf,
     /// Onde fica o soquete do systemd do usuário. Vazio se não houver um.
     pub runtime: PathBuf,
@@ -24,9 +26,9 @@ pub struct Paths {
 impl Paths {
     #[must_use]
     pub fn new(home: PathBuf, runtime: PathBuf) -> Self {
-        let data = home.join(".local/share/jarvis");
+        let data = home.join(".local/share/nexus");
         Self {
-            database: data.join("jarvis.db"),
+            database: data.join("nexus.db"),
             audit: data.join("audit"),
             snapshots: data.join("snapshots"),
             artifacts: data.join("artifacts"),
@@ -35,8 +37,9 @@ impl Paths {
             // Vale mesmo se o arquivo já foi trocado por uma compilação nova.
             launcher: "/proc/self/exe".into(),
             models: data.join("models"),
-            config_file: home.join(".config/jarvis/config.toml"),
-            state: home.join(".local/state/jarvis"),
+            llama: home.join(".local/opt/llama.cpp-b13758"),
+            config_file: home.join(".config/nexus/config.toml"),
+            state: home.join(".local/state/nexus"),
             runtime,
             home,
         }
@@ -47,6 +50,12 @@ impl Paths {
     pub fn from_env() -> Option<Self> {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
-        home.is_absolute().then(|| Self::new(home, runtime.into()))
+        let mut paths = home
+            .is_absolute()
+            .then(|| Self::new(home, runtime.into()))?;
+        if let Some(llama) = std::env::var_os("LLAMA_DIR").filter(|dir| !dir.is_empty()) {
+            paths.llama = llama.into();
+        }
+        Some(paths)
     }
 }

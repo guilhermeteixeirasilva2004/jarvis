@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use jarvis_kernel::{Clock, Timestamp};
+use nexus_kernel::{Clock, Timestamp};
 
 #[derive(Debug)]
 pub struct SystemClock {

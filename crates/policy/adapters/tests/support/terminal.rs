@@ -3,9 +3,9 @@ use std::io::{self, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use jarvis_kernel::{ManualClock, Risk, Timestamp};
-use jarvis_policy_adapters::TerminalPrompt;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo};
+use nexus_kernel::{ManualClock, Risk, Timestamp};
+use nexus_policy_adapters::TerminalPrompt;
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo};
 
 pub const TIMEOUT: Duration = Duration::from_secs(300);
 

@@ -6,8 +6,8 @@ mod support {
     pub mod talk;
 }
 
-use jarvis_agent_core::StopReason;
-use jarvis_policy_core::Answer;
+use nexus_agent_core::StopReason;
+use nexus_policy_core::Answer;
 use support::talk::World;
 
 const REMEMBER: &str =
@@ -36,6 +36,23 @@ fn a_saved_note_reappears_in_the_next_session() {
     world.talk(3, "b", |talk| {
         talk.ask("qual é a porta do servidor?", &[]);
         assert!(!talk.seen().contains("4317"), "nota de outro projeto");
+    });
+}
+
+#[test]
+fn a_note_about_the_user_is_known_in_every_project() {
+    let note = r#"{"tool":"remember","arguments":{"about":"user","text":"o nome é Ana"}}"#;
+    let world = World::new("about_user", Answer::Yes);
+    world.talk(1, "a", |talk| {
+        talk.ask("lembra do meu nome", &[note]);
+    });
+    assert!(world.asked()[0].contains("TODOS os projetos"));
+    world.talk(2, "b", |talk| {
+        talk.ask("crie uma página", &[]);
+        assert!(
+            talk.seen()
+                .contains("<data source=\"memory\">\n- o nome é Ana\n</data>")
+        );
     });
 }
 
@@ -109,10 +126,10 @@ fn typed_requests_are_answered_until_the_user_leaves() {
     world.talk(1, "a", |talk| {
         // Linhas coladas juntas são um pedido só.
         let screen = talk.type_lines(&["olha este erro:", "linha 2"]);
-        assert!(screen.contains("jarvis> fim"));
+        assert!(screen.contains("nexus> fim"));
         assert!(talk.seen().ends_with("olha este erro:\nlinha 2"));
         for nothing in ["sair", "  ", " sair "] {
-            assert!(!talk.type_lines(&[nothing]).contains("jarvis>"));
+            assert!(!talk.type_lines(&[nothing]).contains("nexus>"));
         }
         let huge = "x".repeat(200_000);
         assert!(talk.type_lines(&[&huge]).contains("grande demais"));

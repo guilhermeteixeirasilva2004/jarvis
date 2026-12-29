@@ -1,4 +1,4 @@
-# Jarvis
+# Nexus
 
 Assistente pessoal local que programa, controla o PC e opera softwares de terceiros por código. Núcleo em Rust, monólito modular, arquitetura hexagonal. Linux, um usuário, inferência via `llama-server`.
 

@@ -1,24 +1,25 @@
-//! `jarvisd conversar`: pedidos digitados no terminal, no projeto da pasta atual.
+//! `nexusd conversar`: pedidos digitados no terminal, no projeto da pasta atual.
 
 use std::io;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use jarvis_agent_adapters::{Live, SessionError, SqliteSessionStore, SystemRandom};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{Live, SessionError, SqliteSessionStore, SystemRandom};
+use nexus_agent_core::{
     Agent, ModelGateway, PastTask, Ports, Randomness, SessionStore, StepRecord, StepStatus,
     StopReason, StoreError, TaskRecord, ToolStatus,
 };
-use jarvis_kernel::{Clock, SessionId, TaskId, Timestamp, ToolNameError};
-use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_memory_core::MemoryError;
-use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt};
-use jarvis_policy_core::{ApprovalPrompt, Policy, escape_for_terminal};
-use jarvis_tools_adapters::{History, Summary};
-use jarvis_tools_core::ToolService;
+use nexus_kernel::{Clock, SessionId, TaskId, Timestamp, ToolNameError};
+use nexus_memory_adapters::SqliteMemoryStore;
+use nexus_memory_core::MemoryError;
+use nexus_policy_adapters::{SqliteAuditLog, TerminalPrompt};
+use nexus_policy_core::{ApprovalPrompt, Policy, escape_for_terminal};
+use nexus_tools_adapters::{History, Summary};
+use nexus_tools_core::ToolService;
 
 use crate::config::Config;
+use crate::environment;
 use crate::paths::Paths;
 use crate::project::Project;
 use crate::screen::visible;
@@ -33,6 +34,8 @@ const MAX_ERROR: usize = 600;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChatError {
+    #[error("essa conversa não existe mais neste projeto")]
+    NoSession,
     #[error("não consegui abrir a pasta como projeto: {0}")]
     Project(io::Error),
     #[error("falha no terminal: {0}")]
@@ -73,7 +76,7 @@ impl Chat<'_> {
             self.clock,
             self.config.policy.approval_timeout,
         );
-        self.open(directory, &prompt, |project, conversation| {
+        self.open(directory, None, &prompt, |project, conversation| {
             screen.line(&format!(
                 "Projeto: {}",
                 escape_for_terminal(&conversation.project)
@@ -90,10 +93,12 @@ impl Chat<'_> {
         Ok(())
     }
 
-    /// Abre o projeto e começa uma sessão nova, que dura enquanto `talk` durar.
+    /// Abre o projeto em uma sessão nova, ou na que for pedida, que dura enquanto
+    /// `talk` durar.
     pub fn open<T>(
         &self,
         directory: &Path,
+        resumed: Option<SessionId>,
         prompt: &dyn ApprovalPrompt,
         talk: impl FnOnce(&Project, &Conversation<'_>) -> T,
     ) -> Result<T, ChatError> {
@@ -119,9 +124,16 @@ impl Chat<'_> {
             clock: self.clock,
         });
         let random = SystemRandom::open()?;
-        let session = SessionId::from_parts(self.clock.now(), random.bytes());
-        self.store
-            .create_session(session, &workspace, self.clock.now())?;
+        let session = match resumed {
+            Some(session) if self.store.belongs_to(session, &workspace)? => session,
+            Some(_) => return Err(ChatError::NoSession),
+            None => {
+                let session = SessionId::from_parts(self.clock.now(), random.bytes());
+                self.store
+                    .create_session(session, &workspace, self.clock.now())?;
+                session
+            }
+        };
         let conversation = Conversation {
             agent: Agent {
                 ports: Ports {
@@ -135,6 +147,7 @@ impl Chat<'_> {
                 budget: self.config.budget,
             },
             session,
+            facts: &|| environment::facts(self.config, &self.paths.models),
             overview: &|| project.files.overview(),
             memory: &memory,
             project: workspace,
@@ -175,7 +188,12 @@ pub fn converse(
         }
         match result {
             Ok(report) => match report.answer {
-                Some(answer) => screen.finish(&answer),
+                Some(answer) => {
+                    screen.finish(&answer);
+                    if report.untested {
+                        screen.line("O código mudou e nada rodou depois. Confira antes de usar.");
+                    }
+                }
                 None => screen.stop(&format!("parou: {}", explain(report.reason))),
             },
             Err(error) => screen.stop(&format!("pedido grande demais: {error}")),
@@ -224,7 +242,7 @@ pub(crate) const fn explain(reason: StopReason) -> &'static str {
 /// Mostra cada passo na hora, além de salvar.
 struct ShowSteps<'a>(&'a SqliteSessionStore, &'a dyn View, &'a History);
 
-/// O resultado. Resposta final não aparece aqui, e sim depois de `jarvis>`.
+/// O resultado. Resposta final não aparece aqui, e sim depois de `nexus>`.
 fn finished(step: &StepRecord) -> Option<String> {
     let result = match step.status {
         StepStatus::Final | StepStatus::Unknown => return None,
@@ -292,7 +310,7 @@ impl SessionStore for ShowSteps<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_agent_core::Usage;
+    use nexus_agent_core::Usage;
 
     #[test]
     fn results_are_shown_short_and_without_control_characters() {

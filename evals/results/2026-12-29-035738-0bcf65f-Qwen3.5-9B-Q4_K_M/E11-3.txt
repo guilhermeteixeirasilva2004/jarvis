@@ -1,0 +1,82 @@
+pedido: renomeia Cliente pra Customer em tudo
+== 1 [ok] list_files {"path":"."}
+Cargo.toml
+src/
+src/cliente.rs
+src/lib.rs
+src/pedido.rs
+
+== 2 [ok] read_file {"path":"src/cliente.rs"}
+/// Quem compra na loja.
+#[derive(Debug, PartialEq)]
+pub struct Cliente {
+    pub nome: String,
+}
+
+impl Cliente {
+    pub fn new(nome: &str) -> Cliente {
+        Cliente {
+            nome: nome.to_owned(),
+        }
+    }
+}
+
+== 3 [ok] read_file {"path":"src/lib.rs"}
+mod cliente;
+mod pedido;
+
+pub use cliente::Cliente;
+pub use pedido::Pedido;
+
+== 4 [ok] read_file {"path":"src/pedido.rs"}
+use crate::Cliente;
+
+/// Uma compra, sempre de um Cliente.
+pub struct Pedido {
+    pub comprador: Cliente,
+    pub centavos: u64,
+}
+
+impl Pedido {
+    pub fn new(comprador: Cliente, centavos: u64) -> Self {
+        Self {
+            comprador,
+            centavos,
+        }
+    }
+
+    pub fn resumo(&self) -> String {
+        format!("{}: {}", self.comprador.nome, self.centavos)
+    }
+}
+
+== 5 [ok] edit_file {"new":"/// Quem compra na loja.\n#[derive(Debug, PartialEq)]\npub struct Customer {\n    pub nome: String,\n}\n\nimpl Customer {\n    pub fn new(nome: &str) -> Customer {\n        Customer {\n            nome: nome.to_owned(),\n        }\n    }\n}","old":"/// Quem compra na loja.\n#[derive(Debug, PartialEq)]\npub struct Cliente {\n    pub nome: String,\n}\n\nimpl Cliente {\n    pub fn new(nome: &str) -> Cliente {\n        Cliente {\n            nome: nome.to_owned(),\n        }\n    }\n}","path":"src/cliente.rs"}
+edited src/cliente.rs
+
+== 6 [ok] edit_file {"new":"pub use cliente::Customer;","old":"pub use cliente::Cliente;","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 7 [ok] edit_file {"new":"use crate::Customer;\n\n/// Uma compra, sempre de um Customer.\npub struct Pedido {\n    pub comprador: Customer,\n    pub centavos: u64,\n}\n\nimpl Pedido {\n    pub fn new(comprador: Customer, centavos: u64) -> Self {\n        Self {\n            comprador,\n            centavos,\n        }\n    }","old":"use crate::Cliente;\n\n/// Uma compra, sempre de um Cliente.\npub struct Pedido {\n    pub comprador: Cliente,\n    pub centavos: u64,\n}\n\nimpl Pedido {\n    pub fn new(comprador: Cliente, centavos: u64) -> Self {\n        Self {\n            comprador,\n            centavos,\n        }\n    }","path":"src/pedido.rs"}
+edited src/pedido.rs
+
+== 8 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling loja v0.1.0 (<jarvis>/target/evals/E11-3/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/loja/77591379ed89c08e/out/loja-77591379ed89c08e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests loja
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[the program created: "Cargo.lock"]
+
+== 9 [final] 
+Renomeei a estrutura `Cliente` para `Customer` em todos os arquivos: `src/cliente.rs`, `src/lib.rs` e `src/pedido.rs`. A verificação foi feita executando `cargo test`, que compilou o projeto sem erros. Não há testes unitários no projeto, mas a compilação confirmou que as alterações são válidas.
+
+verificador: passou

@@ -1,4 +1,4 @@
-//! Cria e atualiza o `jarvis.db`. Cada módulo é dono das suas tabelas; aqui só
+//! Cria e atualiza o `nexus.db`. Cada módulo é dono das suas tabelas; aqui só
 //! se decide a ordem em que elas nascem.
 
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
@@ -7,13 +7,13 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-use jarvis_agent_adapters::SESSIONS_SCHEMA;
-use jarvis_memory_adapters::NOTES_SCHEMA;
+use nexus_agent_adapters::{FEEDBACK_SCHEMA, SESSIONS_SCHEMA};
+use nexus_memory_adapters::NOTES_SCHEMA;
 use rusqlite::{Connection, TransactionBehavior};
 
 /// A posição é a versão do banco. Só se acrescenta no fim: o que já foi
 /// aplicado em algum banco nunca muda.
-const MIGRATIONS: &[&str] = &[SESSIONS_SCHEMA, NOTES_SCHEMA];
+const MIGRATIONS: &[&str] = &[SESSIONS_SCHEMA, NOTES_SCHEMA, FEEDBACK_SCHEMA];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DatabaseError {
@@ -21,7 +21,7 @@ pub enum DatabaseError {
     Io(#[from] io::Error),
     #[error("não consegui preparar o banco: {0}")]
     Sqlite(#[from] rusqlite::Error),
-    #[error("o banco é da versão {found}, e este Jarvis só conhece até a {known}")]
+    #[error("o banco é da versão {found}, e este Nexus só conhece até a {known}")]
     TooNew { found: usize, known: usize },
 }
 
@@ -114,9 +114,9 @@ mod tests {
     }
 
     fn fresh(test: &str) -> (Fresh, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("jarvis-db-{}-{test}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nexus-db-{}-{test}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let path = dir.join("jarvis.db");
+        let path = dir.join("nexus.db");
         (Fresh(dir), path)
     }
 
@@ -161,7 +161,7 @@ mod tests {
         apply(&path, &[FIRST, SECOND]).unwrap();
         assert_eq!(text(&path, "SELECT x FROM b"), "nota");
 
-        let copy = path.with_file_name("jarvis.db.v1.bak");
+        let copy = path.with_file_name("nexus.db.v1.bak");
         assert_eq!(text(&copy, "SELECT x FROM a"), "nota");
         assert_eq!(text(&copy, "SELECT count(*) || '' FROM sqlite_schema"), "1");
         assert_eq!(

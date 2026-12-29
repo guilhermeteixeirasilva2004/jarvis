@@ -9,22 +9,22 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use jarvis_agent_adapters::{LlamaServer, SqliteSessionStore, SystemRandom};
-use jarvis_agent_core::{
+use nexus_agent_adapters::{LlamaServer, SqliteSessionStore, SystemRandom};
+use nexus_agent_core::{
     Agent, CancelToken, PastTask, Ports, Randomness, SessionStore, StepRecord, StepStatus,
     StopReason, StoreError, TaskRecord, ToolStatus,
 };
-use jarvis_app::config::Config;
-use jarvis_app::paths::Paths;
-use jarvis_app::project::Project;
-use jarvis_app::{Conversation, GuardedTools, PolicyBridge, Remember, SystemClock, database};
-use jarvis_kernel::{Clock, SessionId, TaskId, Timestamp};
-use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_memory_core::MemoryStore;
-use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt, stdin_lines};
-use jarvis_policy_core::{ApprovalPrompt, Policy};
-use jarvis_tools_adapters::{CONFINE, run_confined};
-use jarvis_tools_core::ToolService;
+use nexus_app::config::Config;
+use nexus_app::paths::Paths;
+use nexus_app::project::Project;
+use nexus_app::{Conversation, GuardedTools, PolicyBridge, Remember, SystemClock, database};
+use nexus_kernel::{Clock, SessionId, TaskId, Timestamp};
+use nexus_memory_adapters::SqliteMemoryStore;
+use nexus_memory_core::MemoryStore;
+use nexus_policy_adapters::{SqliteAuditLog, TerminalPrompt, stdin_lines};
+use nexus_policy_core::{ApprovalPrompt, Policy};
+use nexus_tools_adapters::{CONFINE, run_confined};
+use nexus_tools_core::ToolService;
 
 const BROKEN: &str = "pub fn soma(a: i32, b: i32) -> i32 {\n    a - b\n}\n\n\
     #[test]\nfn soma_dois_numeros() {\n    assert_eq!(soma(2, 3), 5);\n}\n";
@@ -168,6 +168,7 @@ impl Trial<'_> {
                 budget: self.config.budget,
             },
             session,
+            facts: &String::new,
             overview: &|| project.files.overview(),
             memory: &memory,
             project: workspace,
@@ -198,7 +199,7 @@ fn run() -> Result<bool, Box<dyn Error>> {
     if data.exists() {
         fs::remove_dir_all(&data)?;
     }
-    paths.database = data.join("jarvis.db");
+    paths.database = data.join("nexus.db");
     database::prepare(&paths.database)?;
     let config = Config::load(&paths.config_file)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());

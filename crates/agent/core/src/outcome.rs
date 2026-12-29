@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use jarvis_kernel::{ErrorCode, ToolError};
+use nexus_kernel::{ErrorCode, ToolError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolStatus {
@@ -53,12 +53,24 @@ pub enum Flow {
     Halt,
 }
 
+/// O que a ação fez com o código do projeto. Quem sabe é o executor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Work {
+    #[default]
+    Other,
+    /// Mudou código que dá para rodar.
+    ChangedCode,
+    /// Rodou um programa até o fim, com ou sem erro.
+    RanProgram,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Execution {
     pub outcome: ToolOutcome,
     /// Tempo parado em pedido de aprovação; não conta no limite da tarefa.
     pub waited_for_user: Duration,
     pub flow: Flow,
+    pub work: Work,
 }
 
 /// Motivo de encerramento: `docs/CONTRATOS.md`, seção 6.

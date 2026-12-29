@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Effect};
+use nexus_kernel::{ActionId, Effect};
 
 use crate::ToolCall;
 
@@ -21,15 +21,15 @@ pub(crate) struct Permission {
 /// compila:
 ///
 /// ```compile_fail,E0451
-/// # fn demo(call: &jarvis_tools_core::ToolCall) {
-/// let forged = jarvis_tools_core::Authorized { call, effects: &[] };
+/// # fn demo(call: &nexus_tools_core::ToolCall) {
+/// let forged = nexus_tools_core::Authorized { call, effects: &[] };
 /// # }
 /// ```
 ///
 /// Nem como guardar uma cópia para usar de novo:
 ///
 /// ```compile_fail,E0599
-/// # fn demo(action: jarvis_tools_core::Authorized<'_>) {
+/// # fn demo(action: nexus_tools_core::Authorized<'_>) {
 /// let copy = action.clone();
 /// # }
 /// ```
@@ -83,7 +83,7 @@ impl Permission {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_kernel::Timestamp;
+    use nexus_kernel::Timestamp;
 
     fn call(id: u8, hash: &str) -> ToolCall {
         ToolCall {

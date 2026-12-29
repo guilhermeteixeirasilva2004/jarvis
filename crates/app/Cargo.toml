@@ -1,6 +1,6 @@
 [package]
-name = "jarvis-app"
-description = "Composição dos módulos e binário jarvisd"
+name = "nexus-app"
+description = "Composição dos módulos e binário nexusd"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,20 +8,20 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "jarvisd"
+name = "nexusd"
 path = "src/main.rs"
 
 [dependencies]
-jarvis-agent-adapters.workspace = true
-jarvis-agent-core.workspace = true
-jarvis-kernel.workspace = true
-jarvis-memory-adapters.workspace = true
-jarvis-memory-core.workspace = true
-jarvis-policy-adapters.workspace = true
-jarvis-policy-core.workspace = true
-jarvis-telemetry.workspace = true
-jarvis-tools-adapters.workspace = true
-jarvis-tools-core.workspace = true
+nexus-agent-adapters.workspace = true
+nexus-agent-core.workspace = true
+nexus-kernel.workspace = true
+nexus-memory-adapters.workspace = true
+nexus-memory-core.workspace = true
+nexus-policy-adapters.workspace = true
+nexus-policy-core.workspace = true
+nexus-telemetry.workspace = true
+nexus-tools-adapters.workspace = true
+nexus-tools-core.workspace = true
 metrics.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
