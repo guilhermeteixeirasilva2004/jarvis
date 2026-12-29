@@ -1,0 +1,125 @@
+//! A interface pelo soquete de verdade. Falsos: o modelo e a janela.
+
+#[cfg(test)]
+mod support {
+    pub mod window;
+}
+
+use std::fs;
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use support::window::{HANG, Window, with_window};
+
+const EDIT: &str = r#"{"tool":"edit_file","arguments":{"path":"a.txt","old":"um","new":"dois"}}"#;
+const REMEMBER: &str = r#"{"tool":"remember","arguments":{"text":"a porta é 4317"}}"#;
+
+#[test]
+fn a_change_is_shown_and_can_be_undone() {
+    with_window("undo", &[EDIT], |socket, project| {
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let mut window = Window::open(socket, project);
+        assert_eq!(mode(socket), 0o600);
+        assert_eq!(mode(socket.parent().unwrap()), 0o700);
+
+        window.send(&json!({"type": "confirm_undo"}));
+        assert_eq!(window.read()["type"], "error", "nada foi mostrado ainda");
+        window.send(&json!({"type": "ask", "text": "troca"}));
+        window.until("started");
+        let step = window.until("step");
+        assert_eq!(step["status"], "ok");
+        assert_eq!(step["detail"], "edited a.txt\n");
+        let end = window.until("finished");
+        assert_eq!(end["answer"], "fim\\u{202e}");
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "dois");
+
+        window.send(&json!({"type": "undo"}));
+        assert_eq!(window.until("undo_preview")["steps"][0]["path"], "a.txt");
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "dois");
+        window.send(&json!({"type": "confirm_undo"}));
+        assert_eq!(window.until("undone")["left"], json!([]));
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "um");
+        window.send(&json!({"type": "undo"}));
+        window.until("nothing_to_undo");
+    });
+}
+
+#[test]
+fn only_the_answer_to_this_question_counts() {
+    with_window("permission", &[REMEMBER, REMEMBER], |socket, project| {
+        let mut window = Window::open(socket, project);
+        // Respondido antes da pergunta: não vale para ela.
+        window.send(&json!({"type": "decide", "id": 99, "answer": "yes"}));
+        window.send(&json!({"type": "ask", "text": "lembra"}));
+        let first = window.until("permission");
+        assert_eq!(first["risk"], "R3");
+        assert!(first["arguments"].as_str().unwrap().contains("4317"));
+        let id = first["id"].as_u64().unwrap();
+        window.send(&json!({"type": "decide", "id": id, "answer": "no"}));
+        window.until("permission_closed");
+        assert_eq!(window.until("step")["status"], "denied");
+
+        let second = window.until("permission")["id"].as_u64().unwrap();
+        assert_ne!(second, id);
+        window.send(&json!({"type": "decide", "id": id, "answer": "no"}));
+        window.send(&json!({"type": "decide", "id": second, "answer": "yes"}));
+        assert_eq!(window.until("step")["status"], "ok");
+        window.until("finished");
+    });
+}
+
+#[test]
+fn cancelling_ends_the_task_and_the_conversation_goes_on() {
+    with_window("cancel", &[HANG], |socket, project| {
+        let mut window = Window::open(socket, project);
+        window.send(&json!({"type": "ask", "text": "demora"}));
+        window.until("thinking");
+        window.send(&json!({"type": "cancel"}));
+        assert_eq!(window.until("finished")["stopped"], "cancelado por você");
+        window.send(&json!({"type": "ask", "text": "de novo"}));
+        assert_eq!(window.until("finished")["stopped"], Value::Null);
+    });
+}
+
+#[test]
+fn a_closed_window_cancels_and_frees_the_place() {
+    with_window("closed", &[HANG], |socket, project| {
+        let mut first = Window::open(socket, project);
+        first.send(&json!({"type": "ask", "text": "demora"}));
+        first.until("thinking");
+        let mut second = Window::connect(socket);
+        assert_eq!(second.read()["type"], "busy");
+        assert_eq!(second.0.read(&mut [0; 1]).unwrap(), 0);
+        drop(first);
+
+        let started = Instant::now();
+        while Window::connect(socket).read()["type"] == "busy" {
+            assert!(started.elapsed() < Duration::from_secs(20), "não liberou");
+        }
+    });
+}
+
+#[test]
+fn a_bad_message_or_folder_does_not_end_the_conversation() {
+    with_window("bad", &[], |socket, project| {
+        let mut window = Window::connect(socket);
+        window.until("hello");
+        for wrong in [
+            json!({"type": "ask", "text": "oi"}),
+            json!({"type": "approve_all"}),
+            json!({"type": "open", "project": project.join("não existe")}),
+            // A pasta que contém a pasta pessoal.
+            json!({"type": "open", "project": project.parent().unwrap()}),
+        ] {
+            window.send(&wrong);
+            assert_eq!(window.read()["type"], "error", "{wrong}");
+        }
+        window.send(&json!({"type": "open", "project": project}));
+        window.until("ready");
+        window.send(&json!({"type": "quit"}));
+        assert_eq!(window.read(), Value::Null);
+    });
+}

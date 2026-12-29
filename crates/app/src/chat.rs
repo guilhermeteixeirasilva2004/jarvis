@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use jarvis_agent_adapters::{SessionError, SqliteSessionStore, SystemRandom};
+use jarvis_agent_adapters::{Live, SessionError, SqliteSessionStore, SystemRandom};
 use jarvis_agent_core::{
     Agent, ModelGateway, PastTask, Ports, Randomness, SessionStore, StepRecord, StepStatus,
     StopReason, StoreError, TaskRecord, ToolStatus,
@@ -14,8 +14,8 @@ use jarvis_kernel::{Clock, SessionId, TaskId, Timestamp, ToolNameError};
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_memory_core::MemoryError;
 use jarvis_policy_adapters::{SqliteAuditLog, TerminalPrompt};
-use jarvis_policy_core::{Policy, escape_for_terminal};
-use jarvis_tools_adapters::History;
+use jarvis_policy_core::{ApprovalPrompt, Policy, escape_for_terminal};
+use jarvis_tools_adapters::{History, Summary};
 use jarvis_tools_core::ToolService;
 
 use crate::config::Config;
@@ -23,7 +23,7 @@ use crate::paths::Paths;
 use crate::project::Project;
 use crate::screen::visible;
 use crate::undo::changed;
-use crate::{Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen};
+use crate::{Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, View};
 
 /// Linhas coladas chegam juntas; esta pausa separa um pedido do próximo.
 const PASTE_GAP: Duration = Duration::from_millis(60);
@@ -55,33 +55,52 @@ pub struct Chat<'a> {
     pub audit: &'a SqliteAuditLog,
     pub store: &'a SqliteSessionStore,
     pub model: &'a dyn ModelGateway,
-    pub screen: &'a Screen,
-    pub interrupts: &'a Interrupts,
+    pub view: &'a dyn View,
 }
 
 impl Chat<'_> {
-    /// Uma sessão nova, até o usuário sair.
-    pub fn run(&self, directory: &Path, lines: &Receiver<String>) -> Result<(), ChatError> {
-        let project =
-            Project::open(directory, self.paths, self.config).map_err(ChatError::Project)?;
-        let workspace = project.rules.workspace.clone();
-        let screen = self.screen;
-        screen.line(&format!("Projeto: {}", escape_for_terminal(&workspace)));
-        if let Err(error) = &project.commands {
-            screen.line(&format!("Sem sandbox, nenhum programa vai rodar: {error}"));
-        }
-        screen.line("Digite um pedido, ou \"sair\". Ctrl+C cancela a tarefa.");
-
-        let memory = SqliteMemoryStore::open(&self.paths.database)?;
+    /// Conversa no terminal, até o usuário sair.
+    pub fn run(
+        &self,
+        directory: &Path,
+        lines: &Receiver<String>,
+        screen: &Screen,
+        interrupts: &Interrupts,
+    ) -> Result<(), ChatError> {
         let prompt = TerminalPrompt::new(
             lines,
             Box::new(io::stdout()),
             self.clock,
             self.config.policy.approval_timeout,
         );
+        self.open(directory, &prompt, |project, conversation| {
+            screen.line(&format!(
+                "Projeto: {}",
+                escape_for_terminal(&conversation.project)
+            ));
+            if let Err(error) = &project.commands {
+                screen.line(&format!("Sem sandbox, nenhum programa vai rodar: {error}"));
+            }
+            screen.line("Digite um pedido, ou \"sair\". Ctrl+C cancela a tarefa.");
+            converse(conversation, lines, screen, interrupts)
+        })??;
+        Ok(())
+    }
+
+    /// Abre o projeto e começa uma sessão nova, que dura enquanto `talk` durar.
+    pub fn open<T>(
+        &self,
+        directory: &Path,
+        prompt: &dyn ApprovalPrompt,
+        talk: impl FnOnce(&Project, &Conversation<'_>) -> T,
+    ) -> Result<T, ChatError> {
+        let project =
+            Project::open(directory, self.paths, self.config).map_err(ChatError::Project)?;
+        let workspace = project.rules.workspace.clone();
+        let memory = SqliteMemoryStore::open(&self.paths.database)?;
         let guard = PolicyBridge(Policy::new(
             project.rules.clone(),
-            &prompt,
+            prompt,
             self.audit,
             self.clock,
         ));
@@ -105,7 +124,7 @@ impl Chat<'_> {
                 ports: Ports {
                     model: self.model,
                     tools: &tools,
-                    store: &ShowSteps(self.store, screen, &project.files.history),
+                    store: &ShowSteps(self.store, self.view, &project.files.history),
                     clock: self.clock,
                     random: &random,
                 },
@@ -117,8 +136,7 @@ impl Chat<'_> {
             memory: &memory,
             project: workspace,
         };
-        converse(&conversation, lines, screen, self.interrupts)?;
-        Ok(())
+        Ok(talk(&project, &conversation))
     }
 }
 
@@ -183,7 +201,7 @@ fn shorten(text: &str, limit: usize) -> String {
     short
 }
 
-const fn explain(reason: StopReason) -> &'static str {
+pub(crate) const fn explain(reason: StopReason) -> &'static str {
     match reason {
         StopReason::Completed => "concluído",
         StopReason::StepLimit => "limite de passos",
@@ -201,7 +219,7 @@ const fn explain(reason: StopReason) -> &'static str {
 }
 
 /// Mostra cada passo na hora, além de salvar.
-struct ShowSteps<'a>(&'a SqliteSessionStore, &'a Screen, &'a History);
+struct ShowSteps<'a>(&'a SqliteSessionStore, &'a dyn View, &'a History);
 
 /// O resultado. Resposta final não aparece aqui, e sim depois de `jarvis>`.
 fn finished(step: &StepRecord) -> Option<String> {
@@ -216,6 +234,24 @@ fn finished(step: &StepRecord) -> Option<String> {
     };
     let detail = visible(shorten(&step.content, MAX_ERROR).trim_end(), "     ");
     Some(format!("     {result}: {detail}"))
+}
+
+impl View for Screen {
+    fn live(&self, event: &Live) {
+        Self::live(self, event);
+    }
+
+    fn step(&self, step: &StepRecord) {
+        if let Some(text) = finished(step) {
+            self.line(&text);
+        }
+    }
+
+    fn changed(&self, summary: &Summary) {
+        if let Some(text) = changed(summary) {
+            self.line(&text);
+        }
+    }
 }
 
 impl SessionStore for ShowSteps<'_> {
@@ -233,11 +269,9 @@ impl SessionStore for ShowSteps<'_> {
 
     fn append(&self, step: &StepRecord) -> Result<(), StoreError> {
         self.0.append(step)?;
-        if let Some(text) = finished(step) {
-            self.1.line(&text);
-        }
-        if let Some(text) = self.2.take_last().and_then(|summary| changed(&summary)) {
-            self.1.line(&text);
+        self.1.step(step);
+        if let Some(summary) = self.2.take_last() {
+            self.1.changed(&summary);
         }
         Ok(())
     }

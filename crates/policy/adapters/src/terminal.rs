@@ -111,12 +111,17 @@ fn parse(line: &str) -> Option<Answer> {
     }
 }
 
-fn question(request: ApprovalRequest<'_>) -> String {
-    let why = if request.risk == Risk::R3 {
+/// Por que uma ação deste nível pergunta.
+#[must_use]
+pub fn why(risk: Risk) -> &'static str {
+    if risk == Risk::R3 {
         "sai do projeto, usa a rede ou guarda uma nota"
     } else {
         "publica, apaga ou descarta algo"
-    };
+    }
+}
+
+fn question(request: ApprovalRequest<'_>) -> String {
     let undo = match request.undo {
         Undo::NotNeeded => "só lê, não há o que desfazer",
         Undo::DeleteNote => "jarvisd notas apagar <número>",
@@ -124,8 +129,9 @@ fn question(request: ApprovalRequest<'_>) -> String {
         Undo::Impossible => "não dá para desfazer pelo Jarvis",
     };
     let mut text = format!(
-        "\nO Jarvis pede permissão ({}: {why})\n",
-        request.risk.as_str()
+        "\nO Jarvis pede permissão ({}: {})\n",
+        request.risk.as_str(),
+        why(request.risk)
     );
     // Escrever em `String` não falha.
     let _ = writeln!(text, "  ferramenta: {}", request.tool);

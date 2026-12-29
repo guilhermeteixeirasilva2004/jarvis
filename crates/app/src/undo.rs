@@ -68,7 +68,7 @@ fn list(steps: &[UndoStep], output: &mut dyn Write) -> io::Result<()> {
     Ok(())
 }
 
-const fn reason(problem: Problem) -> &'static str {
+pub(crate) const fn reason(problem: Problem) -> &'static str {
     match problem {
         Problem::ChangedLater => "mudou depois dessa ação",
         Problem::Secret => "guarda segredos, e o Jarvis nunca copia o conteúdo",
@@ -77,7 +77,7 @@ const fn reason(problem: Problem) -> &'static str {
     }
 }
 
-fn ago(when: SystemTime) -> String {
+pub(crate) fn ago(when: SystemTime) -> String {
     let minutes = SystemTime::now()
         .duration_since(when)
         .map_or(0, |passed| passed.as_secs() / 60);

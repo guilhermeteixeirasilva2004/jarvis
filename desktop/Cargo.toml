@@ -1,0 +1,32 @@
+[package]
+name = "jarvis-desktop"
+description = "Janela do Jarvis: cliente fino do jarvisd"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+publish = false
+
+# Fora do projeto principal: o jarvisd não depende da janela nem das
+# bibliotecas gráficas dela.
+[workspace]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde_json = "1"
+tauri = "2"
+tauri-plugin-dialog = "2"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+strip = true

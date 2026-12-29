@@ -9,13 +9,14 @@ use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSession
 use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
+use jarvis_app::desktop::{self, Link, Service};
 use jarvis_app::gpu::{self, Cost};
 use jarvis_app::memory::{self, MemoryError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
 use jarvis_app::startup;
-use jarvis_app::{Interrupts, Screen, SystemClock, undo};
+use jarvis_app::{Interrupts, Screen, SystemClock, View, undo};
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
@@ -39,6 +40,8 @@ enum AppError {
     Sessions(#[from] SessionError),
     #[error("{USAGE}")]
     Usage,
+    #[error("a variável XDG_RUNTIME_DIR precisa ser um caminho absoluto")]
+    NoRuntime,
     #[error("conversar precisa de um terminal")]
     NoTerminal,
     #[error(transparent)]
@@ -62,14 +65,22 @@ enum AppError {
 const USAGE: &str = "uso:
   jarvisd            confere o ambiente e encerra
   jarvisd conversar  conversa no projeto da pasta atual
+  jarvisd servir     espera a interface no soquete local
   jarvisd desfazer   volta a última ação no projeto da pasta atual
   jarvisd notas      vê e muda as notas
   jarvisd limites    limita a RAM do modelo e dos comandos
   jarvisd ajuste     diz quanto do modelo cabe na placa agora";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Check,
+    Terminal,
+    Window,
+}
+
 /// Confere tudo e, se for para conversar, só então abre o projeto.
-fn run(talk: bool) -> Result<(), AppError> {
-    if talk && !std::io::stdin().is_terminal() {
+fn run(mode: Mode) -> Result<(), AppError> {
+    if mode == Mode::Terminal && !std::io::stdin().is_terminal() {
         return Err(AppError::NoTerminal);
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
@@ -98,7 +109,13 @@ fn run(talk: bool) -> Result<(), AppError> {
     )
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
     let screen = Rc::new(Screen::new(Box::new(std::io::stdout())));
-    let watcher = Rc::clone(&screen);
+    let link = Rc::new(Link::default());
+    let view: Rc<dyn View> = if mode == Mode::Window {
+        link.clone()
+    } else {
+        screen.clone()
+    };
+    let watcher = Rc::clone(&view);
     let mut server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
         .watched_by(move |event| watcher.live(event));
     let window = server
@@ -119,24 +136,36 @@ fn run(talk: bool) -> Result<(), AppError> {
     tracing::info!(model = config.model.file, window, "model server ready");
 
     metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
-    if talk {
+    if mode != Mode::Check {
         // Antes de qualquer comando, mesmo que o modelo tenha sido ligado à mão.
         let ceiling = memory::limit(&paths, config.reserve_mb)?;
         tracing::info!(ceiling, "memory limited");
-        Chat {
+        let interrupts = Interrupts::listen().map_err(ChatError::Terminal)?;
+        let chat = Chat {
             paths: &paths,
             config: &config,
             clock: clock.as_ref(),
             audit: &audit,
             store: &store,
             model: &server,
-            screen: &screen,
-            interrupts: &Interrupts::listen().map_err(ChatError::Terminal)?,
+            view: view.as_ref(),
+        };
+        if mode == Mode::Window {
+            let socket = desktop::socket_path(&paths.runtime).ok_or(AppError::NoRuntime)?;
+            Service {
+                chat,
+                link: &link,
+                interrupts: &interrupts,
+            }
+            .run(&socket)?;
+        } else {
+            chat.run(
+                &std::env::current_dir().map_err(ChatError::Project)?,
+                &stdin_lines(),
+                &screen,
+                &interrupts,
+            )?;
         }
-        .run(
-            &std::env::current_dir().map_err(ChatError::Project)?,
-            &stdin_lines(),
-        )?;
     }
     metrics_file.save()?;
     tracing::info!("jarvisd stopped");
@@ -233,8 +262,9 @@ fn main() -> ExitCode {
         .collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        [] => run(false),
-        ["conversar"] => run(true),
+        [] => run(Mode::Check),
+        ["conversar"] => run(Mode::Terminal),
+        ["servir"] => run(Mode::Window),
         ["ajuste"] => adjust(),
         ["desfazer"] => undo_last(),
         ["limites"] => limits(),

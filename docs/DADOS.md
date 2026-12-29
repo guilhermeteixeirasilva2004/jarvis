@@ -16,6 +16,7 @@
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
 | `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
+| `$XDG_RUNTIME_DIR/jarvis/jarvis.sock` | soquete da interface, enquanto o `jarvisd servir` está ligado | `0600`, pasta `0700` |
 | `~/.local/state/jarvis/metrics.prom` | métricas do último processo | `0600` |
 
 Pastas em `0700`. O Jarvis se recusa a iniciar se a configuração puder ser escrita por outro usuário. Configuração dentro do workspace é ignorada, com aviso.

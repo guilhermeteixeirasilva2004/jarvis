@@ -1,5 +1,5 @@
 //! Caminho único de toda ação com efeito: política, permissão, execução e
-//! auditoria, nesta ordem (`docs/CONTRATOS.md`, seção 8).
+//! auditoria, nesta ordem (`docs/CONTRATOS.md`, seção 9).
 
 mod memory;
 mod permission;

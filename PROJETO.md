@@ -86,7 +86,7 @@ Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são
 
 ```
 ┌──────────┐ socket Unix ┌──────────────────────────┐ HTTP local ┌──────────────┐
-│ CLI (Go) │────────────→│ jarvisd (Rust, monólito) │───────────→│ llama-server │
+│  Tauri   │────────────→│ jarvisd (Rust, monólito) │───────────→│ llama-server │
 └──────────┘             └────┬───────────────┬─────┘            └──────────────┘
                               │               │
                          SQLite local   processos filhos no sandbox
@@ -94,7 +94,7 @@ Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são
 ```
 
 - `jarvisd` é o único processo com estado.
-- A interface é cliente fino, sem regra de negócio. Até a fase 5, um modo interativo simples no binário Rust basta.
+- A interface é cliente fino, sem regra de negócio. A janela em Tauri fica em `desktop/`, fora do workspace principal; o modo interativo no terminal continua.
 - Socket Unix com permissão `0600`. Nenhuma porta de rede exposta. `llama-server` escuta só em `127.0.0.1`.
 
 ### 5.2 Requisitos não funcionais
@@ -213,7 +213,7 @@ O gargalo é a conferência, não o 3B. O alvo do algoritmo é baixá-la de ~500
 1. **Bloco dinâmico.** Começa com 3 a 4 palpites e cresce conforme a aceitação; encolhe quando há recusa. Efeito esperado de aquecimento: sem desvio acentuado de assunto, o modelo menor passa a acertar quase tudo.
 2. **Paralelo.** Enquanto o alvo confere um bloco, o drafter já escreve o seguinte. A rodada custa só o mais lento dos dois. Uma recusa descarta também o bloco adiantado.
 
-**Desenho com dois servidores, proposta do Guilherme (2026-12-28, ainda não medido).** Um servidor só com o 4B, inteiro na GPU, e outro só com o 9B, dividido entre GPU e RAM. O algoritmo fica fora dos dois.
+**Desenho com dois servidores, proposta do Guilherme (2026-12-28).** Um servidor só com o 4B, inteiro na GPU, e outro só com o 9B, dividido entre GPU e RAM. O algoritmo fica fora dos dois.
 
 1. Os dois leem o pedido ao mesmo tempo. O 9B termina depois e dá o primeiro token.
 2. O 4B continua a partir dele e envia blocos de 3 tokens, que crescem até 10.
@@ -229,6 +229,19 @@ Ajustes propostos sobre esse desenho:
 - O 4B para o bloco antes do limite quando está em dúvida.
 
 A API do `llama-server` b13758 não confere tokens vindos de fora (só dá probabilidades do que ela mesma gerou), então o 9B precisa do `jarvis-infer`. O estado recorrente do Qwen3.5 volta atrás com `n_rs_seq`, ainda experimental na biblioteca.
+
+**Protótipo medido em 2026-12-28** (`experimentos/speculative/duplo.cpp`; temperatura 0, bloco de 3 a 10, uma rodada, 120 tokens por pedido com o 0.8B e 60 com o 4B). Tokens/s, com o ganho sobre o mesmo 9B sozinho:
+
+| Pedido | 9B inteiro na GPU | + 0.8B, em fila | + 0.8B, paralelo | 9B com 18 camadas na GPU | + 4B, em fila | + 4B, paralelo |
+|---|---|---|---|---|---|---|
+| código novo | 29,4 | 37,0 (1,26x) | 34,7 (1,18x) | 10,0 | 12,1 (1,21x) | 12,6 (1,25x) |
+| repetir código com mudança | 29,6 | 70,0 (2,36x) | 58,5 (1,97x) | 10,4 | 18,5 (1,79x) | 23,3 (2,24x) |
+| explicação em texto | 29,5 | 30,3 (1,03x) | 26,1 (0,88x) | 10,3 | 10,3 (1,00x) | 11,6 (1,13x) |
+
+- O texto é o do 9B: refeito token a token, até 4 em 60 não eram a primeira escolha dele, por no máximo 0,146 de diferença, compatível com arredondamento entre lote e token único.
+- O paralelo ajuda quando o 9B está dividido, porque a GPU fica livre enquanto a CPU trabalha. Com tudo na GPU, os dois disputam a mesma placa e ele atrapalha.
+- Os blocos do "em fila" com 0.8B fecham com dúvida abaixo de 0,6; os demais, abaixo de 0,4.
+- Falta: contexto grande, mais respostas por tipo, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
 
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 
@@ -582,6 +595,7 @@ tarefa → passo → montagem do contexto
 | Dados | `jarvis_memory_notes_used_total` | contador | como foi escolhida |
 | | `jarvis_storage_bytes` | medidor | categoria |
 | Filas | `jarvis_queue_depth` | medidor | fila |
+| Interface | `jarvis_desktop_connections_total` | contador | nenhum |
 | Processo | `jarvis_start_duration_seconds` | medidor | nenhum |
 | Sistema | `jarvis_system_free_bytes` (RAM antes de cada comando, VRAM na partida) | medidor | recurso |
 | | CPU, temperatura da GPU, disco | medidor | recurso |
@@ -615,7 +629,7 @@ Juros: **baixo**, incomoda; **médio**, atrasa mudanças; **alto**, cada mudanç
 
 | ID | Dívida | Por que aceitamos | Juros | Pagar quando |
 |---|---|---|---|---|
-| DT-001 | Interface provisória em Rust antes da CLI em Go | validar o laço antes de definir o protocolo | baixo | fase 5 |
+| DT-001 | A janela fica fora do `just check` e do CI | precisa de bibliotecas gráficas do sistema | médio | a janela mudar com frequência |
 | DT-002 | Uma tarefa por vez | há uma só GPU | baixo | houver dois modelos simultâneos |
 | DT-003 | Só Linux; sandbox amarrado a bubblewrap | é a máquina de uso | médio | precisar de outro sistema |
 | DT-004 | Contagem aproximada de tokens | simplifica a fase 1 | médio | fase 2, com o tokenizador do servidor |
@@ -680,6 +694,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 049 | Cada pedido leva a visão do projeto (linguagem, como conferir, arquivos), montada pelo código, e o esquema de `run_command` só aceita os programas permitidos | sem ela, o 7B procurava a palavra do pedido no código e desistia; com o prompt v3, foi de 2 para 10 em 24 nos `evals/` | ocupa até ~2 mil tokens por pedido; a política continua decidindo o que roda | aceita |
 | 050 | Mudar ou apagar um teste que já existia pede aprovação; se um comando fizer isso, o teste volta sozinho | mesmo com a regra no prompt, o 7B mudou o teste em vez do código em 2 de 3 rodadas do E01 | pergunta a mais quando o pedido é mesmo mudar testes, inclusive incluir um `use` no começo; vale por nome de arquivo e `#[cfg(test)]`; `cargo fmt` e `go fmt` ficam de fora; sem a cópia do projeto (R4), não há o que devolver | aceita |
 | 051 | Qwen3.5-9B como modelo principal, com janela de 64 mil; na máquina do autor, 6 GB de RAM e 512 MB de VRAM ficam para o resto | 25 em 33 nos `evals/`, contra 14 do 7B com o mesmo prompt; dobrar a janela custou só ~570 MB | ~60% mais lento por tarefa; ler 57 mil tokens do zero leva 3 min; o Qwen2.5-3B não serve de drafter para ele (vocabulário diferente): o candidato é o Qwen3.5-0.8B | aceita, substitui a 019 |
+| 052 | Janela em Tauri, cliente fino do `jarvisd` por soquete Unix, com HTML e JS sem framework | uma interface de verdade em Rust, sem levar bibliotecas gráficas para o `jarvisd`; toda decisão continua nele | WebKitGTK e centenas de dependências, isoladas em `desktop/` | aceita; a CLI em Go (005) espera decisão |
 
 Todas são de 2026-12-28.
 

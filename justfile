@@ -55,6 +55,16 @@ conversar pasta:
     cargo build --quiet --locked -p jarvis-app --bin jarvisd
     cd "{{ invocation_directory() }}" && cd "{{ pasta }}" && "{{ justfile_directory() }}/target/debug/jarvisd" conversar
 
+# Abre a janela do Jarvis. Precisa do `just modelo` ligado em outro terminal e
+# destes pacotes: libwebkit2gtk-4.1-dev librsvg2-dev build-essential
+interface:
+    cargo build --quiet --locked -p jarvis-app --bin jarvisd
+    cd desktop && JARVISD="{{ justfile_directory() }}/target/debug/jarvisd" cargo run --quiet --locked
+
+# Confere só a janela, que fica fora do `just check` por causa desses pacotes
+interface-check:
+    cd desktop && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+
 # Prova com o modelo real e ferramentas falsas; precisa do `just modelo` ligado
 prova-modelo:
     cargo run --quiet --locked -p jarvis-app --example prova_modelo

@@ -130,7 +130,37 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `MemoryGauge` | `available_mb() -> MB` | sem contar os pesos do modelo; se falhar, vale o menor limite |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
 
-## 8. Sequência de uma ação com efeito
+## 8. Interface e `jarvisd`
+
+`jarvisd servir` escuta em `$XDG_RUNTIME_DIR/jarvis/jarvis.sock`, e só o próprio usuário entra (pasta `0700`, soquete `0600`). O sandbox não monta essa pasta: um programa rodado pelo Jarvis não alcança o soquete. Uma mensagem JSON por linha, até 1 MiB. Versão atual: 1.
+
+| Da interface | Campos | Efeito |
+|---|---|---|
+| `open` | `project` | escolhe a pasta e começa uma sessão |
+| `ask` | `text` | faz um pedido |
+| `decide` | `id`, `answer`: `yes`, `no` ou `stop` | responde a uma permissão |
+| `cancel` | | cancela a tarefa em andamento |
+| `undo` | | mostra o que voltaria |
+| `confirm_undo` | | desfaz exatamente o que foi mostrado |
+| `quit` | | encerra o `jarvisd` |
+
+| Do `jarvisd` | Quando |
+|---|---|
+| `hello`, `busy` | ao conectar; `busy` se outra janela já está em uso |
+| `ready` | o projeto abriu |
+| `started`, `finished` | começo e fim de um pedido |
+| `thinking`, `answer`, `tool`, `written` | a resposta do modelo, aos poucos |
+| `step`, `changed` | resultado de uma ação e os arquivos que um comando mudou |
+| `permission`, `permission_closed` | pergunta, e quando ela deixa de valer |
+| `undo_preview`, `nothing_to_undo`, `undone` | desfazer |
+| `error` | algo não deu certo, e a conversa continua |
+
+- Uma permissão só aceita a resposta com o `id` dela, que nunca se repete.
+- Se a janela fecha, a tarefa é cancelada e a permissão aberta conta como não.
+- Mensagem ou campo desconhecido é recusado.
+- Quem decide nível, permissão e caminho é o `jarvisd`. A interface só mostra e responde.
+
+## 9. Sequência de uma ação com efeito
 
 1. Validar o esquema.
 2. Pedir decisão à política.

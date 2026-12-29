@@ -55,6 +55,19 @@ impl Interrupts {
         }
     }
 
+    /// Cancela a tarefa, se houver uma, sem sair.
+    pub(crate) fn cancel_task(&self) {
+        if let Some(task) = &self.state().task {
+            task.cancel();
+        }
+    }
+
+    /// Cancela a tarefa e encerra.
+    pub(crate) fn leave(&self) {
+        self.cancel_task();
+        self.state().leaving = true;
+    }
+
     pub(crate) fn begin_task(&self) -> CancelToken {
         let task = CancelToken::default();
         self.state().task = Some(task.clone());
