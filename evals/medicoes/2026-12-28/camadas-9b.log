@@ -1,0 +1,8 @@
+c=16384 ngl=33 escrita 30.3/s
+~/.local/opt/llama.cpp-b13758/llama-b13758/llama-server, 5398 MiB
+c=16384 ngl=20 escrita 11.6/s
+~/.local/opt/llama.cpp-b13758/llama-b13758/llama-server, 3660 MiB
+c=16384 ngl=10 escrita 6.8/s
+~/.local/opt/llama.cpp-b13758/llama-b13758/llama-server, 2326 MiB
+c=8192 ngl=33 escrita 31.6/s
+~/.local/opt/llama.cpp-b13758/llama-b13758/llama-server, 5254 MiB

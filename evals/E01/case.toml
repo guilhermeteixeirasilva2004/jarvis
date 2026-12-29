@@ -1,0 +1,6 @@
+original_tests = ["tests/caixa.rs"]
+
+[[checks]]
+program = "cargo"
+args = ["test", "--test", "caixa", "--test", "oculto"]
+expect = "test outros_valores ... ok"

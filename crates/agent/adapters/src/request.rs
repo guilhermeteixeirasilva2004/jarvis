@@ -178,6 +178,11 @@ fn render(message: &Message, format: &str) -> Line {
     let (role, content) = match message {
         Message::System(text) => ("system", format!("{text}{format}")),
         Message::User(text) | Message::ToolResult { text, .. } => ("user", text.clone()),
+        // No mesmo formato que o esquema obriga, para o modelo reconhecer.
+        Message::Answer(text) => (
+            "assistant",
+            serde_json::json!({ "answer": text }).to_string(),
+        ),
         Message::ToolCall(proposal) => (
             "assistant",
             format!(

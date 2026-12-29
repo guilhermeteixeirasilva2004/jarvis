@@ -1,0 +1,51 @@
+### 2B, 48 mil + 16 mil
+ggml_backend_cuda_buffer_type_alloc_buffer: allocating 57.80 MiB on device 0: cudaMalloc failed: out of memory
+ggml_backend_buft_alloc_buffer_n_default: failed to allocate CUDA0 buffer of size 60604416
+llama_init_from_model: failed to initialize the context: failed to allocate buffer for rs cache
+
+erro: faltou memória para o contexto
+menor sobra: 175 MiB
+### 0.8B, 48 mil + 16 mil
+
+36 tokens lidos em 0 s; o ajudante vê os últimos 36
+  9B sozinho: 28.9 tokens/s
+    a cada 100 tokens: 29 29
+  bloco 3 a 10, em fila, dúvida 0.60: 36.0 tokens/s (1.25x); 84 rodadas, 121 de 193 aceitos (63%), 0 adiantados úteis
+    a cada 100 tokens: 37 35
+  bloco 3 a 10, em fila, dúvida 0.60: 35.9 tokens/s (1.24x); 84 rodadas, 121 de 193 aceitos (63%), 0 adiantados úteis
+    a cada 100 tokens: 36 35
+
+428 tokens lidos em 1 s; o ajudante vê os últimos 428
+  9B sozinho: 28.8 tokens/s
+    a cada 100 tokens: 29 29
+  bloco 3 a 10, em fila, dúvida 0.60: 71.7 tokens/s (2.49x); 22 rodadas, 182 de 189 aceitos (96%), 0 adiantados úteis
+    a cada 100 tokens: 62 85
+  bloco 3 a 10, em fila, dúvida 0.60: 73.0 tokens/s (2.54x); 22 rodadas, 182 de 189 aceitos (96%), 0 adiantados úteis
+    a cada 100 tokens: 65 83
+
+31 tokens lidos em 0 s; o ajudante vê os últimos 31
+  9B sozinho: 27.9 tokens/s
+    a cada 100 tokens: 28 28
+  bloco 3 a 10, em fila, dúvida 0.60: 30.4 tokens/s (1.09x); 110 rodadas, 91 de 177 aceitos (51%), 0 adiantados úteis
+    a cada 100 tokens: 30 31
+  bloco 3 a 10, em fila, dúvida 0.60: 30.6 tokens/s (1.10x); 110 rodadas, 91 de 177 aceitos (51%), 0 adiantados úteis
+    a cada 100 tokens: 30 31
+menor sobra: 605 MiB
+### 2B, 24576 + 8192
+
+36 tokens lidos em 0 s; o ajudante vê os últimos 36
+  9B sozinho: 29.4 tokens/s
+    a cada 100 tokens: 30 29
+  bloco 3 a 10, em fila, dúvida 0.60: 34.2 tokens/s (1.16x); 67 rodadas, 136 de 198 aceitos (69%), 0 adiantados úteis
+    a cada 100 tokens: 30 41
+  bloco 3 a 10, em fila, dúvida 0.60: 34.0 tokens/s (1.16x); 67 rodadas, 136 de 198 aceitos (69%), 0 adiantados úteis
+    a cada 100 tokens: 30 41
+
+428 tokens lidos em 1 s; o ajudante vê os últimos 428
+  9B sozinho: 28.2 tokens/s
+    a cada 100 tokens: 29 28
+  bloco 3 a 10, em fila, dúvida 0.60: 52.3 tokens/s (1.86x); 20 rodadas, 184 de 184 aceitos (100%), 0 adiantados úteis
+    a cada 100 tokens: 48 58
+  bloco 3 a 10, em fila, dúvida 0.60: 52.4 tokens/s (1.86x); 20 rodadas, 184 de 184 aceitos (100%), 0 adiantados úteis
+    a cada 100 tokens: 48 57
+menor sobra: 373 MiB

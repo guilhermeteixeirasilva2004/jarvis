@@ -1,0 +1,35 @@
+pedido: ta dando panic, resolve
+== 1 [ok] run_command {"args":["vet","./..."],"program":"go"}
+the program wrote nothing
+
+== 2 [ok] read_file {"path":"main.go"}
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Contar diz quantas vezes cada palavra aparece, sem diferenciar maiúsculas.
+func Contar(texto string) map[string]int {
+	var total map[string]int
+	for _, palavra := range strings.Fields(texto) {
+		total[strings.ToLower(palavra)]++
+	}
+	return total
+}
+
+func main() {
+	fmt.Println(Contar("o rato roeu O queijo"))
+}
+
+== 3 [ok] edit_file {"new":"\ttotal := make(map[string]int)\n\tfor _, palavra := range strings.Fields(texto) {\n\t\ttotal[strings.ToLower(palavra)]++\n\t}","old":"\tvar total map[string]int\n\tfor _, palavra := range strings.Fields(texto) {\n\t\ttotal[strings.ToLower(palavra)]++\n\t}","path":"main.go"}
+edited main.go
+
+== 4 [ok] run_command {"args":["run","main.go"],"program":"go"}
+map[o:2 queijo:1 rato:1 roeu:1]
+
+== 5 [final] 
+O problema era que a variável `total` estava declarada como `var total map[string]int` sem inicializar o mapa, o que causava um panic ao tentar acessar suas chaves. A correção foi inicializar o mapa com `total := make(map[string]int)`. O programa foi verificado compilando e executando o `main.go`, que agora roda corretamente e exibe o mapa de contagem de palavras.
+
+verificador: passou

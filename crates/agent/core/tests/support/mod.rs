@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use jarvis_agent_core::{
     Action, Agent, CallLimits, CancelToken, ContextBudget, Execution, Flow, Limits, Message,
-    ModelError, ModelGateway, ModelOutput, ModelReply, ModelRequest, Ports, Randomness,
-    RequestTooLarge, SessionStore, StepRecord, StepStatus, StopReason, StoreError, TaskRecord,
-    TaskReport, ToolExecutor, ToolOutcome, ToolSpec, Usage,
+    ModelError, ModelGateway, ModelOutput, ModelReply, ModelRequest, PastTask, Ports, Randomness,
+    RequestTooLarge, SessionStore, StepRecord, StepStatus, StopReason, StoreError, TaskInput,
+    TaskRecord, TaskReport, ToolExecutor, ToolOutcome, ToolSpec, Usage,
 };
 use jarvis_kernel::{Clock, ErrorCode, ManualClock, SessionId, TaskId, Timestamp, ToolError};
 
@@ -50,9 +50,10 @@ impl ScriptedModel {
         self.requests()[request]
             .iter()
             .any(|message| match message {
-                Message::System(text) | Message::User(text) | Message::ToolResult { text, .. } => {
-                    text.contains(needle)
-                }
+                Message::System(text)
+                | Message::User(text)
+                | Message::Answer(text)
+                | Message::ToolResult { text, .. } => text.contains(needle),
                 Message::ToolCall(_) => false,
             })
     }
@@ -73,6 +74,9 @@ pub struct FakeStore {
     writes: Cell<usize>,
     statuses: RefCell<Vec<StepStatus>>,
     finished: RefCell<Vec<StopReason>>,
+    pending: Cell<Option<u32>>,
+    pub past: Vec<PastTask>,
+    pub cannot_load: bool,
     /// Número da gravação que falha, a partir de 1.
     pub fails_at: Option<usize>,
 }
@@ -88,6 +92,20 @@ impl FakeStore {
 }
 
 impl SessionStore for FakeStore {
+    fn load(&self, _: SessionId) -> Result<Vec<PastTask>, StoreError> {
+        if self.cannot_load {
+            return Err(StoreError("ilegível".to_owned()));
+        }
+        Ok(self.past.clone())
+    }
+
+    fn begin(&self, step: &StepRecord) -> Result<(), StoreError> {
+        assert_eq!(step.status, StepStatus::Unknown);
+        self.write()?;
+        self.pending.set(Some(step.step));
+        Ok(())
+    }
+
     fn start_task(&self, _: &TaskRecord) -> Result<(), StoreError> {
         self.write()
     }
@@ -121,6 +139,7 @@ pub struct World {
     pub model: ScriptedModel,
     pub tools: FakeTools,
     pub store: FakeStore,
+    pub notes: Vec<String>,
 }
 
 /// Junta o adaptador falso ao relógio que ele faz andar.
@@ -200,6 +219,7 @@ impl World {
                 waits: Duration::ZERO,
             },
             store: FakeStore::default(),
+            notes: vec![],
         }
     }
 
@@ -221,7 +241,13 @@ impl World {
             budget: ContextBudget::default(),
         };
         let session = SessionId::from_parts(self.clock.now(), random.bytes());
-        agent.run(session, request, &self.cancel)
+        let input = TaskInput {
+            session,
+            request,
+            project: "",
+            notes: &self.notes,
+        };
+        agent.run(input, &self.cancel)
     }
 
     pub fn executed(&self) -> usize {
@@ -230,6 +256,11 @@ impl World {
 
     pub fn statuses(&self) -> Vec<StepStatus> {
         self.store.statuses.borrow().clone()
+    }
+
+    /// Último passo anunciado antes de executar.
+    pub fn pending(&self) -> Option<u32> {
+        self.store.pending.get()
     }
 
     pub fn finished(&self) -> Vec<StopReason> {

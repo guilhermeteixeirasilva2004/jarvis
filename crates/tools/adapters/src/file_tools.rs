@@ -1,10 +1,13 @@
+use std::rc::Rc;
+
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
 use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::workspace::{declare, refuse};
-use crate::{Snapshots, Workspace};
+use crate::write::{replaced, same_breaks};
+use crate::{History, Seen, TestLock, Workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileLimits {
@@ -28,8 +31,10 @@ impl Default for FileLimits {
 
 pub struct FileTools {
     pub workspace: Workspace,
-    pub snapshots: Snapshots,
+    pub history: Rc<History>,
     pub limits: FileLimits,
+    pub tests: TestLock,
+    pub seen: Seen,
 }
 
 #[derive(Clone, Copy)]
@@ -52,7 +57,7 @@ const DEFINITIONS: [(Operation, &str, &str, &str); 5] = [
         Operation::Read,
         "read_file",
         "Read a text file. Large files are cut; continue with start_line.",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","minimum":1},"max_lines":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}"#,
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}"#,
     ),
     (
         Operation::Search,
@@ -63,14 +68,14 @@ const DEFINITIONS: [(Operation, &str, &str, &str); 5] = [
     (
         Operation::Create,
         "write_file",
-        "Create a new text file. Fails if it already exists.",
+        "Create a new text file. If it already exists, replace it with the complete new content; this only works after read_file showed all of it.",
         r#"{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}"#,
     ),
     (
         Operation::Edit,
         "edit_file",
-        "Replace one exact text snippet in an existing file. The snippet must appear only once.",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"}},"required":["path","old","new"],"additionalProperties":false}"#,
+        "Replace an exact text snippet in an existing file. It must appear only once, unless all is true: then every occurrence changes, as in a rename. In an empty file, old is empty.",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["path","old","new"],"additionalProperties":false}"#,
     ),
 ];
 
@@ -86,6 +91,8 @@ struct ReadArguments {
     path: String,
     #[serde(default = "first_line")]
     start_line: usize,
+    /// Aceito, mas não oferecido: o modelo pedia sempre 10 linhas e decidia sem
+    /// ver o resto. O corte por tamanho já basta.
     #[serde(default = "all_lines")]
     max_lines: usize,
 }
@@ -114,15 +121,25 @@ struct CreateArguments {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct EditArguments {
+pub(crate) struct EditArguments {
     path: String,
-    old: String,
-    new: String,
+    pub(crate) old: String,
+    pub(crate) new: String,
+    #[serde(default)]
+    pub(crate) all: bool,
 }
 
 fn parse<T: DeserializeOwned>(arguments: &str) -> Result<T, ToolError> {
     serde_json::from_str(arguments)
         .map_err(|error| refuse(ErrorCode::InvalidArguments, error.to_string()))
+}
+
+fn writes(path: String, changes_tests: bool) -> Vec<Effect> {
+    let mut effects = vec![Effect::WritePath(path)];
+    if changes_tests {
+        effects.push(Effect::ChangeTests);
+    }
+    effects
 }
 
 struct FileTool<'a> {
@@ -181,12 +198,26 @@ impl Tool for FileTool<'_> {
                 read(&wanted.path)
             }
             Operation::Create => {
-                let path = parse::<CreateArguments>(arguments)?.path;
-                Ok(Effect::WritePath(declare(workspace.resolve_new(&path)?)))
+                let wanted: CreateArguments = parse(arguments)?;
+                if workspace.has_file(&wanted.path) {
+                    let real = workspace.resolve(&wanted.path)?;
+                    let path = workspace.target(&wanted.path)?;
+                    self.files.check_seen(&real)?;
+                    let changes_tests = self
+                        .files
+                        .changes_tests(&path, |current| Ok(same_breaks(current, &wanted.content)));
+                    return Ok(writes(path, changes_tests));
+                }
+                let path = workspace.resolve_new(&wanted.path)?;
+                Ok(Effect::WritePath(declare(path)))
             }
             Operation::Edit => {
-                let path = parse::<EditArguments>(arguments)?.path;
-                Ok(Effect::WritePath(workspace.target(&path)?))
+                let wanted: EditArguments = parse(arguments)?;
+                let path = workspace.target(&wanted.path)?;
+                let changes_tests = self
+                    .files
+                    .changes_tests(&path, |current| Ok(replaced(&path, current, &wanted)?.0));
+                return Ok(writes(path, changes_tests));
             }
         }?;
         Ok(vec![effect])
@@ -200,9 +231,14 @@ impl Tool for FileTool<'_> {
         let files = self.files;
         let arguments = action.arguments();
         if let Operation::Create = self.operation {
+            let CreateArguments { path, content } = parse(arguments)?;
+            if files.workspace.has_file(&path) {
+                let path = files.workspace.authorized(&action)?;
+                let accepted = action.effects().contains(&Effect::ChangeTests);
+                return Ok(files.overwrite(action.id(), &path, &content, accepted)?);
+            }
             let path = files.workspace.authorized_new(&action)?;
-            let content = parse::<CreateArguments>(arguments)?.content;
-            return Ok(files.create(&path, &content)?);
+            return Ok(files.create(action.id(), &path, &content)?);
         }
         let path = files.workspace.authorized(&action)?;
         let output = match self.operation {
@@ -217,7 +253,8 @@ impl Tool for FileTool<'_> {
             }
             Operation::Edit => {
                 let wanted: EditArguments = parse(arguments)?;
-                files.edit(action.id(), &path, &wanted.old, &wanted.new)
+                let accepted = action.effects().contains(&Effect::ChangeTests);
+                files.edit(action.id(), &path, &wanted, accepted)
             }
         }?;
         Ok(output)

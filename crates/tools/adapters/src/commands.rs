@@ -1,14 +1,17 @@
 use std::path::Path;
+use std::rc::Rc;
 
 use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
-use jarvis_tools_core::{Authorized, RunLimits, Tool, ToolDefinition, ToolFailure, ToolOutput};
+use jarvis_tools_core::{
+    Authorized, CommandBudget, MemoryGauge, MemoryRules, RunLimits, Tool, ToolDefinition,
+    ToolFailure, ToolOutput,
+};
 use serde::Deserialize;
 
+use crate::history::Before;
 use crate::sandbox::{End, Launch};
 use crate::workspace::refuse;
-use crate::{Artifacts, Sandbox, Workspace};
-
-const SCHEMA: &str = r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}}},"required":["program","args"],"additionalProperties":false}"#;
+use crate::{Artifacts, History, Sandbox, Workspace};
 
 /// Os únicos comandos com rede. Só baixam dependências; compilar vem depois,
 /// sem rede.
@@ -19,9 +22,17 @@ const DOWNLOADS: &[(&str, &[&str])] = &[
 ];
 
 pub struct Commands {
-    pub sandbox: Sandbox,
+    /// O que a política permite, para o modelo não perder passos tentando outros.
+    /// Quem decide continua sendo ela.
+    pub programs: Vec<String>,
+    pub sandbox: Rc<Sandbox>,
     pub artifacts: Artifacts,
     pub max_output_bytes: usize,
+    pub history: Rc<History>,
+    /// Lida antes de cada comando.
+    pub memory: Box<dyn MemoryGauge>,
+    /// RAM que os comandos deixam para o resto da máquina.
+    pub reserve_mb: u32,
     /// O comando precisa de rede ou de algo fora do projeto? O sandbox não dá
     /// nenhum dos dois, então nem vale a pena perguntar ao usuário.
     pub needs_more: Box<dyn Fn(&Effect) -> bool>,
@@ -50,19 +61,34 @@ impl Commands {
             workspace,
             definition: ToolDefinition {
                 name: "run_command".parse()?,
-                description: "Run an allowed program in the project directory, without a shell \
-                              and without network."
-                    .to_owned(),
-                input_schema: SCHEMA.to_owned(),
+                description: format!(
+                    "Run a program in the project directory, without a shell and without \
+                     network. The only programs are: {}.",
+                    self.programs.join(", ")
+                ),
+                input_schema: schema(&self.programs),
             },
         }))
     }
+}
+
+/// Os campos ficam nesta ordem porque é nela que o modelo os escreve.
+fn schema(programs: &[String]) -> String {
+    let programs = serde_json::json!(programs);
+    format!(
+        r#"{{"type":"object","properties":{{"program":{{"enum":{programs}}},"args":{{"type":"array","items":{{"type":"string"}}}}}},"required":["program","args"],"additionalProperties":false}}"#
+    )
 }
 
 fn is_download(program: &str, args: &[String]) -> bool {
     DOWNLOADS
         .iter()
         .any(|(name, expected)| *name == program && args == *expected)
+}
+
+/// Um formatador muda os testes sem mudar o que eles conferem.
+fn is_formatter(program: &str, args: &[String]) -> bool {
+    matches!(program, "cargo" | "go") && args.first().is_some_and(|name| name == "fmt")
 }
 
 impl Tool for RunCommand<'_> {
@@ -85,7 +111,12 @@ impl Tool for RunCommand<'_> {
                  to download dependencies use exactly: cargo fetch, or go mod download",
             ));
         }
-        Ok(vec![effect])
+        let mut effects = vec![effect];
+        let protected = self.workspace.protected()?;
+        if !self.commands.history.can_copy(self.workspace, &protected) {
+            effects.push(Effect::WithoutCopy);
+        }
+        Ok(effects)
     }
 
     fn run(
@@ -93,16 +124,40 @@ impl Tool for RunCommand<'_> {
         action: Authorized<'_>,
         limits: RunLimits<'_>,
     ) -> Result<ToolOutput, ToolFailure> {
-        let [Effect::RunProgram { program, args }] = action.effects() else {
+        let [Effect::RunProgram { program, args }, rest @ ..] = action.effects() else {
             return Err(refuse(ErrorCode::Internal, "unexpected effects").into());
         };
+        let rules = MemoryRules {
+            max_mb: self.commands.sandbox.settings().memory_mb,
+            reserve_mb: self.commands.reserve_mb,
+        };
+        let budget = rules.budget(self.commands.memory.as_ref())?;
         let protected = self.workspace.protected()?;
+        // Sem cópia, só se o usuário aceitou rodar assim.
+        let before = if rest.contains(&Effect::WithoutCopy) {
+            None
+        } else {
+            let title = format!("{program} {}", args.join(" "));
+            let history = &self.commands.history;
+            let before = history.before(action.id(), title, self.workspace, &protected);
+            Some(before.map_err(|error| {
+                tracing::error!(%error, "the project was not copied");
+                refuse(
+                    ErrorCode::Unavailable,
+                    "the project could not be copied first, so nothing ran; \
+                     if you call it again, the user will be asked",
+                )
+            })?)
+        };
         let launch = Launch {
             root: Path::new(self.workspace.root()),
             protected: &protected,
             program,
             args,
             downloads: is_download(program, args),
+            read_only: false,
+            extra: &[],
+            budget,
         };
         let finished = self
             .commands
@@ -114,20 +169,48 @@ impl Tool for RunCommand<'_> {
             })?;
         let disarmed = self.workspace.disarm_new_git(&protected)?;
 
-        let mut output = self.commands.present(&finished.output);
+        let mut output = present(
+            &finished.output,
+            &self.commands.artifacts,
+            self.commands.max_output_bytes,
+        );
         for name in disarmed {
-            let note = format!("[a new .git is not allowed; it was renamed to {name}]\n");
+            let note = format!(
+                "[a new git repository is not allowed; part of it was renamed to {name}]\n"
+            );
             output.text.push_str(&note);
         }
-        match self.commands.failure(finished.end, limits) {
+        if let Some(before) = before {
+            output
+                .text
+                .push_str(&self.summary(before, is_formatter(program, args))?);
+        }
+        match self.commands.failure(finished.end, limits, budget) {
             None => Ok(output),
             Some(error) => Err(ToolFailure { error, output }),
         }
     }
 }
 
+impl RunCommand<'_> {
+    /// Uma falha aqui não perde a cópia: ela continua inteira no histórico.
+    fn summary(&self, before: Before, may_change_tests: bool) -> Result<String, ToolError> {
+        let now = self.workspace.protected()?;
+        let history = &self.commands.history;
+        Ok(
+            match history.after(before, self.workspace, &now, may_change_tests) {
+                Ok(summary) => summary.to_string(),
+                Err(error) => {
+                    tracing::warn!(%error, "the changes were not listed");
+                    String::new()
+                }
+            },
+        )
+    }
+}
+
 impl Commands {
-    fn failure(&self, end: End, limits: RunLimits<'_>) -> Option<ToolError> {
+    fn failure(&self, end: End, limits: RunLimits<'_>, budget: CommandBudget) -> Option<ToolError> {
         let settings = self.sandbox.settings();
         let (code, message) = match end {
             End::Exited(Some(0)) => return None,
@@ -136,7 +219,7 @@ impl Commands {
                 ErrorCode::CommandFailed,
                 format!(
                     "the program was killed; the limit is {} MB of memory",
-                    settings.memory_mb
+                    budget.memory_mb
                 ),
             ),
             End::Exited(Some(status)) => (
@@ -158,32 +241,31 @@ impl Commands {
         };
         Some(refuse(code, message))
     }
+}
 
-    /// Começo e fim da saída. O texto completo vai para o disco.
-    fn present(&self, bytes: &[u8]) -> ToolOutput {
-        let text = String::from_utf8_lossy(bytes);
-        if text.trim().is_empty() {
-            return ToolOutput {
-                text: "the program wrote nothing\n".to_owned(),
-                ..ToolOutput::default()
-            };
-        }
-        let Some(text) = shorten(&text, self.max_output_bytes) else {
-            return ToolOutput {
-                text: text.into_owned(),
-                ..ToolOutput::default()
-            };
+/// Começo e fim da saída. O texto completo vai para o disco.
+pub(crate) fn present(bytes: &[u8], artifacts: &Artifacts, max_bytes: usize) -> ToolOutput {
+    let text = String::from_utf8_lossy(bytes);
+    if text.trim().is_empty() {
+        return ToolOutput {
+            text: "the program wrote nothing\n".to_owned(),
+            ..ToolOutput::default()
         };
-        let artifact = self
-            .artifacts
-            .save(bytes)
-            .inspect_err(|error| tracing::warn!(%error, "full output was not saved"))
-            .ok();
-        ToolOutput {
-            text,
-            truncated: true,
-            artifact,
-        }
+    }
+    let Some(text) = shorten(&text, max_bytes) else {
+        return ToolOutput {
+            text: text.into_owned(),
+            ..ToolOutput::default()
+        };
+    };
+    let artifact = artifacts
+        .save(bytes)
+        .inspect_err(|error| tracing::warn!(%error, "full output was not saved"))
+        .ok();
+    ToolOutput {
+        text,
+        truncated: true,
+        artifact,
     }
 }
 

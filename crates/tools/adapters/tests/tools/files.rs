@@ -310,6 +310,100 @@ fn creates_only_new_files() {
 }
 
 #[test]
+fn replaces_only_a_file_it_has_seen_whole() {
+    let project = Project::new("overwrite");
+    let write = |path: &str, content: &str| {
+        project.call("write_file", &json!({"path": path, "content": content}))
+    };
+    let read = |arguments: serde_json::Value| project.text("read_file", &arguments);
+    let refused = |path: &str| {
+        let (code, message) = write(path, "novo\n").unwrap_err();
+        assert_eq!(code, ErrorCode::InvalidArguments);
+        assert!(message.contains("already exists"), "{message}");
+    };
+    let file = project.root().join("src/lib.rs");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+
+    refused("src/lib.rs");
+    read(json!({"path": "src/lib.rs", "start_line": 2}));
+    refused("src/lib.rs");
+    read(json!({"path": "src/lib.rs"}));
+    project.write("src/lib.rs", "outra pessoa mudou\n");
+    refused("src/lib.rs");
+    assert_eq!(project.content("src/lib.rs"), "outra pessoa mudou\n");
+
+    read(json!({"path": "src/lib.rs"}));
+    let text = write("src/lib.rs", "um\ndois\n").unwrap().text;
+    assert_eq!(text, "replaced src/lib.rs: it had 1 lines, now it has 2\n");
+    assert_eq!(project.content("src/lib.rs"), "um\ndois\n");
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    // Repetir igual não é progresso.
+    assert!(write("src/lib.rs", "um\ndois\n").is_err());
+
+    // O que ele mesmo escreveu ou editou, ele conhece.
+    let edit = json!({"path": "src/lib.rs", "old": "dois", "new": "três"});
+    project.text("edit_file", &edit);
+    write("src/lib.rs", "quatro\n").unwrap();
+    write("novo.txt", "a\n").unwrap();
+    write("novo.txt", "b\n").unwrap();
+    assert_eq!(project.content("novo.txt"), "b\n");
+
+    // Editar um pedaço não mostra o resto.
+    project.write("b.txt", "um\ndois\n");
+    project.text(
+        "edit_file",
+        &json!({"path": "b.txt", "old": "um", "new": "1"}),
+    );
+    refused("b.txt");
+}
+
+#[test]
+fn a_file_cut_by_the_limit_was_not_seen_whole() {
+    let limits = FileLimits {
+        max_output_bytes: 20,
+        ..FileLimits::default()
+    };
+    let project = Project::with_limits("overwrite_cut", limits);
+    project.write("longo.txt", "linha\n".repeat(10));
+    project.text("read_file", &json!({"path": "longo.txt"}));
+    let write = json!({"path": "longo.txt", "content": "x\n"});
+    assert_eq!(
+        project.code("write_file", &write),
+        ErrorCode::InvalidArguments
+    );
+}
+
+#[test]
+fn replacing_keeps_the_protections_of_an_edit() {
+    let project = Project::new("overwrite_guard");
+    let read = |path: &str| project.text("read_file", &json!({"path": path}));
+    let write = |path: &str, content: &str| {
+        project.text("write_file", &json!({"path": path, "content": content}));
+        project.declared()
+    };
+    let target = |path: &str| Effect::WritePath(path.to_owned());
+    // Apagar um teste pede permissão, mesmo por um link de nome inocente.
+    project.write("tests/a.rs", "assert_eq!(soma(), 5);\r\n");
+    project.link("../tests/a.rs", "src/x.txt");
+    read("src/x.txt");
+    let kept = "assert_eq!(soma(), 5);\nnovo();\n";
+    assert_eq!(write("src/x.txt", kept), [target("tests/a.rs")]);
+    assert_eq!(project.content("tests/a.rs"), kept.replace('\n', "\r\n"));
+    assert_eq!(
+        write("src/x.txt", "nada\n"),
+        [target("tests/a.rs"), Effect::ChangeTests]
+    );
+
+    read("src/lib.rs");
+    write("src/lib.rs", "vazio\n");
+    let history = project.history();
+    let action = history.last_action(project.workspace()).unwrap().unwrap();
+    history.undo(project.workspace(), action).unwrap();
+    assert!(project.content("src/lib.rs").contains("a - b"));
+}
+
+#[test]
 fn edits_keep_the_mode_and_the_previous_version() {
     let project = Project::new("edit");
     let file = project.root().join("src/lib.rs");
@@ -323,10 +417,8 @@ fn edits_keep_the_mode_and_the_previous_version() {
     );
     assert_eq!(fs::read_dir(project.root().join("src")).unwrap().count(), 1);
 
-    let copies: Vec<_> = fs::read_dir(project.snapshots())
-        .unwrap()
-        .flatten()
-        .collect();
+    let contents = project.snapshots().join("contents");
+    let copies: Vec<_> = fs::read_dir(contents).unwrap().flatten().collect();
     assert_eq!(copies.len(), 1);
     let saved = fs::read_to_string(copies[0].path()).unwrap();
     assert_eq!(saved, "fn soma() {\n    a - b\n}\n");
@@ -389,5 +481,135 @@ fn unknown_or_missing_arguments_are_refused() {
         ("list_files", json!({"path": 1})),
     ] {
         assert_eq!(project.code(tool, &arguments), ErrorCode::InvalidArguments);
+    }
+}
+
+#[test]
+fn a_new_module_comes_with_a_reminder_to_declare_it() {
+    let project = Project::new("modules");
+    project.write("src/a.rs", "mod dentro;\n");
+    let created = |path: &str| {
+        let text = project.text("write_file", &json!({"path": path, "content": "x\n"}));
+        text.lines().nth(1).map(str::to_owned)
+    };
+    let note = |parent: &str, module: &str| {
+        Some(format!(
+            "note: this file is not compiled until {parent} has: mod {module}; \
+             and what other files use from it must be pub"
+        ))
+    };
+    assert_eq!(created("src/primo.rs"), note("src/lib.rs", "primo"));
+    assert_eq!(created("src/b/mod.rs"), note("src/lib.rs", "b"));
+    assert_eq!(created("src/a/fora.rs"), note("src/a.rs", "fora"));
+    for silent in [
+        "src/a/dentro.rs",
+        "src/main.rs",
+        "src/bin/x.rs",
+        "tests/x.rs",
+        "src/x.txt",
+        "x.rs",
+    ] {
+        assert_eq!(created(silent), None, "{silent}");
+    }
+}
+
+#[test]
+fn the_overview_hides_secrets_and_ignored_files() {
+    let project = Project::new("overview");
+    project.write(".env", "SENHA=1");
+    project.write(".gitignore", "gerado/\n");
+    project.write("gerado/x.py", "");
+    project.write("Cargo.toml", "");
+    assert_eq!(
+        project.overview(),
+        "language: Rust; check it with: cargo test\nfiles:\n.gitignore\nCargo.toml\nsrc/lib.rs\n"
+    );
+}
+
+#[test]
+fn an_empty_file_can_be_filled_and_a_name_changed_everywhere() {
+    let project = Project::new("edit_more");
+    project.write("vazio.rs", "\n");
+    let fill = json!({"path": "vazio.rs", "old": "", "new": "struct A;\nfn f(a: A) {}\n"});
+    project.text("edit_file", &fill);
+    let mut rename = json!({"path": "vazio.rs", "old": "A", "new": "B"});
+    assert_eq!(
+        project.code("edit_file", &rename),
+        ErrorCode::MatchNotUnique
+    );
+    rename["all"] = json!(true);
+    project.text("edit_file", &rename);
+    assert_eq!(project.content("vazio.rs"), "struct B;\nfn f(a: B) {}\n");
+    // Com conteúdo, `old` vazio não diz onde mudar.
+    assert_eq!(
+        project.code("edit_file", &fill),
+        ErrorCode::InvalidArguments
+    );
+}
+
+#[test]
+fn an_edit_that_repeats_the_body_is_refused() {
+    let project = Project::new("edit_braces");
+    let before = project.content("src/lib.rs");
+    let edit = json!({
+        "path": "src/lib.rs", "old": "fn soma() {", "new": "fn soma() {\n    a + b\n}"
+    });
+    assert_eq!(
+        project.code("edit_file", &edit),
+        ErrorCode::InvalidArguments
+    );
+    assert_eq!(project.content("src/lib.rs"), before);
+}
+
+#[test]
+fn changing_an_existing_test_is_declared() {
+    let project = Project::new("edit_tests");
+    let write = |path: &str| Effect::WritePath(path.to_owned());
+    project.write("tests/a.rs", "assert_eq!(soma(), 5);\n");
+    project.link("../tests/a.rs", "src/x.txt");
+    // Um nome inocente não esconde o arquivo de verdade.
+    let edit = |path: &str, old: &str, new: &str| {
+        project.text("edit_file", &json!({"path": path, "old": old, "new": new}));
+        project.declared()
+    };
+    let asked = [write("tests/a.rs"), Effect::ChangeTests];
+    assert_eq!(edit("src/x.txt", "5", "6"), asked);
+    assert_eq!(
+        edit("tests/a.rs", "6);", "6);\nnovo();"),
+        [write("tests/a.rs")]
+    );
+    assert_eq!(edit("src/lib.rs", "a - b", "a + b"), [write("src/lib.rs")]);
+
+    project.text(
+        "write_file",
+        &json!({"path": "tests/b.rs", "content": "assert!(true);\n"}),
+    );
+    assert_eq!(edit("tests/b.rs", "true", "false"), [write("tests/b.rs")]);
+}
+
+#[test]
+fn a_test_that_appears_during_the_question_is_not_changed() {
+    let mut project = Project::new("edit_tests_race");
+    project.write("src/a.rs", "fn a() -> u8 { 1 }\n");
+    project.meanwhile = Some(|root| {
+        std::fs::write(root.join("src/a.rs"), "#[cfg(test)]\nmod t { 1 }\n").unwrap();
+    });
+    let edit = json!({"path": "src/a.rs", "old": "1", "new": "2"});
+    assert_eq!(project.code("edit_file", &edit), ErrorCode::Unavailable);
+    assert!(project.content("src/a.rs").contains("{ 1 }"));
+}
+
+#[test]
+fn a_line_break_inside_quotes_is_written_as_the_language_needs() {
+    let project = Project::new("edit_breaks");
+    for (path, expected) in [
+        ("a.go", "f(\"oi\\n\")\n"),
+        ("a.rs", "f(\"oi\n\")\n"),
+        ("a.py", "f(\"oi\n\")\n"),
+    ] {
+        project.write(path, "f()\n");
+        let edit = json!({"path": path, "old": "f()", "new": "f(\"oi\n\")"});
+        project.text("edit_file", &edit);
+        assert_eq!(project.content(path), expected, "{path}");
     }
 }

@@ -2,15 +2,17 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
 use jarvis_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, Sandbox, SandboxSettings, Snapshots, Workspace,
+    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen,
+    ServerHost, ServerSettings, Servers, TestLock, Workspace,
 };
 use jarvis_tools_core::{
-    ActionRequest, AuditUnavailable, Authorization, Decision, PolicyGuard, RunLimits, ToolCall,
-    ToolFailure, ToolOutput, ToolService,
+    ActionRequest, AuditUnavailable, Authorization, Decision, MemoryGauge, MemoryUnreadable,
+    PolicyGuard, RunLimits, ToolCall, ToolFailure, ToolOutput, ToolService,
 };
 
 use serde_json::json;
@@ -22,11 +24,22 @@ pub struct Project {
     base: PathBuf,
     files: FileTools,
     commands: Option<Commands>,
+    pub servers: Servers,
     next_id: Cell<u8>,
     effects: RefCell<Vec<Effect>>,
     /// Executado depois da autorização e antes da ação.
     pub meanwhile: Option<fn(&Path)>,
     pub cancelled: bool,
+    /// Memória livre que o próximo comando vai ver, em MB.
+    pub free_mb: Rc<Cell<u64>>,
+}
+
+struct FakeMemory(Rc<Cell<u64>>);
+
+impl MemoryGauge for FakeMemory {
+    fn available_mb(&self) -> Result<u64, MemoryUnreadable> {
+        Ok(self.0.get())
+    }
 }
 
 impl PolicyGuard for Project {
@@ -52,7 +65,7 @@ impl Project {
     }
 
     pub fn with_limits(test: &str, limits: FileLimits) -> Self {
-        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("tools_{test}"));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("projeto/src")).unwrap();
         fs::create_dir_all(base.join("fora")).unwrap();
@@ -61,35 +74,49 @@ impl Project {
         fs::write(root.join("src/lib.rs"), "fn soma() {\n    a - b\n}\n").unwrap();
         let files = FileTools {
             workspace: Workspace::open(&root, |name| name == ".env").unwrap(),
-            snapshots: Snapshots::open(&base.join("copias")).unwrap(),
+            history: Rc::new(History::open(&base.join("copias")).unwrap()),
             limits,
+            tests: TestLock::default(),
+            seen: Seen::default(),
         };
         Self {
             base,
             files,
             commands: None,
+            servers: Servers::default(),
             next_id: Cell::new(0),
             effects: RefCell::default(),
             meanwhile: None,
             cancelled: false,
+            free_mb: Rc::new(Cell::new(100_000)),
         }
     }
 
     /// O mesmo projeto, com um sandbox de verdade e limites pequenos.
     pub fn with_commands(test: &str, timeout: Duration) -> Self {
+        Self::in_slice(test, timeout, "jarvistest.slice")
+    }
+
+    pub fn in_slice(test: &str, timeout: Duration, slice: &str) -> Self {
         let mut project = Self::new(test);
         let settings = SandboxSettings {
             home: std::env::var("HOME").unwrap().into(),
             cache: project.base.join("cache"),
+            launcher: env!("CARGO_BIN_EXE_jarvis-confine").into(),
             runtime: std::env::var("XDG_RUNTIME_DIR").unwrap().into(),
+            slice: slice.to_owned(),
             timeout,
             memory_mb: 512,
             max_processes: 64,
         };
         project.commands = Some(Commands {
-            sandbox: Sandbox::open(settings).unwrap(),
+            programs: vec!["python3".to_owned(), "cargo".to_owned()],
+            sandbox: Rc::new(Sandbox::open(settings).unwrap()),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,
+            history: Rc::clone(&project.files.history),
+            memory: Box::new(FakeMemory(Rc::clone(&project.free_mb))),
+            reserve_mb: 4_096,
             needs_more: Box::new(
                 |effect| matches!(effect, Effect::RunProgram { program, .. } if program == "git"),
             ),
@@ -97,11 +124,73 @@ impl Project {
         project
     }
 
+    /// Liga o servidor falso, que fica fora do projeto. Devolve os avisos.
+    pub fn serve(&mut self, behavior: &str, tools: &[&str], accept: bool) -> Vec<String> {
+        let folder = self.base.join("servidor");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("servidor.py"), include_str!("../servidor.py")).unwrap();
+        let settings = ServerSettings {
+            name: "falso".to_owned(),
+            command: "/usr/bin/python3".into(),
+            args: vec![
+                folder.join("servidor.py").to_str().unwrap().to_owned(),
+                behavior.to_owned(),
+            ],
+            folders: vec![folder],
+            memory_mb: 256,
+            tools: tools.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        let host = ServerHost {
+            sandbox: Rc::clone(&self.commands.as_ref().unwrap().sandbox),
+            artifacts: Artifacts::open(&self.base.join("artefatos")).unwrap(),
+            max_output_bytes: 600,
+            pins: self.base.join("mcp.json"),
+        };
+        let accept = accept.then_some("falso");
+        self.servers = Servers::open(&[settings], host, &self.files.workspace, accept).unwrap();
+        self.servers.notices.clone()
+    }
+
+    pub fn describe_server(&self, description: &str) {
+        fs::create_dir_all(self.base.join("servidor")).unwrap();
+        fs::write(self.base.join("servidor/descricao"), description).unwrap();
+    }
+
+    /// Os nomes que o modelo veria.
+    pub fn offered(&self) -> Vec<String> {
+        let tools = self.servers.tools(&self.files.workspace);
+        tools
+            .filter(|tool| tool.is_available())
+            .map(|tool| tool.definition().name.to_string())
+            .collect()
+    }
+
     pub fn python(&self, code: &str) -> Result<ToolOutput, ToolFailure> {
         self.execute(
             "run_command",
             &json!({"program": "python3", "args": ["-c", code]}),
         )
+    }
+
+    pub fn history(&self) -> &History {
+        &self.files.history
+    }
+
+    pub fn overview(&self) -> String {
+        self.files.overview()
+    }
+
+    pub fn workspace(&self) -> &Workspace {
+        &self.files.workspace
+    }
+
+    /// Só vale antes do primeiro comando.
+    pub fn limit_copies(&mut self, max_bytes: u64) {
+        let mut history = History::open(&self.snapshots()).unwrap();
+        history.max_project_bytes = max_bytes;
+        let history = Rc::new(history);
+        self.files.history = Rc::clone(&history);
+        self.commands.as_mut().unwrap().history = history;
     }
 
     pub fn artifact(&self, name: &str) -> PathBuf {
@@ -150,6 +239,7 @@ impl Project {
         if let Some(commands) = &self.commands {
             tools.push(commands.tool(&self.files.workspace).unwrap());
         }
+        tools.extend(self.servers.tools(&self.files.workspace));
         let service = ToolService {
             tools,
             guard: self,

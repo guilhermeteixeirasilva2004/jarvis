@@ -1,0 +1,4 @@
+[[checks]]
+program = "python3"
+args = ["defeitos.py"]
+expect = "bons testes"

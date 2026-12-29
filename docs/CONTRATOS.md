@@ -124,12 +124,43 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | `PolicyGuard` | `authorize(ação) → decisão e espera por você`, `record_result(ação, deu certo)` | desconhecido é negado; falha interna é negada |
 | `ApprovalPrompt` | `ask(ação) → sim, não ou parar` | silêncio é não |
 | `AuditLog` | `append(evento)`; abrir já confere a corrente inteira | ordem mantida; adulteração detectada |
-| `SessionStore` | `start_task(tarefa)`, `append(passo)`, `finish_task(tarefa, motivo)`, `load(sessão)` na etapa 8 | o que foi confirmado sobrevive a queda |
-| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `delete(id)` | respeita projeto e limite |
+| `SessionStore` | `load(sessão)`, `start_task(tarefa)`, `begin(passo)` antes de executar, `append(passo)`, `finish_task(tarefa, motivo)` | o que foi confirmado sobrevive a queda |
+| `MemoryStore` | `save(nota)`, `search(texto, projeto, limite)`, `recent(projeto, limite)`, `list()`, `correct(id, texto)`, `delete(id)` | respeita projeto e limite; texto apagado sai também da busca |
 | `ProcessRunner` | `run(programa, argumentos, limites, Permission)` | sem rede; mata o grupo no timeout |
+| `MemoryGauge` | `available_mb() -> MB` | sem contar os pesos do modelo; se falhar, vale o menor limite |
 | `Clock` | `now()`, `monotonic()` | monotônico não volta |
 
-## 8. Sequência de uma ação com efeito
+## 8. Interface e `jarvisd`
+
+`jarvisd servir` escuta em `$XDG_RUNTIME_DIR/jarvis/jarvis.sock`, e só o próprio usuário entra (pasta `0700`, soquete `0600`). O sandbox não monta essa pasta: um programa rodado pelo Jarvis não alcança o soquete. Uma mensagem JSON por linha, até 1 MiB. Versão atual: 1.
+
+| Da interface | Campos | Efeito |
+|---|---|---|
+| `open` | `project` | escolhe a pasta e começa uma sessão |
+| `ask` | `text` | faz um pedido |
+| `decide` | `id`, `answer`: `yes`, `no` ou `stop` | responde a uma permissão |
+| `cancel` | | cancela a tarefa em andamento |
+| `undo` | | mostra o que voltaria |
+| `confirm_undo` | | desfaz exatamente o que foi mostrado |
+| `quit` | | encerra o `jarvisd` |
+
+| Do `jarvisd` | Quando |
+|---|---|
+| `hello`, `busy` | ao conectar; `busy` se outra janela já está em uso |
+| `ready` | o projeto abriu; `notices` traz avisos sobre os servidores externos |
+| `started`, `finished` | começo e fim de um pedido |
+| `thinking`, `answer`, `tool`, `written` | a resposta do modelo, aos poucos |
+| `step`, `changed` | resultado de uma ação e os arquivos que um comando mudou |
+| `permission`, `permission_closed` | pergunta, e quando ela deixa de valer |
+| `undo_preview`, `nothing_to_undo`, `undone` | desfazer |
+| `error` | algo não deu certo, e a conversa continua |
+
+- Uma permissão só aceita a resposta com o `id` dela, que nunca se repete.
+- Se a janela fecha, a tarefa é cancelada e a permissão aberta conta como não.
+- Mensagem ou campo desconhecido é recusado.
+- Quem decide nível, permissão e caminho é o `jarvisd`. A interface só mostra e responde.
+
+## 9. Sequência de uma ação com efeito
 
 1. Validar o esquema.
 2. Pedir decisão à política.
@@ -139,4 +170,4 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 6. Gravar `succeeded` ou `failed`. Falhou a gravação: encerrar a tarefa e bloquear novas ações.
 7. Salvar o passo.
 
-Queda entre 3 e 6 deixa a ação como `unknown`. Ao voltar, o Jarvis não repete: mostra a ação e pergunta.
+Antes do passo 2, a ação já está salva como `unknown`, e o passo 7 a completa. Uma queda no meio deixa essa marca. Ao voltar, o Jarvis não repete: mostra a ação e avisa que ela pode ou não ter acontecido.

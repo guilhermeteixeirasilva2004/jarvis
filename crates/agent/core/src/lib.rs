@@ -16,5 +16,5 @@ pub use ports::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelOutput, ModelReply,
     ModelRequest, ModelRole, Randomness, SessionStore, StoreError, ToolExecutor, ToolSpec, Usage,
 };
-pub use record::{StepRecord, StepStatus, TaskRecord};
-pub use run::{Agent, Limits, Ports, RequestTooLarge, TaskReport};
+pub use record::{PastTask, StepRecord, StepStatus, TaskRecord};
+pub use run::{Agent, Limits, Ports, RequestTooLarge, TaskInput, TaskReport};

@@ -1,0 +1,1 @@
+renomeia Cliente pra Customer em tudo

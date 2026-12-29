@@ -1,0 +1,9 @@
+== 32768: VRAM usada, livre: 6376 MiB, 1730 MiB
+ 2000 lidos: leitura 638/s (3s), escrita 30.0/s, VRAM 6418 MiB, 1688 MiB, RAM 667 MB
+ 27495 lidos: leitura 427/s (64s), escrita 26.4/s, VRAM 6467 MiB, 1639 MiB, RAM 844 MB
+== 65536: VRAM usada, livre: 7027 MiB, 1079 MiB
+ 2000 lidos: leitura 638/s (3s), escrita 30.4/s, VRAM 7043 MiB, 1063 MiB, RAM 1292 MB
+ 56986 lidos: leitura 315/s (181s), escrita 22.2/s, VRAM 7061 MiB, 1045 MiB, RAM 1361 MB
+== 98304: VRAM usada, livre: 7595 MiB, 511 MiB
+ 2000 lidos: leitura 650/s (3s), escrita 30.6/s, VRAM 7612 MiB, 494 MiB, RAM 1326 MB
+131072 NÃO medido: pela conta, passaria dos 8 GB. 98304 cheio interrompido: aos 33 mil tokens lia 411/s e caindo

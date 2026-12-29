@@ -1,0 +1,20 @@
+pedido: renomeia Cliente pra Customer em tudo
+== 1 [error] edit_file {"new":"Customer","old":"Cliente","path":"src/cliente.rs"}
+match_not_unique: old text found 4 times; nothing was changed. To change every one, call edit_file again now with "all": true; to change only one, add the lines around it
+
+== 2 [ok] edit_file {"all":true,"new":"Customer","old":"Cliente","path":"src/cliente.rs"}
+edited src/cliente.rs
+
+== 3 [ok] edit_file {"new":"Customer","old":"Cliente","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 4 [error] edit_file {"new":"Customer","old":"Cliente","path":"src/pedido.rs"}
+match_not_unique: old text found 4 times; nothing was changed. To change every one, call edit_file again now with "all": true; to change only one, add the lines around it
+
+== 5 [ok] edit_file {"all":true,"new":"Customer","old":"Cliente","path":"src/pedido.rs"}
+edited src/pedido.rs
+
+== 6 [final] 
+Renomeei 'Cliente' para 'Customer' em todos os arquivos.
+
+verificador: passou

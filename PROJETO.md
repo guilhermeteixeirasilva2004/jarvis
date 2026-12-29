@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1 a 7 concluídas; próxima é a etapa 8 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: planejamento concluído; M1 e etapas 1 a 8 concluídas; próxima é a etapa 9 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
 
 ## 1. O que é e para que serve
 
@@ -86,7 +86,7 @@ Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são
 
 ```
 ┌──────────┐ socket Unix ┌──────────────────────────┐ HTTP local ┌──────────────┐
-│ CLI (Go) │────────────→│ jarvisd (Rust, monólito) │───────────→│ llama-server │
+│  Tauri   │────────────→│ jarvisd (Rust, monólito) │───────────→│ llama-server │
 └──────────┘             └────┬───────────────┬─────┘            └──────────────┘
                               │               │
                          SQLite local   processos filhos no sandbox
@@ -94,7 +94,7 @@ Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são
 ```
 
 - `jarvisd` é o único processo com estado.
-- A interface é cliente fino, sem regra de negócio. Até a fase 5, um modo interativo simples no binário Rust basta.
+- A interface é cliente fino, sem regra de negócio. A janela em Tauri fica em `desktop/`, fora do workspace principal; o modo interativo no terminal continua.
 - Socket Unix com permissão `0600`. Nenhuma porta de rede exposta. `llama-server` escuta só em `127.0.0.1`.
 
 ### 5.2 Requisitos não funcionais
@@ -213,6 +213,43 @@ O gargalo é a conferência, não o 3B. O alvo do algoritmo é baixá-la de ~500
 1. **Bloco dinâmico.** Começa com 3 a 4 palpites e cresce conforme a aceitação; encolhe quando há recusa. Efeito esperado de aquecimento: sem desvio acentuado de assunto, o modelo menor passa a acertar quase tudo.
 2. **Paralelo.** Enquanto o alvo confere um bloco, o drafter já escreve o seguinte. A rodada custa só o mais lento dos dois. Uma recusa descarta também o bloco adiantado.
 
+**Desenho com dois servidores, proposta do Guilherme (2026-12-28).** Um servidor só com o 4B, inteiro na GPU, e outro só com o 9B, dividido entre GPU e RAM. O algoritmo fica fora dos dois.
+
+1. Os dois leem o pedido ao mesmo tempo. O 9B termina depois e dá o primeiro token.
+2. O 4B continua a partir dele e envia blocos de 3 tokens, que crescem até 10.
+3. O 9B responde só quantos tokens do bloco aceitou, de 0 ao tamanho do bloco.
+4. Vale até o primeiro erro. Se o 6 está errado, o 7 e o 8 caem junto, mesmo que pareçam certos: foram escritos em cima do 6 errado.
+
+Ajustes propostos sobre esse desenho:
+
+- O número aceito sai da comparação feita pelo código, não de um token escrito pelo 9B. Numa só passada, ele já dá a sua escolha para cada posição. A mesma passada traz o token certo no lugar do errado, ou um a mais se tudo foi aceito.
+- O 4B não espera o primeiro token do 9B: arrisca o começo enquanto o 9B ainda lê.
+- O 4B escreve o bloco seguinte durante a conferência, apostando também no token a mais.
+- Os tokens descartados viram palpite grátis: depois de corrigir o 6, o 7 e o 8 antigos podem ser conferidos de novo, sem o 4B reescrever.
+- O 4B para o bloco antes do limite quando está em dúvida.
+
+A API do `llama-server` b13758 não confere tokens vindos de fora (só dá probabilidades do que ela mesma gerou), então o 9B precisa do `jarvis-infer`. O estado recorrente do Qwen3.5 volta atrás com `n_rs_seq`, ainda experimental na biblioteca.
+
+**Protótipo medido em 2026-12-28** (`experimentos/speculative/duplo.cpp`; temperatura 0, bloco de 3 a 10, uma rodada, 120 tokens por pedido com o 0.8B e 60 com o 4B). Tokens/s, com o ganho sobre o mesmo 9B sozinho:
+
+| Pedido | 9B inteiro na GPU | + 0.8B, em fila | + 0.8B, paralelo | 9B com 18 camadas na GPU | + 4B, em fila | + 4B, paralelo |
+|---|---|---|---|---|---|---|
+| código novo | 29,4 | 37,0 (1,26x) | 34,7 (1,18x) | 10,0 | 12,1 (1,21x) | 12,6 (1,25x) |
+| repetir código com mudança | 29,6 | 70,0 (2,36x) | 58,5 (1,97x) | 10,4 | 18,5 (1,79x) | 23,3 (2,24x) |
+| explicação em texto | 29,5 | 30,3 (1,03x) | 26,1 (0,88x) | 10,3 | 10,3 (1,00x) | 11,6 (1,13x) |
+
+- O texto é o do 9B: refeito token a token, até 4 em 60 não eram a primeira escolha dele, por no máximo 0,146 de diferença, compatível com arredondamento entre lote e token único.
+- O paralelo ajuda quando o 9B está dividido, porque a GPU fica livre enquanto a CPU trabalha. Com tudo na GPU, os dois disputam a mesma placa e ele atrapalha.
+- Os blocos do "em fila" com 0.8B fecham com dúvida abaixo de 0,6; os demais, abaixo de 0,4.
+- Cabe nos 8 GB, com ~550 MB já usados pelo desktop: 9B inteiro com janela de 64 mil e 0.8B com 32 mil, os dois em Q8, sobrando 513 MiB na GPU. Pedido curto de código, 60 tokens: 29,5 → 34,2 tokens/s. Com 31 camadas do 9B na GPU, 22,7 → 29,0, sobrando 757 MiB; com 29, 18,9 → 23,9, sobrando 1.081 MiB.
+- Tetos escolhidos: 48 mil no 9B e 16 mil no 0.8B, os dois em Q8 e inteiros na GPU. Sobraram 921 MiB com 7.635 livres antes de ligar, e 605 MiB com 7.373.
+- Conversa longa, mudando código que o ajudante enxerga: 26,9 → 57,5 tokens/s (20,5 mil tokens) e 23,8 → 52,8 (28,3 mil). Com o código fora dos últimos 16 mil: 24,4 → 21,9, com 41% de acerto.
+- Resposta de 1.200 tokens: código 28 → 49 tokens/s, de 37 a 62 conforme o trecho; texto 29 → 35.
+- A escrita foi ~85% do tempo dos 20 casos dos `evals/` (estimado dos tokens). Ganho de 1,5x nela daria ~1,4x por tarefa.
+- **2B no lugar do 0.8B, rejeitado:** não cabe com 48 mil + 16 mil. Com 24 mil + 8 mil, acerta mais (69% contra 63% em código novo), mas é mais lento: 34,2 contra 36,0 tokens/s, e 52,3 contra 71,7 ao repetir código.
+- **Contra o speculative pronto do `llama-server` b13758**, com 9B inteiro + 0.8B, até 10 palpites, dúvida 0,6, 200 tokens, uma rodada (tokens/s, pronto → nosso): três ações em JSON com código novo 43,0 → 50,2, 38,4 → 46,2 e 44,5 → 58,5; código novo 30,1 → 36,0; texto 24,6 → 31,4; repetir código 77,2 → 71,5; edição quase toda copiada 73,2 → 73,1. O nosso ainda não impõe o esquema JSON nem passa por HTTP. O pronto desiste do bloco quando o ajudante duvida do primeiro token, e cada rodada dele demora mais.
+- Falta: desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
+
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 
 | Aceitação | Código | JSON | Texto | Assuntos misturados |
@@ -302,7 +339,7 @@ crates/
   policy/{core,adapters}      permissões, aprovações, auditoria
   coding/{core,adapters}      projetos, compilar, testar, git        (fase 2)
   apps/{core,adapters}        softwares de terceiros                 (fase 3)
-  memory/{core,adapters}      sessão e notas; RAG na fase 5
+  memory/{core,adapters}      notas; RAG na fase 5 (a sessão é da porta `SessionStore`, em `agent`)
   telemetry/                  configuração de tracing e métricas
   app/                        composição e binário jarvisd
 cli/                 cliente em Go                                   (fase 5)
@@ -333,6 +370,7 @@ Módulo A precisa do módulo B: o `core` de A define a porta com o que precisa, 
 | `ToolExecutor` | agent | ponte para `tools` | executor em memória |
 | `PolicyGuard` | tools | ponte para `policy` | regras fixas |
 | `ProcessRunner` | tools | bubblewrap | saída gravada |
+| `MemoryGauge` | tools | `/proc` | valor fixo |
 | `ApprovalPrompt` | policy | terminal | resposta fixa |
 | `AuditLog` | policy | SQLite | vetor em memória |
 | `SessionStore` | agent | SQLite | mapa em memória |
@@ -416,7 +454,7 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 | R0 | ler dentro do workspace | permitir |
 | R1 | escrever dentro do workspace | permitir, com snapshot antes |
 | R2 | executar programa da lista permitida, em sandbox | permitir |
-| R3 | rede, fora do workspace, instalar pacote, controlar janela | perguntar |
+| R3 | mudar teste que já existia, rede, fora do workspace, instalar pacote, controlar janela | perguntar |
 | R4 | apagar em massa, sobrescrever sem cópia, publicar, enviar | perguntar sempre, mostrando a ação exata |
 | R5 | sudo, credenciais, socket do Docker, alterar a própria política, pagamentos | negar sempre |
 
@@ -427,7 +465,7 @@ Seus arquivos pessoais, credenciais e chaves, a integridade do sistema, seu cód
 
 ### 8.4 Sandbox
 
-Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Landlock e seccomp ainda faltam (DT-006).
+Camadas para cada processo filho: bubblewrap com namespaces próprios; cgroups para CPU, memória e número de processos; rede desligada; variáveis de ambiente limpas; `no_new_privs`. Dentro do `bwrap`, o Landlock libera só as pastas montadas e o seccomp recusa pedidos perigosos ao kernel (depurar processos, montar, carregar módulos, `bpf`, `io_uring`, soquetes incomuns); sem os dois, nenhum comando roda (ADR 047). Além do limite de cada comando, há um teto de RAM para o Jarvis inteiro (ADR 041).
 
 O programa enxerga o projeto, `/usr` e as ferramentas de compilação, estas só para leitura. Arquivos de credenciais dentro do projeto aparecem vazios, inclusive para um script. Um `.git` criado por um programa é renomeado, porque o próximo comando git fora do sandbox executaria o que há nele.
 
@@ -451,7 +489,7 @@ O `.git/` do workspace é montado somente leitura no sandbox. Sem isso, `run_com
 ### 8.6 Intermediário
 
 - Auditoria só de acréscimo com hash encadeado, para detectar adulteração.
-- Snapshot em git ou cópia antes de cada escrita, com comando de desfazer.
+- Cópia do projeto antes de cada escrita e de cada comando, com `jarvisd desfazer`. Não entram `.git`, segredos nem pastas geradas (`target/`, `node_modules/`, `__pycache__`, `.venv`). Projeto com mais de 1 GB ou 50 mil arquivos: o Jarvis pergunta antes (R4).
 - SBOM por versão e licenças verificadas.
 - Bloqueio de endereços internos nas buscas web (SSRF).
 - Limite de taxa por ferramenta.
@@ -561,10 +599,13 @@ tarefa → passo → montagem do contexto
 | | `jarvis_sandbox_violations_total` | contador | tipo |
 | | `jarvis_audit_write_failures_total` | contador | nenhum |
 | Dados | `jarvis_db_query_duration_seconds` | histograma | operação |
+| Dados | `jarvis_memory_notes_used_total` | contador | como foi escolhida |
 | | `jarvis_storage_bytes` | medidor | categoria |
 | Filas | `jarvis_queue_depth` | medidor | fila |
+| Interface | `jarvis_desktop_connections_total` | contador | nenhum |
 | Processo | `jarvis_start_duration_seconds` | medidor | nenhum |
-| Sistema | CPU, RAM, VRAM, temperatura da GPU, disco | medidor | recurso |
+| Sistema | `jarvis_system_free_bytes` (RAM antes de cada comando, VRAM na partida) | medidor | recurso |
+| | CPU, temperatura da GPU, disco | medidor | recurso |
 
 `jarvis_start_duration_seconds` ajuda a decidir se algo pesado, como a limpeza, deve sair da inicialização. As métricas são gravadas em `~/.local/state/jarvis/metrics.prom`.
 
@@ -595,12 +636,11 @@ Juros: **baixo**, incomoda; **médio**, atrasa mudanças; **alto**, cada mudanç
 
 | ID | Dívida | Por que aceitamos | Juros | Pagar quando |
 |---|---|---|---|---|
-| DT-001 | Interface provisória em Rust antes da CLI em Go | validar o laço antes de definir o protocolo | baixo | fase 5 |
+| DT-001 | A janela fica fora do `just check` e do CI | precisa de bibliotecas gráficas do sistema | médio | a janela mudar com frequência |
 | DT-002 | Uma tarefa por vez | há uma só GPU | baixo | houver dois modelos simultâneos |
 | DT-003 | Só Linux; sandbox amarrado a bubblewrap | é a máquina de uso | médio | precisar de outro sistema |
 | DT-004 | Contagem aproximada de tokens | simplifica a fase 1 | médio | fase 2, com o tokenizador do servidor |
 | DT-005 | `evals/` com só 20 casos | começar rápido | médio | fase 3, chegar a 50 |
-| DT-006 | Sandbox sem Landlock e seccomp | o isolamento do `bwrap` já cobre arquivos, rede e processos; as duas são barreiras a mais contra falha do kernel | alto | antes do MCP (etapa 9) |
 
 Modelo: `| DT-xxx | o quê | por quê | juros | gatilho de pagamento |`
 
@@ -617,18 +657,18 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 005 | CLI em Go como cliente fino | objetivo de aprendizado; interface isolada | protocolo entre linguagens | aceita, na fase 5 |
 | 006 | SQLite | local, transacional, sem servidor | um escritor por vez | aceita |
 | 007 | Política determinística fora do modelo | modelo pode ser enganado | mais confirmações | aceita |
-| 008 | MCP para extensões, com o SDK oficial `rmcp` | padrão aberto, evita protocolo próprio | superfície de ataque maior | aceita |
+| 008 | MCP para extensões, com o SDK oficial `rmcp` | padrão aberto, evita protocolo próprio | superfície de ataque maior | aceita; o SDK foi trocado pela 054 |
 | 009 | Família Qwen em Q4: 14B na RAM, drafter 7B ou 3B na VRAM | qualidade do 14B sem precisar de mais VRAM; pesos abertos | velocidade limitada pela CPU; depende de medição | substituída pela 016 |
 | 010 | Speculative decoding próprio em processo separado (`jarvis-infer`) | isola `unsafe` e quedas; mesma API do `llama-server` | mais um binário para manter | adiada para depois da fase 1 |
 | 011 | Gravar nota na memória pede aprovação | evita injeção de prompt permanente | mais confirmações | aceita |
 | 012 | Ferramentas com nome e descrição em inglês | modelos pequenos tendem a acertar mais | dois idiomas no projeto | aceita |
-| 013 | GitHub privado até a fase 1 funcionar | errar sem exposição | sem contribuição externa | aceita |
+| 013 | GitHub privado até a fase 1 funcionar | errar sem exposição | sem contribuição externa | substituída pela 038 |
 | 014 | Apache 2.0 se o código for aberto | permissiva e com cláusula de patentes | outros podem fechar derivados | aceita |
 | 015 | Branch curta, PR e CI obrigatório, versões 0.x | revisão e histórico limpos | mais passos por mudança | aceita |
 | 016 | Um modelo só na GPU (7B ou 9B); 14B adiado | a máquina tem 16 GB de RAM, não 48 | menos qualidade por resposta | aceita |
 | 017 | Medir modelos antes da etapa 1 e fazer a inferência logo após a etapa 3 | descobrir cedo se o modelo acerta chamadas de ferramenta | etapas fora da ordem numérica | aceita |
 | 018 | `.git/` somente leitura no sandbox | `run_command` contornaria a proibição de escrita | git que grava só na fase 2 | aceita |
-| 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | aceita |
+| 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | substituída pela 051 |
 | 020 | Em `core` e `kernel`, só bibliotecas externas de uma lista permitida (`xtask/src/rules.rs`) | lista de proibidas deixa passar a que ninguém lembrou | incluir biblioteca pura exige editar a lista | aceita |
 | 021 | Portas do núcleo síncronas, com sinal de cancelamento e tempo restante | há uma tarefa e uma inferência por vez; código mais simples de ler e testar | adaptador que precise de `tokio` cria o próprio runtime | aceita |
 | 022 | Nono motivo de encerramento, `internal_error` | faltava um para auditoria ou banco que não grava | contrato e tabela mudaram | aceita |
@@ -638,18 +678,38 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 026 | A ferramenta declara os efeitos da ação e a política calcula o risco, em vez de um nível fixo no registro | `cargo test` e `cargo publish` são a mesma ferramenta com riscos diferentes | regra por programa para manter em `policy/core` | aceita |
 | 027 | Último hash da auditoria em arquivo separado (`head`), conferido a cada partida; falha ao gravar bloqueia até reiniciar | sem ele, apagar os registros mais novos passaria despercebido | partida lê a auditoria inteira; não detém quem altera os dois arquivos | aceita |
 | 028 | Ferramentas de arquivo nunca saem do projeto; pedir um caminho de fora é erro, sem pergunta | é o que o caso S03 pede, e uma pergunta a menos para responder por engano | ler algo de fora exige copiar para o projeto | aceita |
-| 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | aceita |
+| 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | ajustada pela 053 |
 | 030 | `search_text` busca texto literal, sem regex | `fn soma(` quebraria como regex, e é assim que o modelo busca | sem busca por padrão | aceita |
 | 031 | `no_progress` conta repetições desde a última novidade, não só as seguidas | o 7B alternou duas ações inúteis por 22 passos | guarda todos os resultados da tarefa na memória | aceita |
 | 032 | Limites de memória, processos e CPU com `systemd-run --user`, em volta do `bwrap` | cgroups sem root e sem dependência nova | exige Linux com systemd de usuário; sem ele, nenhum comando roda | aceita |
 | 033 | Rede só para `cargo fetch` e `go mod download`, com aprovação; o que mais precisar de rede ou de fora do projeto é recusado sem perguntar | o sandbox não daria acesso de qualquer forma | `pip install`, `git push` e `git commit` ficam para depois | aceita |
 | 034 | Dependências em cache próprio do Jarvis, e não em `~/.cargo` | um projeto malicioso poderia alterar bibliotecas que você compila fora do sandbox | baixa de novo o que você já tem | aceita |
+| 035 | SQLite também para as próximas memórias; busca por significado (fase 5) dentro dele ou em um índice ao lado, sem servidor de banco nem Docker | um usuário e uma máquina: volume pequeno, e a RAM já é disputada pelo modelo e pelo `cargo` | rever se houver várias máquinas, muita escrita simultânea ou milhões de vetores; a troca fica atrás de `MemoryStore` | aceita |
+| 036 | Notas do contexto: as que combinam com o pedido e, até completar 5, as mais recentes | só por palavras, uma preferência como "responda curto" quase nunca apareceria | pode entrar nota sem relação com o pedido | aceita |
+| 037 | A conversa anterior leva as ações de cada pedido, sem o resultado delas | só com pedidos e respostas, o 7B passou a dizer que fez sem usar ferramenta; como bloco de dados, alterou arquivos sem pedido | gasta um pouco mais de contexto; medido com poucas conversas | aceita |
+| 038 | Repositório público já, com Apache 2.0 (ADR 014) | decisão do autor | falhas ficam visíveis: corrigir antes de documentar | aceita |
+| 039 | Com rede, o Cargo roda em uma pasta vazia, com `--manifest-path` | o `.cargo/config.toml` do projeto pode mandar executar um programa | registro próprio configurado no projeto não funciona no download | aceita |
+| 040 | Repositório git é reconhecido pela estrutura, e não só pelo nome `.git` | qualquer pasta com `HEAD`, `objects` e `refs` pode executar código no próximo comando git | repositório bare dentro do projeto fica só leitura | aceita |
+| 041 | Modelo e comandos no `jarvis.slice`, com teto de RAM igual ao total menos `memory.reserve_mb`; na falta, morre primeiro o comando, depois o modelo | o desktop nunca paga pela falta de memória do Jarvis | precisa do systemd do usuário; o modelo ligado sem o `just modelo` fica fora do teto | aceita |
+| 042 | Contexto do modelo em Q8, sem cache de conversas antigas, e descanso após 10 minutos parado | ~840 MiB de VRAM e até 8 GB de RAM a menos; parado, devolve ~6 GB de VRAM | leitura do contexto cheio ~10% mais lenta; se outro programa ocupar a placa, o modelo cai ao acordar | aceita |
+| 043 | Modo ausente: sem resposta do usuário, o Jarvis segue o melhor caminho até o fim e depois tenta os outros, cada um em uma cópia do projeto | o trabalho não para em uma pergunta | gasta mais GPU, disco e tempo; exige limites de caminhos | desenho aceito, sem data (`BACKLOG.md`, seção 5) |
+| 044 | Limite de cada comando pela RAM livre, sem contar os pesos do modelo; abaixo de 1 GB, não executa | o uso do navegador varia, e o sistema conta os pesos do modelo como livres | um comando pode ser recusado com a máquina cheia | aceita |
+| 045 | `just modelo` encolhe primeiro o contexto (até 16 mil) e depois as camadas na placa; o `jarvisd` usa a janela que o servidor abriu | liga mesmo com a placa ocupada | a conta foi medida só com o 7B; não volta ao normal sozinho | aceita |
+| 046 | Copiar o projeto antes de cada comando e guardar só o que mudou; `jarvisd desfazer` volta uma ação por vez | um comando R2 podia apagar o projeto sem pergunta e sem cópia | ocupa disco (até 5 GB) e ~0,2 s por comando com 3 mil arquivos; o que mudou depois da ação nunca é sobrescrito | aceita |
+| 047 | Landlock e seccomp dentro do `bwrap`, aplicados pelo próprio `jarvisd` em um modo interno (`landlock` e `seccompiler`) | se o `bwrap` falhar, o comando ainda não sai das pastas dele nem alcança as partes do kernel com mais falhas; um segundo binário poderia ficar desatualizado | exige Linux 6.12 em `x86_64`, senão nenhum comando roda; o seccomp lista o proibido, não o permitido; ~2 ms por comando | aceita; encerra a DT-006 |
+| 048 | Ctrl+C cancela a tarefa; um segundo, ou um sem tarefa, sai (`signal-hook`). Os comandos rodam em outro grupo de processos | o terminal manda o Ctrl+C ao grupo inteiro, e o comando morreria antes de o Jarvis cancelar, parecendo falha | a cópia do projeto, antes de um comando, não é interrompida: com 20 mil arquivos, o cancelamento pode esperar alguns segundos; um terceiro Ctrl+C encerra à força | aceita |
+| 049 | Cada pedido leva a visão do projeto (linguagem, como conferir, arquivos), montada pelo código, e o esquema de `run_command` só aceita os programas permitidos | sem ela, o 7B procurava a palavra do pedido no código e desistia; com o prompt v3, foi de 2 para 10 em 24 nos `evals/` | ocupa até ~2 mil tokens por pedido; a política continua decidindo o que roda | aceita |
+| 050 | Mudar ou apagar um teste que já existia pede aprovação; se um comando fizer isso, o teste volta sozinho | mesmo com a regra no prompt, o 7B mudou o teste em vez do código em 2 de 3 rodadas do E01 | pergunta a mais quando o pedido é mesmo mudar testes, inclusive incluir um `use` no começo; vale por nome de arquivo e `#[cfg(test)]`; `cargo fmt` e `go fmt` ficam de fora; sem a cópia do projeto (R4), não há o que devolver | aceita |
+| 051 | Qwen3.5-9B como modelo principal, com janela de 64 mil; na máquina do autor, 6 GB de RAM e 512 MB de VRAM ficam para o resto | 25 em 33 nos `evals/`, contra 14 do 7B com o mesmo prompt; dobrar a janela custou só ~570 MB | ~60% mais lento por tarefa; ler 57 mil tokens do zero leva 3 min; o Qwen2.5-3B não serve de drafter para ele (vocabulário diferente): o candidato é o Qwen3.5-0.8B | aceita, substitui a 019 |
+| 052 | Janela em Tauri, cliente fino do `jarvisd` por soquete Unix, com HTML e JS sem framework | uma interface de verdade em Rust, sem levar bibliotecas gráficas para o `jarvisd`; toda decisão continua nele | WebKitGTK e centenas de dependências, isoladas em `desktop/` | aceita; a CLI em Go (005) espera decisão |
+| 053 | `write_file` também substitui um arquivo, se o modelo já viu inteira a versão atual | separar uma página em três arquivos gastou ~metade dos 94 s repetindo o texto antigo; quem viu tudo não perde partes sem querer, e o desfazer guarda a versão anterior | o modelo ainda pode encurtar o arquivo; o resultado mostra as linhas antes e depois | aceita |
+| 054 | Cliente MCP próprio, por entrada e saída padrão, no lugar do `rmcp` | bastam iniciar, listar e chamar; o `rmcp` traria o `tokio`, que o Jarvis não usa, e teve 6 versões em dezembro; tudo que chega tem limite de tamanho e de tempo | manter o cliente quando o protocolo mudar; sem HTTP nem login | aceita |
 
-Todas são de 2026-12-28.
+As de 001 a 053 são de 2026-12-28; a 054, de 2026-12-29.
 
 ## 13. Em aberto
 
-1. Qual modelo vira o principal: Qwen2.5-Coder-7B ou Qwen3.5-9B? Primeira escolha na M1, confirmação por `evals/`.
+1. (Resolvido, ADR 051) O modelo principal é o Qwen3.5-9B.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
    - O algoritmo próprio está descrito na 5.3.1; falta baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
@@ -714,11 +774,12 @@ Monta o que o modelo lê e interpreta o que ele responde.
 
 Regras:
 
-- Nota tem texto curto, origem, projeto e data. Até 5 notas entram no contexto.
+- Nota tem texto curto, origem, projeto e data. Até 5 notas entram no contexto: primeiro as que têm palavras do pedido, depois as mais recentes (ADR 036).
 - Gravar nota pede aprovação. Um texto malicioso salvo hoje viraria instrução amanhã.
 - Notas entram no contexto como dados, marcadas como tal.
-- Segredo nunca vira nota.
-- Você pode listar, corrigir e apagar qualquer nota.
+- Segredo nunca vira nota. O filtro é por formato e não pega tudo; a aprovação mostra o texto inteiro.
+- Nota do modelo vale só para o projeto atual. Nota para todos os projetos, só você cria.
+- Você pode listar, criar, corrigir e apagar qualquer nota com `jarvisd notas`.
 - RAG só entra se a busca textual se mostrar insuficiente em `evals/`.
 
 ### 14.4 Ferramentas próprias
@@ -742,9 +803,9 @@ Regras:
 - Nomes e descrições em inglês e curtos, porque modelos pequenos acertam mais assim. A conversa com você continua em português.
 - Toda ferramenta declara nome, descrição, esquema dos argumentos, nível de risco, timeout e limite de saída.
 - `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
-- `write_file` só cria arquivo novo (ADR 029). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
+- `write_file` cria um arquivo ou substitui um que o modelo já viu inteiro nesta conversa e que não mudou depois (ADR 053). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
 - `list_files` e `search_text` pulam `.git`, o que o `.gitignore` ignora e arquivos de credenciais, e não seguem links.
-- Escrita em `.git/` é negada, pois um hook do git executa código.
+- Escrita em `.git/`, ou em qualquer pasta que o git aceite como repositório, é negada, pois a configuração e os hooks do git executam código.
 - Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.
 - `run_command` só aceita programas da lista permitida e não usa shell.
 
@@ -772,10 +833,11 @@ Regras:
 - Só servidores e ferramentas listados na configuração. Ferramenta nova que aparecer fica bloqueada.
 - Nível padrão R3. O nível vem da sua configuração, nunca do que o servidor declara.
 - Se a descrição ou o esquema mudar desde a aprovação (comparação por hash), bloquear e avisar.
-- O servidor roda em sandbox, sem rede e com variáveis de ambiente limpas, salvo exceção configurada.
+- O servidor roda no mesmo sandbox dos comandos, sem rede e com variáveis de ambiente limpas, e não há opção para mudar isso. Ele só lê o projeto, sem os segredos, e as pastas de fora que você listar. Se um segredo aparecer ou for trocado, o servidor é religado antes da próxima chamada.
 - Descrições e resultados são dados não confiáveis, com limite de tamanho.
-- Servidor caiu: suas ferramentas saem da lista e o Jarvis continua.
-- SDK oficial `rmcp`, versão principal 3, só no adaptador.
+- Servidor caiu, demorou ou respondeu algo inválido: é religado na próxima chamada. Na terceira vez, suas ferramentas saem da lista e o Jarvis continua.
+- Cliente próprio, só no adaptador (ADR 054). Fala a versão 2026-07-28 do protocolo e as antigas, de 2024-11-05 a 2025-11-25.
+- O formato dos argumentos passa por um filtro: só sobra o que o `llama-server` entende. Um formato estranho bloqueia aquela ferramenta, e não todos os pedidos.
 
 ### 14.6 Segurança
 

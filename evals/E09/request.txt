@@ -1,0 +1,1 @@
+divide essa função sem mudar o comportamento

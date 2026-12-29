@@ -6,7 +6,7 @@ mod support;
 use std::time::Duration;
 
 use jarvis_kernel::Effect;
-use jarvis_policy_core::{Answer, Verdict};
+use jarvis_policy_core::{Answer, Undo, Verdict};
 use support::{World, run};
 
 fn read(path: &str) -> Effect {
@@ -50,15 +50,22 @@ fn every_risky_action_asks_again() {
 }
 
 #[test]
-fn the_question_says_what_is_touched_and_if_it_only_reads() {
+fn the_question_says_what_is_touched_and_how_to_undo() {
     let world = World::new(Answer::No);
     world.authorize(read("../x"));
     world.authorize(Effect::WritePath("/tmp/y".to_owned()));
+    world.authorize(run("git", &["push"]));
+    world.authorize(Effect::SaveNote("n".to_owned()));
     assert_eq!(
         world.questions(),
         [
-            ("ler /home/u/x".to_owned(), true),
-            ("escrever em /tmp/y".to_owned(), false)
+            ("ler /home/u/x".to_owned(), Undo::NotNeeded),
+            ("escrever em /tmp/y".to_owned(), Undo::Impossible),
+            ("executar git \"push\"".to_owned(), Undo::RestoreFiles),
+            (
+                "guardar para as próximas conversas deste projeto: \"n\"".to_owned(),
+                Undo::DeleteNote
+            )
         ]
     );
 }

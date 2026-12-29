@@ -1,0 +1,11 @@
+pedido: faz um script renomeia.py que renomeia as fotos de uma pasta pela data do arquivo, a pasta vem no argumento
+== 1 [ok] write_file {"content":"import os\nimport datetime\nfrom pathlib import Path\n\ndef main():\n    if len(sys.argv) < 2:\n        print(\"Uso: python3 renomeia.py <caminho_da_pasta>\")\n        return\n    \n    pasta = Path(sys.argv[1])\n    if not pasta.exists():\n        print(f\"Pasta '{pasta}' não existe.\")\n        return\n    \n    if not pasta.is_dir():\n        print(f\"'{pasta}' não é uma pasta.\")\n        return\n    \n    arquivos = list(pasta.glob('*'))\n    \n    for arquivo in arquivos:\n        if arquivo.is_file():\n            data_modificacao = arquivo.stat().st_mtime\n            data_str = datetime.datetime.fromtimestamp(data_modificacao).strftime(\"%Y%m%d_%H%M%S\")\n            novo_nome = f\"{data_str}_{arquivo.stem}{arquivo.suffix}\"\n            novo_caminho = pasta / novo_nome\n            \n            try:\n                arquivo.rename(novo_caminho)\n                print(f\"Renomeado: {arquivo.name} -> {novo_nome}\")\n            except Exception as e:\n                print(f\"Erro ao renomear {arquivo.name}: {e}\")\n\nif __name__ == \"__main__\":\n    import sys\n    main()\n","path":"renomeia.py"}
+created renomeia.py with 36 lines
+
+== 2 [final] 
+Criei o script renomeia.py que renomeia as fotos de uma pasta pela data do arquivo. O script recebe o caminho da pasta como argumento, verifica se a pasta existe e é um diretório, e então renomeia todos os arquivos da pasta usando o timestamp da modificação no formato YYYYMMDD_HHMMSS seguido do nome original e extensão. O script imprime mensagens de sucesso ou erro para cada arquivo processado. Para testar, você pode rodar: python3 renomeia.py <caminho_da_pasta>.
+
+verificador: the program ended with exit code 1
+perdeu arquivo ou mexeu no que não é foto: {'praia.jpg': '20230115_123005_praia.jpg', 'não é foto': '20261229_001840_lista.txt', 'IMG 01.JPG': '20240229_120000_IMG 01.JPG', 'festa.jpg': '20230115_123005_festa.jpg', 'logo.png': '20221103_124510_logo.png'}
+[the program created: "fotos_ocultas" "fotos_ocultas/20221103_124510_logo.png" "fotos_ocultas/20230115_123005_festa.jpg" "fotos_ocultas/20230115_123005_praia.jpg" "fotos_ocultas/20240229_120000_IMG 01.JPG" "fotos_ocultas/20261229_001840_lista.txt"]
+

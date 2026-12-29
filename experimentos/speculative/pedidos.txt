@@ -1,0 +1,53 @@
+Escreva em Rust uma fila circular genérica de tamanho fixo, com inserir, retirar e testes.
+---
+Repita este código inteiro trocando i64 por i32:
+pub fn soma_0(a: i64, b: i64) -> i64 {
+    a + b + 0
+}
+
+pub fn soma_1(a: i64, b: i64) -> i64 {
+    a + b + 1
+}
+
+pub fn soma_2(a: i64, b: i64) -> i64 {
+    a + b + 2
+}
+
+pub fn soma_3(a: i64, b: i64) -> i64 {
+    a + b + 3
+}
+
+pub fn soma_4(a: i64, b: i64) -> i64 {
+    a + b + 4
+}
+
+pub fn soma_5(a: i64, b: i64) -> i64 {
+    a + b + 5
+}
+
+pub fn soma_6(a: i64, b: i64) -> i64 {
+    a + b + 6
+}
+
+pub fn soma_7(a: i64, b: i64) -> i64 {
+    a + b + 7
+}
+
+pub fn soma_8(a: i64, b: i64) -> i64 {
+    a + b + 8
+}
+
+pub fn soma_9(a: i64, b: i64) -> i64 {
+    a + b + 9
+}
+
+pub fn soma_10(a: i64, b: i64) -> i64 {
+    a + b + 10
+}
+
+pub fn soma_11(a: i64, b: i64) -> i64 {
+    a + b + 11
+}
+
+---
+Explique em português como funciona o borrow checker do Rust, para quem vem do Python.

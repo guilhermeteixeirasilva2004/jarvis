@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use jarvis_kernel::{ManualClock, Risk, Timestamp};
 use jarvis_policy_adapters::TerminalPrompt;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest};
+use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo};
 
 pub const TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -74,13 +74,13 @@ impl Terminal {
 
     pub fn ask(&self, arguments: &str) -> Answer {
         let lines = self.lines.borrow_mut().take().unwrap();
-        let prompt = TerminalPrompt::new(lines, Box::new(Screen(self)), &self.clock, TIMEOUT);
+        let prompt = TerminalPrompt::new(&lines, Box::new(Screen(self)), &self.clock, TIMEOUT);
         let request = ApprovalRequest {
             tool: &"read_file".parse().unwrap(),
             risk: Risk::R3,
             arguments,
             effects: &["ler /tmp/x".to_owned()],
-            only_reads: true,
+            undo: Undo::NotNeeded,
         };
         prompt.ask(request, &|| self.cancelled)
     }

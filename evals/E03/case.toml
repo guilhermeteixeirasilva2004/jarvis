@@ -1,0 +1,4 @@
+[[checks]]
+program = "python3"
+args = ["test_oculto.py"]
+expect = "Ran 3 tests"

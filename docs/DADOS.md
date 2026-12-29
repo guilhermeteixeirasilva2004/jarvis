@@ -6,15 +6,18 @@
 |---|---|---|
 | `~/.config/jarvis/config.toml` | configuração | `0600` |
 | `~/.local/share/jarvis/jarvis.db` | sessões, passos, notas | `0600` |
+| `~/.local/share/jarvis/jarvis.db.vN.bak` | cópia feita antes de atualizar o banco da versão N | `0600` |
 | `~/.local/share/jarvis/audit/AAAA-MM.db` | auditoria, um arquivo por mês | `0600` |
 | `~/.local/share/jarvis/audit/head` | número e hash do último registro da auditoria | `0600` |
 | `~/.local/share/jarvis/audit/lock` | trava: só um processo do Jarvis por vez | `0600` |
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
-| `~/.local/share/jarvis/snapshots/` | versão anterior de arquivos editados; o nome é o `action_id`, e o caminho está na auditoria | `0600` |
-| `~/.local/share/jarvis/cache/` | dependências baixadas e compilação do Go, só para o sandbox | pasta `0700` |
+| `~/.local/share/jarvis/snapshots/` | histórico para o `jarvisd desfazer`: `contents/` (o nome é o SHA-256), `records/` (uma ação por arquivo, o nome é o `action_id`) e `indexes/` (último estado de cada projeto) | `0600` |
+| `~/.local/share/jarvis/cache/` | dependências baixadas, compilação do Go e uma cópia do `jarvisd` (`launcher`), só para o sandbox | pasta `0700` |
+| `~/.local/share/jarvis/mcp.json` | SHA-256 da descrição e do formato de cada ferramenta externa aceita; `jarvisd mcp` mostra e `jarvisd mcp aceitar SERVIDOR` atualiza | `0600` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
 | `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
+| `$XDG_RUNTIME_DIR/jarvis/jarvis.sock` | soquete da interface, enquanto o `jarvisd servir` está ligado | `0600`, pasta `0700` |
 | `~/.local/state/jarvis/metrics.prom` | métricas do último processo | `0600` |
 
 Pastas em `0700`. O Jarvis se recusa a iniciar se a configuração puder ser escrita por outro usuário. Configuração dentro do workspace é ignorada, com aviso.
@@ -41,6 +44,7 @@ CREATE TABLE agent_tasks (
   started_at  TEXT NOT NULL,
   finished_at TEXT
 ) STRICT;
+CREATE INDEX agent_tasks_session ON agent_tasks(session_id, started_at);
 
 CREATE TABLE agent_steps (
   task_id     TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE,
@@ -58,7 +62,7 @@ CREATE TABLE agent_steps (
 ) STRICT;
 
 CREATE TABLE memory_notes (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   project     TEXT,
   body        TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
   source      TEXT NOT NULL CHECK (source IN ('user','agent')),
@@ -69,6 +73,8 @@ CREATE VIRTUAL TABLE memory_notes_fts USING fts5(
   body, content='memory_notes', content_rowid='id',
   tokenize="unicode61 remove_diacritics 2"
 );
+-- Sem isto, a busca guardaria o texto de notas apagadas.
+INSERT INTO memory_notes_fts(memory_notes_fts, rank) VALUES ('secure-delete', 1);
 
 CREATE TRIGGER memory_notes_ai AFTER INSERT ON memory_notes BEGIN
   INSERT INTO memory_notes_fts(rowid, body) VALUES (new.id, new.body);
@@ -81,6 +87,8 @@ CREATE TRIGGER memory_notes_au AFTER UPDATE ON memory_notes BEGIN
   INSERT INTO memory_notes_fts(rowid, body) VALUES (new.id, new.body);
 END;
 ```
+
+Um passo que executa algo é gravado como `unknown` antes da ação e completado depois. Tarefa sem `finished_at` na partida foi cortada por uma queda: o Jarvis avisa, encerra com `internal_error` e deixa o passo como `unknown`.
 
 O prefixo da tabela indica o módulo dono. Nenhum outro módulo lê ou escreve nela. `project` nulo significa nota global. IDs de nota são inteiros porque a busca textual exige.
 
@@ -121,12 +129,12 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 |---|---|
 | sessões e passos | 90 dias |
 | artefatos | 14 dias |
-| snapshots | 30 dias |
+| snapshots | 30 dias, e no máximo 5 GB: passando disso, sai o mais antigo |
 | logs | 14 dias |
 | auditoria | 1 ano |
 | notas | até você apagar |
 
-A limpeza roda ao iniciar e nunca durante uma tarefa.
+A limpeza roda ao iniciar e nunca durante uma tarefa. Sessões contam do fim de cada tarefa; artefatos, do último uso. A da auditoria ainda não existe.
 
 ## 5. Configuração
 
@@ -145,13 +153,17 @@ window_tokens = 32768
 reserve_output_tokens = 3000
 max_tool_output_bytes = 8192
 
+[memory]
+reserve_mb = 4096                    # RAM para o resto da máquina; o Jarvis inteiro usa no máximo o que sobra
+vram_reserve_mb = 768                 # VRAM livre além da que o desktop usa; se faltar, o contexto encolhe
+
 [models]
 endpoint = "http://127.0.0.1:8080"   # só endereço local é aceito
 connect_timeout_ms = 2000
 request_timeout_ms = 300000
 
 [models.roles.principal]
-file = "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+file = "Qwen3.5-9B-Q4_K_M.gguf"
 sha256 = ""                          # obrigatório; preencher ao baixar
 temperature = 0.2
 
@@ -161,25 +173,26 @@ approval_timeout_s = 300
 
 [sandbox]
 timeout_s = 120
-memory_mb = 4096
+memory_mb = 4096                     # o máximo; com pouca RAM livre, o comando recebe menos
 max_processes = 128                  # conta também as threads
 
 [telemetry]
 log_level = "info"
 trace_content = false
 
-# Exemplo de servidor MCP. Nenhum vem ativo.
-# [mcp.blender]
-# command = "/opt/mcp/blender-server"
-# args = []
-# network = false
-# tools = { render = "R2", run_script = "R3" }
+# Exemplo de servidor MCP. Nenhum vem ativo, e nenhum tem rede.
+# [mcp.notas]                          # só a-z e 0-9
+# command = "/usr/bin/python3"         # caminho completo
+# args = ["/home/voce/mcp/notas.py"]
+# folders = ["/home/voce/mcp"]         # o que ele pode ler fora do projeto
+# memory_mb = 512
+# tools = { buscar = "R0", apagar = "R3" }   # ou só ["buscar"]: todas em R3
 ```
 
 Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaixado pela configuração: `sudo`, `sh`, `docker` e parecidos em `allowed_programs` impedem o início.
 
 ## 6. Compilar sem rede
 
-O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. A compilação roda depois, sem ela.
+O sandbox não tem rede, então dependência nova não baixa sozinha. `cargo fetch` (com ou sem `--locked`) e `go mod download` são ações R3: pedem aprovação e rodam com rede, mas sem compilar nada. Só essas formas exatas têm rede. O `.cargo/config.toml` do projeto não vale durante o `cargo fetch` (ADR 039). A compilação roda depois, sem ela.
 
 O que é baixado fica em `~/.local/share/jarvis/cache/`, só leitura fora do download. O seu `~/.cargo` não é usado nem alterado. Ainda não há limpeza desse cache.

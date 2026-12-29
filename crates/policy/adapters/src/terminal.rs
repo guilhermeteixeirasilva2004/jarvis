@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use jarvis_kernel::{Clock, Risk};
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, escape_for_terminal};
+use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
 
 const POLL: Duration = Duration::from_millis(50);
 const QUESTION: &str = "[s] sim, só desta vez   [n] não   [p] parar a tarefa: ";
@@ -14,7 +14,7 @@ const QUESTION: &str = "[s] sim, só desta vez   [n] não   [p] parar a tarefa: 
 /// Pergunta no terminal. Só uma resposta clara, digitada depois da pergunta,
 /// vale sim.
 pub struct TerminalPrompt<'a> {
-    lines: Receiver<String>,
+    lines: &'a Receiver<String>,
     output: RefCell<Box<dyn Write + 'a>>,
     clock: &'a dyn Clock,
     timeout: Duration,
@@ -46,7 +46,7 @@ pub fn stdin_lines() -> Receiver<String> {
 
 impl<'a> TerminalPrompt<'a> {
     pub fn new(
-        lines: Receiver<String>,
+        lines: &'a Receiver<String>,
         output: Box<dyn Write + 'a>,
         clock: &'a dyn Clock,
         timeout: Duration,
@@ -68,6 +68,7 @@ impl<'a> TerminalPrompt<'a> {
     fn wait(&self, started: Duration, is_cancelled: &dyn Fn() -> bool) -> io::Result<Answer> {
         loop {
             if is_cancelled() {
+                self.show("\n")?;
                 return Ok(Answer::No);
             }
             if self.clock.monotonic().saturating_sub(started) >= self.timeout {
@@ -110,20 +111,27 @@ fn parse(line: &str) -> Option<Answer> {
     }
 }
 
-fn question(request: ApprovalRequest<'_>) -> String {
-    let why = if request.risk == Risk::R3 {
-        "sai do projeto ou usa a rede"
+/// Por que uma ação deste nível pergunta.
+#[must_use]
+pub fn why(risk: Risk) -> &'static str {
+    if risk == Risk::R3 {
+        "sai do projeto, usa a rede ou guarda uma nota"
     } else {
         "publica, apaga ou descarta algo"
-    };
-    let undo = if request.only_reads {
-        "só lê, não há o que desfazer"
-    } else {
-        "não dá para desfazer pelo Jarvis"
+    }
+}
+
+fn question(request: ApprovalRequest<'_>) -> String {
+    let undo = match request.undo {
+        Undo::NotNeeded => "só lê, não há o que desfazer",
+        Undo::DeleteNote => "jarvisd notas apagar <número>",
+        Undo::RestoreFiles => "jarvisd desfazer, só para os arquivos do projeto",
+        Undo::Impossible => "não dá para desfazer pelo Jarvis",
     };
     let mut text = format!(
-        "\nO Jarvis pede permissão ({}: {why})\n",
-        request.risk.as_str()
+        "\nO Jarvis pede permissão ({}: {})\n",
+        request.risk.as_str(),
+        why(request.risk)
     );
     // Escrever em `String` não falha.
     let _ = writeln!(text, "  ferramenta: {}", request.tool);

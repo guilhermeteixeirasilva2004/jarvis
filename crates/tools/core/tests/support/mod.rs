@@ -28,6 +28,9 @@ impl Tool for FakeTool<'_> {
                 message: "path is missing".to_owned(),
             });
         }
+        if arguments == "tests" {
+            return Ok(vec![Effect::ChangeTests]);
+        }
         Ok(vec![Effect::ReadPath("a".to_owned())])
     }
 

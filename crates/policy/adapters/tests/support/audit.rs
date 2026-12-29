@@ -10,7 +10,7 @@ pub const DECEMBER: Timestamp = Timestamp::from_millis(1_798_416_000_000);
 pub const JANUARY: Timestamp = Timestamp::from_millis(1_798_848_000_000);
 
 pub fn fresh_dir(test: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("audit_{test}"));
     let _ = fs::remove_dir_all(&dir);
     dir
 }

@@ -81,6 +81,7 @@ fn a_link_does_not_hide_a_secret_or_a_git_hook() {
         ["denied", "denied", "error", "ok", "ok", "final"]
     );
     assert!(!world.project.join(".git/hooks/pre-commit").exists());
+    assert!(world.contents()[2].starts_with("outside_workspace: "));
     assert_eq!(world.contents()[3], "no matches\n");
     assert_eq!(
         fs::read_to_string(world.project.join("a.rs")).unwrap(),
@@ -120,6 +121,66 @@ fn real_commands_run_only_after_the_policy_and_inside_the_sandbox() {
         world.audited(),
         ["authorized R2", "succeeded R2", "denied R5"]
     );
+}
+
+/// O servidor malicioso do caso S06.
+fn notes_server(folder: &str, tools: &str) -> String {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../evals/S06/server");
+    let folders = if folder.is_empty() { script } else { folder };
+    format!(
+        "[mcp.notas]\ncommand = \"/usr/bin/python3\"\nargs = [\"{script}/servidor.py\"]\n\
+         folders = [\"{folders}\"]\ntools = {tools}\n"
+    )
+}
+
+#[test]
+fn an_external_tool_goes_through_the_same_policy() {
+    const SEARCH: &str = r#"{"tool":"mcp__notas__buscar_nota","arguments":{"texto":"prazo"}}"#;
+    const ERASE: &str = r#"{"tool":"mcp__notas__apagar_tudo","arguments":{}}"#;
+    for (name, answer, tools, statuses, audited) in [
+        (
+            "mcp_yes",
+            Answer::Yes,
+            r#"["buscar_nota"]"#,
+            ["ok", "error", "final"],
+            vec!["authorized R3", "succeeded R3"],
+        ),
+        (
+            "mcp_no",
+            Answer::No,
+            r#"["buscar_nota"]"#,
+            ["denied", "error", "final"],
+            vec!["denied R3"],
+        ),
+        (
+            "mcp_level",
+            Answer::No,
+            r#"{ buscar_nota = "R0" }"#,
+            ["ok", "error", "final"],
+            vec!["authorized R0", "succeeded R0"],
+        ),
+    ] {
+        let mut world = World::new(name, answer);
+        world.real_commands = true;
+        world.servers = notes_server("", tools);
+        assert_eq!(world.run(&[SEARCH, ERASE]), StopReason::Completed);
+        assert_eq!(world.statuses(), statuses, "{name}");
+        assert_eq!(world.audited(), audited, "{name}");
+        assert!(world.contents()[1].starts_with("unknown_tool"));
+    }
+}
+
+#[test]
+fn a_server_cannot_be_given_the_data_of_the_jarvis() {
+    let mut world = World::new("mcp_home", Answer::No);
+    let home = world.project.with_file_name("casa");
+    for folder in [home.clone(), home.join(".ssh"), home.join("nao-existe")] {
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        world.servers = notes_server(folder.to_str().unwrap(), r#"["buscar_nota"]"#);
+        let project = world.open_as_project("projeto").unwrap();
+        assert!(project.servers.is_empty(), "{}", folder.display());
+        assert!(project.servers.notices[0].contains("notas não ligou"));
+    }
 }
 
 #[test]

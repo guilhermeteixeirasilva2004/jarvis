@@ -110,6 +110,13 @@ impl Workspace {
         })
     }
 
+    /// Já há um arquivo aqui, mesmo que por um link?
+    pub(crate) fn has_file(&self, path: &str) -> bool {
+        self.relative(path)
+            .and_then(|path| self.dir.metadata(path).map_err(|error| io_error(&error)))
+            .is_ok_and(|metadata| metadata.is_file())
+    }
+
     /// Onde um arquivo novo vai ficar: resolve a parte que já existe.
     pub(crate) fn resolve_new(&self, path: &str) -> Result<String, ToolError> {
         let relative = self.relative(path)?;
@@ -212,7 +219,8 @@ impl Workspace {
 pub(crate) fn exists() -> ToolError {
     refuse(
         ErrorCode::InvalidArguments,
-        "this file already exists; use edit_file to change it",
+        "this file already exists; use edit_file to change it, or read all of it with read_file \
+         before replacing it",
     )
 }
 
@@ -225,7 +233,8 @@ fn changed() -> ToolError {
 
 fn authorized_path<'a>(action: &'a Authorized<'_>) -> Result<&'a str, ToolError> {
     match action.effects() {
-        [Effect::ReadPath(path) | Effect::WritePath(path)] => Ok(path),
+        [Effect::ReadPath(path) | Effect::WritePath(path)]
+        | [Effect::WritePath(path), Effect::ChangeTests] => Ok(path),
         _ => Err(refuse(ErrorCode::Internal, "unexpected effects")),
     }
 }

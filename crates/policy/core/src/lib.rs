@@ -8,7 +8,7 @@ mod policy;
 mod programs;
 mod rules;
 
-pub use approval::{Answer, ApprovalPrompt, ApprovalRequest, escape_for_terminal};
+pub use approval::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
 pub use audit::{
     AuditError, AuditEvent, AuditEventKind, AuditLog, ChainEntry, DecidedBy, GENESIS_HASH,
 };

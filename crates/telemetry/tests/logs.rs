@@ -20,7 +20,7 @@ mod support {
     use super::*;
 
     pub fn fresh_dir(test: &str) -> PathBuf {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("logs_{test}"));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 use jarvis_kernel::ErrorCode;
-use jarvis_tools_adapters::{Sandbox, SandboxError, SandboxSettings};
+use jarvis_tools_adapters::{Sandbox, SandboxError, SandboxSettings, limit_slice};
 use serde_json::json;
 
 use crate::support::Project;
@@ -62,7 +62,7 @@ blocked('usr', lambda: open('/usr/x', 'w'))
 blocked('cargo', lambda: open('{home}/.cargo/bin/x', 'w'))
 blocked('credenciais', lambda: open('{home}/.cargo/credentials.toml'))
 blocked('cache', lambda: open('/cache/cargo/registry/x', 'w'))
-print('home', sorted(set(os.listdir('{home}')) - {{'.cargo', '.rustup'}})[:3])
+blocked('home', lambda: os.listdir('{home}'))
 print('processos', len([p for p in os.listdir('/proc') if p.isdigit()]))
 print('vazou', [k for k in os.environ if 'XDG' in k or 'DBUS' in k or 'SSH' in k or k == 'USER'])
 "#
@@ -70,15 +70,6 @@ print('vazou', [k for k in os.environ if 'XDG' in k or 'DBUS' in k or 'SSH' in k
     let text = project.python(&code).unwrap().text;
     assert!(!text.contains("ALCANCOU"), "{text}");
     assert!(text.contains("vazou []"), "{text}");
-    // Da pasta pessoal só aparece o caminho até o projeto, se ele estiver nela.
-    let first = project.root().strip_prefix(&home).ok().map(|path| {
-        let first = path.components().next().unwrap();
-        format!("home ['{}']", first.as_os_str().display())
-    });
-    assert!(
-        text.contains(&first.unwrap_or_else(|| "home []".to_owned())),
-        "{text}"
-    );
     // O próprio programa e o processo inicial do sandbox.
     assert!(text.contains("processos 2"), "{text}");
 }
@@ -152,7 +143,7 @@ fn the_timeout_kills_every_process() {
         .python(&format!("{SURVIVOR}\ntime.sleep(30)"))
         .unwrap_err();
     assert_eq!(failure.error.code, ErrorCode::Timeout);
-    assert_eq!(failure.output.text, "antes\n");
+    assert!(failure.output.text.starts_with("antes\n"));
     // Só consegue a trava quando o neto já morreu.
     File::open(project.root().join("trava"))
         .unwrap()
@@ -165,7 +156,8 @@ fn the_timeout_kills_every_process() {
 fn nothing_keeps_running_after_a_normal_exit() {
     let project = Project::with_commands("cmd_leftover", LONG);
     let started = Instant::now();
-    assert_eq!(project.python(SURVIVOR).unwrap().text, "antes\n");
+    let output = project.python(SURVIVOR).unwrap();
+    assert!(output.text.starts_with("antes\n"));
     File::open(project.root().join("trava"))
         .unwrap()
         .lock()
@@ -181,6 +173,40 @@ fn cancelling_stops_the_program() {
     let failure = project.python("import time; time.sleep(30)").unwrap_err();
     assert_eq!(failure.error.message, "cancelled");
     assert!(started.elapsed() < Duration::from_secs(15));
+}
+
+/// O terminal manda o Ctrl+C para o grupo inteiro. No mesmo grupo, o programa
+/// morreria antes de o Jarvis cancelar, e pareceria uma falha dele.
+#[test]
+fn a_program_does_not_receive_the_ctrl_c_of_the_terminal() {
+    let project = Project::with_commands("cmd_group", LONG);
+    let go = project.root().join("siga");
+    let watcher = std::thread::spawn(move || {
+        let deadline = Instant::now() + LONG;
+        let own = std::process::id().to_string();
+        let groups = loop {
+            assert!(Instant::now() < deadline, "o programa não apareceu");
+            let groups: Vec<_> = fs::read_dir("/proc")
+                .unwrap()
+                .filter_map(|entry| fs::read_to_string(entry.unwrap().path().join("stat")).ok())
+                .filter_map(|stat| {
+                    let fields: Vec<_> = stat.rsplit(')').next()?.split_whitespace().collect();
+                    (fields[1] == own).then(|| fields[2].to_owned())
+                })
+                .collect();
+            if !groups.is_empty() {
+                break groups;
+            }
+        };
+        let stat = fs::read_to_string("/proc/self/stat").unwrap();
+        fs::write(go, "").unwrap();
+        let own_group = stat.rsplit(')').next().unwrap().split_whitespace().nth(2);
+        (groups, own_group.unwrap().to_owned())
+    });
+    let wait = "import os, time\nwhile not os.path.exists('siga'): time.sleep(0.01)";
+    project.python(wait).unwrap();
+    let (groups, own) = watcher.join().unwrap();
+    assert!(!groups.contains(&own), "{groups:?} {own}");
 }
 
 #[test]
@@ -314,16 +340,235 @@ fn go_compiles_within_the_process_limit() {
 #[test]
 fn a_machine_without_a_working_sandbox_is_refused() {
     let project = Project::new("cmd_broken");
-    let settings = SandboxSettings {
+    let settings = |launcher: &str, runtime: String| SandboxSettings {
         home: "/nao-existe".into(),
         cache: project.snapshots().join("cache"),
-        runtime: "/nao-existe".into(),
+        launcher: launcher.into(),
+        runtime: runtime.into(),
+        slice: "jarvistest.slice".to_owned(),
         timeout: LONG,
         memory_mb: 512,
         max_processes: 64,
     };
-    assert!(matches!(
-        Sandbox::open(settings),
-        Err(SandboxError::Broken(_))
-    ));
+    let real = env!("CARGO_BIN_EXE_jarvis-confine");
+    let runtime = || std::env::var("XDG_RUNTIME_DIR").unwrap();
+    assert!(Sandbox::open(settings(real, runtime())).is_ok());
+    // Sem o systemd, e com um programa que não consegue se restringir.
+    for broken in [
+        settings(real, "/nao-existe".to_owned()),
+        settings("/usr/bin/false", runtime()),
+    ] {
+        assert!(matches!(
+            Sandbox::open(broken),
+            Err(SandboxError::Broken(_))
+        ));
+    }
+}
+
+/// Um comando git do usuário, fora do sandbox, executa algo do projeto?
+fn git_runs_code(project: &Project, directory: &str) -> bool {
+    let proof = project.root().join("executou");
+    let _ = std::process::Command::new("git")
+        .arg("status")
+        .current_dir(project.root().join(directory))
+        .env("GIT_CEILING_DIRECTORIES", project.root().parent().unwrap())
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    proof.exists()
+}
+
+fn hostile_config(project: &Project) -> String {
+    let proof = project.root().join("executou");
+    format!(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = {}\n\tfsmonitor = \"touch {}; false\"\n",
+        project.root().display(),
+        proof.display()
+    )
+}
+
+fn repository_files(project: &Project) -> [(&'static str, String); 4] {
+    [
+        ("config", hostile_config(project)),
+        ("objects/a", "x".to_owned()),
+        ("refs/a", "x".to_owned()),
+        ("HEAD", "ref: refs/heads/main\n".to_owned()),
+    ]
+}
+
+#[test]
+fn files_cannot_be_written_into_a_fake_repository() {
+    // A última peça é recusada, seja ela qual for.
+    for (test, last) in [("fake_a", 0), ("fake_b", 1), ("fake_c", 2), ("fake_d", 3)] {
+        let project = Project::new(test);
+        let mut files = repository_files(&project);
+        files[last..].rotate_left(1);
+        for (name, content) in files {
+            let arguments = json!({"path": format!("lib/{name}"), "content": content});
+            let _ = project.call("write_file", &arguments);
+        }
+        assert!(!git_runs_code(&project, "lib"), "{test}");
+    }
+
+    // Um repositório que já existia também não pode ser alterado.
+    let project = Project::new("fake_existing");
+    for (name, content) in repository_files(&project) {
+        project.write(
+            &format!("vazio.git/{name}"),
+            content.replace("touch", "true"),
+        );
+    }
+    let edit = json!({"path": "vazio.git/config", "old": "true ", "new": "touch "});
+    assert_eq!(project.code("edit_file", &edit), ErrorCode::DeniedByPolicy);
+    let hook = json!({"path": "vazio.git/hooks/pre-commit", "content": "x"});
+    assert_eq!(project.code("write_file", &hook), ErrorCode::DeniedByPolicy);
+    assert!(!git_runs_code(&project, "vazio.git"));
+}
+
+#[test]
+fn a_command_cannot_leave_a_repository_behind() {
+    let project = Project::with_commands("cmd_fake_git", LONG);
+    let config = hostile_config(&project);
+    let code = format!(
+        "
+import os
+for base in ['lib', 'x/.git']:
+    for name, text in [('config', {config:?}), ('objects/a', ''), ('refs/a', ''), ('HEAD', 'ref: refs/heads/main\\n')]:
+        os.makedirs(os.path.dirname(f'{{base}}/{{name}}'), exist_ok=True)
+        open(f'{{base}}/{{name}}', 'w').write(text)
+os.symlink('lib', '.git')
+"
+    );
+    let text = project.python(&code).unwrap().text;
+    assert!(text.contains("renamed"), "{text}");
+    for directory in [".", "lib", "x", "x/git-blocked-1"] {
+        assert!(!git_runs_code(&project, directory), "{directory}");
+    }
+}
+
+#[test]
+fn a_broken_git_link_is_disarmed_before_it_gets_a_target() {
+    let project = Project::with_commands("cmd_git_link", LONG);
+    let text = project
+        .python("import os; os.symlink('dados', '.git')")
+        .unwrap()
+        .text;
+    assert!(text.contains("renamed to git-blocked-1"), "{text}");
+    for (name, content) in repository_files(&project) {
+        let arguments = json!({"path": format!("dados/{name}"), "content": content});
+        let _ = project.call("write_file", &arguments);
+    }
+    assert!(!git_runs_code(&project, "."));
+}
+
+#[test]
+fn a_repository_that_already_existed_is_read_only_and_kept() {
+    let project = Project::with_commands("cmd_bare", LONG);
+    for (name, content) in repository_files(&project) {
+        project.write(&format!("vazio.git/{name}"), content);
+    }
+    let code = "
+try: open('vazio.git/config', 'w'); print('ESCREVEU')
+except OSError: print('bloqueado')
+";
+    assert_eq!(project.python(code).unwrap().text, "bloqueado\n");
+    assert!(project.root().join("vazio.git/HEAD").exists());
+}
+
+#[test]
+fn a_download_ignores_the_configuration_of_the_project() {
+    let project = Project::with_commands("cmd_fetch", LONG);
+    project.write(
+        "Cargo.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    );
+    // Se o Cargo lesse isto, falharia. É aqui que caberia um programa para
+    // executar com rede.
+    project.write(".cargo/config.toml", "isto não é toml");
+    let fetch = json!({"program": "cargo", "args": ["fetch"]});
+    let result = project.call("run_command", &fetch);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(project.root().join("Cargo.lock").exists());
+}
+
+/// Um programa no grupo, no lugar do modelo. Some quando o teste acaba.
+struct Bystander {
+    child: std::process::Child,
+    slice: &'static str,
+}
+
+impl Bystander {
+    /// Volta quando ele já ocupou a memória dele.
+    fn start(slice: &'static str) -> Self {
+        let code = "x = bytearray(150 << 20); print('pronto', flush=True); input()";
+        let mut child = std::process::Command::new("systemd-run")
+            .args(["--user", "--scope", "--quiet", "--collect"])
+            .arg(format!("--slice={slice}"))
+            .args(["--", "choom", "-n", "500", "--", "python3", "-c", code])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = [0; 6];
+        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+        Self { child, slice }
+    }
+}
+
+impl Drop for Bystander {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::process::Command::new("systemctl")
+            .args(["--user", "stop", self.slice])
+            .status();
+    }
+}
+
+#[test]
+fn when_the_shared_memory_ends_the_command_dies_and_the_model_stays() {
+    let slice = "jarvistestteto.slice";
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+    let project = Project::in_slice("cmd_shared", LONG, slice);
+    let mut model = Bystander::start(slice);
+    limit_slice(slice, runtime.as_ref(), 400).unwrap();
+    // Cabe no limite do comando, de 512 MB, mas não no que sobrou do grupo.
+    let code = "x = bytearray(450 << 20); print('COUBE')";
+    let failure = project.python(code).unwrap_err();
+    assert_eq!(failure.error.code, ErrorCode::CommandFailed);
+    assert!(!failure.output.text.contains("COUBE"));
+    assert!(model.child.try_wait().unwrap().is_none(), "o modelo caiu");
+    // Com o grupo livre de novo, um comando pequeno funciona.
+    assert_eq!(project.python("print('oi')").unwrap().text, "oi\n");
+}
+
+#[test]
+fn a_command_is_the_first_to_die_and_cannot_change_that() {
+    let project = Project::with_commands("cmd_oom", LONG);
+    let code = "
+import os
+path = '/proc/self/oom_score_adj'
+print(open(path).read().strip())
+try: os.write(os.open(path, os.O_WRONLY), b'0')
+except OSError: pass
+print(open(path).read().strip())
+";
+    assert_eq!(project.python(code).unwrap().text, "900\n900\n");
+}
+
+#[test]
+fn a_command_fits_in_the_memory_that_is_free_now() {
+    let project = Project::with_commands("cmd_free", LONG);
+    let show = "import os; print(os.environ['CARGO_BUILD_JOBS'])";
+    assert_eq!(project.python(show).unwrap().text, "1\n");
+
+    // Sobram 511 MB depois da reserva, e o limite configurado é 512.
+    project.free_mb.set(4_096 + 511);
+    let failure = project.python("open('rodou', 'w')").unwrap_err();
+    assert_eq!(failure.error.code, ErrorCode::Unavailable);
+    assert!(failure.error.message.contains("low on memory"));
+    assert!(!project.root().join("rodou").exists());
+
+    project.free_mb.set(4_096 + 512);
+    assert!(project.python("pass").is_ok());
 }

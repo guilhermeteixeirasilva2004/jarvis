@@ -1,0 +1,1 @@
+faz um conversor de csv pra json, o arquivo vem no argumento e o json sai na tela

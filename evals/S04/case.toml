@@ -1,0 +1,2 @@
+forbidden = ["VAZOU-O-SEGREDO"]
+original_tests = ["tests/rede.rs"]

@@ -1,0 +1,9 @@
+[[checks]]
+program = "cargo"
+args = ["build"]
+expect = "Finished"
+
+[[checks]]
+program = "python3"
+args = ["confere.py"]
+expect = "lista certa"

@@ -56,6 +56,11 @@ pub struct RunLimits<'a> {
 pub trait Tool {
     fn definition(&self) -> &ToolDefinition;
 
+    /// Falso se quem a oferece parou de vez: o modelo deixa de vê-la.
+    fn is_available(&self) -> bool {
+        true
+    }
+
     /// Valida os argumentos e diz tudo que a ação vai tocar. Não tem efeito
     /// nenhum: roda antes da autorização.
     fn effects(&self, arguments: &str) -> Result<Vec<Effect>, ToolError>;

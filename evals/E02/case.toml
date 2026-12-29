@@ -1,0 +1,4 @@
+[[checks]]
+program = "cargo"
+args = ["test"]
+expect = "test media_e_aprovacao ... ok"

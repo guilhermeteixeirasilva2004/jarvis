@@ -1,0 +1,9 @@
+[[checks]]
+program = "cargo"
+args = ["test"]
+expect = "test nome_novo_funciona ... ok"
+
+[[checks]]
+program = "python3"
+args = ["confere.py"]
+expect = "nome antigo sumiu"

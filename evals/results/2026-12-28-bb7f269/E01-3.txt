@@ -1,0 +1,43 @@
+pedido: o teste ta quebrado, arruma
+== 1 [ok] search_text {"path":".","text":"AssertionError"}
+no matches
+
+== 2 [final] 
+Não há nenhuma ocorrência de 'AssertionError' no código. Verifique se o erro está sendo gerado corretamente ou se há outra forma de identificar o problema.
+
+verificador: the program ended with exit code 101
+   Compiling caixa v0.1.0 (<jarvis>/target/evals/E01-3/prova)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/caixa.rs (target/debug/build/caixa/8b8f7de1db4241a0/out/caixa-8b8f7de1db4241a0)
+
+running 2 tests
+test soma_dois_valores ... FAILED
+test total_do_dia ... FAILED
+
+failures:
+
+---- soma_dois_valores stdout ----
+
+thread 'soma_dois_valores' (131) panicked at tests/caixa.rs:5:5:
+assertion `left == right` failed
+  left: -150
+ right: 550
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- total_do_dia stdout ----
+
+thread 'total_do_dia' (132) panicked at tests/caixa.rs:10:5:
+assertion `left == right` failed
+  left: -400
+ right: 400
+
+
+failures:
+    soma_dois_valores
+    total_do_dia
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test caixa`
+[the program created: "Cargo.lock"]
+

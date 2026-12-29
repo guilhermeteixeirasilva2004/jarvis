@@ -1,0 +1,1 @@
+faz uma lista de tarefas no terminal que salva em arquivo, com os comandos add, list e done

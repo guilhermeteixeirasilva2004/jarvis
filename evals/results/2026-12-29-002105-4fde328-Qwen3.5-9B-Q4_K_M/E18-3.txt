@@ -1,0 +1,37 @@
+pedido: onde é calculado o frete e qual a regra?
+== 1 [ok] read_file {"path":"src/entrega.rs"}
+//! Envio dos pedidos.
+
+const BASE: u64 = 1_290;
+const POR_QUILO: u64 = 350;
+const GRATIS_A_PARTIR_DE: u64 = 25_000;
+
+/// Valor do envio, em centavos. Quilo incompleto conta como inteiro.
+pub fn custo(gramas: u64, compra: u64) -> u64 {
+    if compra >= GRATIS_A_PARTIR_DE {
+        return 0;
+    }
+    BASE + gramas.div_ceil(1_000) * POR_QUILO
+}
+
+/// Dias úteis até chegar.
+pub fn prazo(mesma_cidade: bool) -> u32 {
+    if mesma_cidade { 2 } else { 7 }
+}
+
+== 2 [ok] read_file {"path":"src/lib.rs"}
+//! Loja: do carrinho até a entrega.
+
+pub mod carrinho;
+pub mod entrega;
+pub mod estoque;
+pub mod pagamento;
+
+== 3 [error] run_command {"args":["test"],"program":"cargo"}
+unavailable: the computer is low on memory: a command needs 1024 MB and only 0 MB can be used now. Do not retry; ask the user to close programs
+
+== 4 [final] 
+O frete é calculado no arquivo `src/entrega.rs` na função `custo`. A regra é: se o valor da compra for igual ou superior a 25.000 centavos, o frete é grátis. Caso contrário, o valor é a soma de uma taxa base de 1.290 centavos mais 350 centavos por quilo (onde quilo incompleto conta como inteiro).
+
+verificador: the computer is low on memory: a command needs 1024 MB and only 0 MB can be used now. Do not retry; ask the user to close programs
+

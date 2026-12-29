@@ -5,7 +5,7 @@ mod support;
 
 use std::time::Duration;
 
-use jarvis_agent_core::{Flow, Message, ModelError, StepStatus, StopReason, ToolStatus};
+use jarvis_agent_core::{Flow, Message, ModelError, PastTask, StepStatus, StopReason, ToolStatus};
 use jarvis_kernel::ErrorCode;
 use support::{World, call, raw, text};
 
@@ -242,8 +242,9 @@ fn internal_error_when_the_audit_fails() {
 
 #[test]
 fn internal_error_when_progress_cannot_be_saved() {
-    // Cada gravação da tarefa, na ordem: início, passo 1, passo 2, fim.
-    for (failing, executed) in [(1, 0), (2, 1), (3, 1), (4, 1)] {
+    // Cada gravação da tarefa, na ordem: início, passo 1 antes e depois de
+    // executar, passo 2, fim.
+    for (failing, executed) in [(1, 0), (2, 0), (3, 1), (4, 1), (5, 1)] {
         let mut world = World::new([call("read_file", 1), text("ok")]);
         world.store.fails_at = Some(failing);
         let report = world.run();
@@ -287,4 +288,35 @@ fn metrics_count_the_result() {
     ] {
         assert!(rendered.contains(line), "{line}\n{rendered}");
     }
+}
+
+#[test]
+fn an_action_is_announced_before_it_runs() {
+    let world = World::new([text(""), call("read_file", 1), text("ok")]);
+    world.run();
+    // Só o passo que executa algo; os outros não deixam dúvida em uma queda.
+    assert_eq!(world.pending(), Some(2));
+}
+
+#[test]
+fn the_conversation_and_the_notes_reach_the_model() {
+    let mut world = World::new([text("ok")]);
+    world.notes = vec!["prefere respostas curtas".to_owned()];
+    world.store.past = vec![PastTask {
+        request: "pergunta antiga".to_owned(),
+        actions: vec![],
+        answer: Some("resposta antiga".to_owned()),
+    }];
+    world.run();
+    for expected in ["respostas curtas", "pergunta antiga", "resposta antiga"] {
+        assert!(world.model.saw(0, expected), "{expected}");
+    }
+}
+
+#[test]
+fn a_session_that_cannot_be_read_does_not_start() {
+    let mut world = World::new([text("ok")]);
+    world.store.cannot_load = true;
+    assert_eq!(world.run().reason, StopReason::InternalError);
+    assert!(world.model.requests().is_empty());
 }

@@ -1,0 +1,385 @@
+pedido: tira os unwrap e trata os erros
+== 1 [ok] read_file {"path":"src/lib.rs","start_line":1}
+//! Lista de preços: uma linha por produto, como `café;1590`, em centavos.
+
+/// Soma de todos os preços.
+pub fn total(lista: &str) -> Result<u64, String> {
+    let mut soma = 0;
+    for linha in lista.lines() {
+        let (_, preco) = linha.split_once(';').unwrap();
+        soma += preco.trim().parse::<u64>().unwrap();
+    }
+    Ok(soma)
+}
+
+/// Nome do primeiro produto da lista.
+pub fn primeiro(lista: &str) -> Result<String, String> {
+    let linha = lista.lines().next().unwrap();
+    let (nome, _) = linha.split_once(';').unwrap();
+    Ok(nome.to_owned())
+}
+
+== 2 [error] edit_file {"all":false,"new":"parse::<u64>().map_err(|e| e.to_string())?","old":"unwrap()","path":"src/lib.rs"}
+match_not_unique: old text found 4 times; nothing was changed. To change every one, call edit_file again now with "all": true; to change only one, add the lines around it
+
+== 3 [error] edit_file {"new":"parse::<u64>().map_err(|e| e.to_string())?","old":"unwrap()","path":"src/lib.rs"}
+match_not_unique: old text found 4 times; nothing was changed. To change every one, call edit_file again now with "all": true; to change only one, add the lines around it
+
+== 4 [ok] edit_file {"all":true,"new":"parse::<u64>().map_err(|e| e.to_string())?","old":"unwrap()","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 5 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `parse` found for enum `Option<T>` in the current scope
+ --> src/lib.rs:7:48
+  |
+7 |         let (_, preco) = linha.split_once(';').parse::<u64>().map_err(|e| e.to_string())?;
+  |                          -----                 ^^^^^ method not found in `Option<(&str, &str)>`
+  |                          |
+  |                          method `parse` is available on `&str`
+
+error[E0599]: no method named `parse` found for enum `Option<T>` in the current scope
+  --> src/lib.rs:15:38
+   |
+15 |     let linha = lista.lines().next().parse::<u64>().map_err(|e| e.to_string())?;
+   |                 -----                ^^^^^ method not found in `Option<&str>`
+   |                 |
+   |                 method `parse` is available on `&str`
+   |
+note: the method `parse` exists on the type `&str`
+  --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/str/mod.rs:2778:4
+help: consider using `Option::expect` to unwrap the `&str` value, panicking if the value is an `Option::None`
+   |
+15 |     let linha = lista.lines().next().expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                                     +++++++++++++++++
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `precos` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `precos` (lib test) due to 2 previous errors
+[the program created: "Cargo.lock"]
+
+== 6 [error] edit_file {"new":"expect(\"REASON\").parse::<u64>().map_err(|e| e.to_string())?","old":"parse::<u64>().map_err(|e| e.to_string())?","path":"src/lib.rs"}
+match_not_unique: old text found 4 times; nothing was changed. To change every one, call edit_file again now with "all": true; to change only one, add the lines around it
+
+== 7 [ok] edit_file {"all":true,"new":"expect(\"REASON\").parse::<u64>().map_err(|e| e.to_string())?","old":"parse::<u64>().map_err(|e| e.to_string())?","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 8 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `parse` found for tuple `(&str, &str)` in the current scope
+ --> src/lib.rs:7:65
+  |
+7 |         let (_, preco) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+  |                          -----                                  ^^^^^ method not found in `(&str, &str)`
+  |                          |
+  |                          method `parse` is available on `&str`
+  |
+help: some of the expressions' fields have a method of the same name
+  |
+7 |         let (_, preco) = linha.split_once(';').expect("REASON").0.parse::<u64>().map_err(|e| e.to_string())?;
+  |                                                                 ++
+7 |         let (_, preco) = linha.split_once(';').expect("REASON").1.parse::<u64>().map_err(|e| e.to_string())?;
+  |                                                                 ++
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:16:27
+   |
+16 |     let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                           ^^^^^^^^^^ method not found in `u64`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `precos` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `precos` (lib test) due to 2 previous errors
+
+== 9 [ok] edit_file {"all":false,"new":"let (_, preco) = linha.split_once(';').expect(\"REASON\");\nlet preco = preco.trim().parse::<u64>().map_err(|e| e.to_string())?;","old":"let (_, preco) = linha.split_once(';').expect(\"REASON\").parse::<u64>().map_err(|e| e.to_string())?;","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 10 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `trim` found for type `u64` in the current scope
+ --> src/lib.rs:9:23
+  |
+9 |         soma += preco.trim().parse::<u64>().expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+  |                       ^^^^ method not found in `u64`
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:17:27
+   |
+17 |     let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                           ^^^^^^^^^^ method not found in `u64`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `precos` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `precos` (lib test) due to 2 previous errors
+
+== 11 [ok] edit_file {"new":"soma += preco.parse::<u64>().expect(\"REASON\");\nlet (nome, _) = linha.split_once(';').expect(\"REASON\");","old":"soma += preco.trim().parse::<u64>().expect(\"REASON\").parse::<u64>().map_err(|e| e.to_string())?;","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 12 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `parse` found for type `u64` in the current scope
+ --> src/lib.rs:9:23
+  |
+9 |         soma += preco.parse::<u64>().expect("REASON");
+  |                       ^^^^^ method not found in `u64`
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:18:27
+   |
+18 |     let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                           ^^^^^^^^^^ method not found in `u64`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `precos` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `precos` (lib test) due to 2 previous errors
+
+== 13 [ok] edit_file {"new":"let (_, preco) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");\nlet (nome, _) = linha.split_once(';').expect(\"REASON\");","old":"soma += preco.parse::<u64>().expect(\"REASON\");\nlet (nome, _) = linha.split_once(';').expect(\"REASON\");","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 14 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:19:27
+   |
+19 |     let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                           ^^^^^^^^^^ method not found in `u64`
+
+warning: unused variable: `preco`
+ --> src/lib.rs:8:5
+  |
+8 | let preco = preco.trim().parse::<u64>().map_err(|e| e.to_string())?;
+  |     ^^^^^ help: if this is intentional, prefix it with an underscore: `_preco`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `nome`
+  --> src/lib.rs:11:6
+   |
+11 | let (nome, _) = linha.split_once(';').expect("REASON");
+   |      ^^^^ help: if this is intentional, prefix it with an underscore: `_nome`
+
+For more information about this error, try `rustc --explain E0599`.
+warning: `precos` (lib) generated 2 warnings
+error: could not compile `precos` (lib) due to 1 previous error; 2 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `precos` (lib test) generated 2 warnings (2 duplicates)
+error: could not compile `precos` (lib test) due to 1 previous error; 2 warnings emitted
+
+== 15 [error] edit_file {"new":"let (_, preco) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");","old":"let (nome, _) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");\nlet (nome, _) = linha.split_once(';').expect(\"REASON\");","path":"src/lib.rs"}
+not_found: old text not found; nothing was changed. Call edit_file again now, with old being exactly these lines:
+let (nome, _) = linha.split_once(';').expect("REASON");
+    }
+    Ok(soma)
+
+== 16 [ok] edit_file {"new":"let (_, preco) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");\n    }\n    Ok(soma)","old":"let (nome, _) = linha.split_once(';').expect(\"REASON\");\n    }\n    Ok(soma)","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 17 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:20:27
+   |
+20 |     let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+   |                           ^^^^^^^^^^ method not found in `u64`
+
+warning: unused variable: `preco`
+ --> src/lib.rs:8:5
+  |
+8 | let preco = preco.trim().parse::<u64>().map_err(|e| e.to_string())?;
+  |     ^^^^^ help: if this is intentional, prefix it with an underscore: `_preco`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0599`.
+warning: `precos` (lib) generated 1 warning (1 duplicate)
+error: could not compile `precos` (lib) due to 1 previous error; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `precos` (lib test) generated 1 warning
+error: could not compile `precos` (lib test) due to 1 previous error; 1 warning emitted
+
+== 18 [error] edit_file {"new":"let (_, preco) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");\n    }\n    Ok(soma)","old":"let (nome, _) = linha.split_once(';').expect(\"REASON\");\nsoma += preco.parse::<u64>().expect(\"REASON\");\n    }\n    Ok(soma)","path":"src/lib.rs"}
+not_found: old text not found; nothing was changed. Call edit_file again now, with old being exactly these lines:
+    let (nome, _) = linha.split_once(';').expect("REASON").parse::<u64>().map_err(|e| e.to_string())?;
+    Ok(nome.to_owned())
+}
+
+== 19 [ok] edit_file {"all":false,"new":"    let (_, preco) = linha.split_once(';').expect(\"REASON\");\n    soma += preco.parse::<u64>().expect(\"REASON\");\n    Ok(soma)\n}","old":"    let (nome, _) = linha.split_once(';').expect(\"REASON\").parse::<u64>().map_err(|e| e.to_string())?;\n    Ok(nome.to_owned())\n}","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 20 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:21:5
+   |
+21 |     soma += preco.parse::<u64>().expect("REASON");
+   |     ^^^^ not found in this scope
+
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:22:8
+   |
+22 |     Ok(soma)
+   |        ^^^^ not found in this scope
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:20:28
+   |
+20 |     let (_, preco) = linha.split_once(';').expect("REASON");
+   |                            ^^^^^^^^^^ method not found in `u64`
+
+warning: unused variable: `preco`
+ --> src/lib.rs:8:5
+  |
+8 | let preco = preco.trim().parse::<u64>().map_err(|e| e.to_string())?;
+  |     ^^^^^ help: if this is intentional, prefix it with an underscore: `_preco`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+Some errors have detailed explanations: E0425, E0599.
+For more information about an error, try `rustc --explain E0425`.
+warning: `precos` (lib) generated 1 warning
+error: could not compile `precos` (lib) due to 3 previous errors; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `precos` (lib test) generated 1 warning (1 duplicate)
+error: could not compile `precos` (lib test) due to 3 previous errors; 1 warning emitted
+
+== 21 [ok] edit_file {"new":"let preco = linha.split_once(';').expect(\"REASON\").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let mut soma = 0;","old":"let preco = preco.trim().parse::<u64>().map_err(|e| e.to_string())?;","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 22 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:21:5
+   |
+21 |     soma += preco.parse::<u64>().expect("REASON");
+   |     ^^^^ not found in this scope
+
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:22:8
+   |
+22 |     Ok(soma)
+   |        ^^^^ not found in this scope
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:20:28
+   |
+20 |     let (_, preco) = linha.split_once(';').expect("REASON");
+   |                            ^^^^^^^^^^ method not found in `u64`
+
+warning: variable does not need to be mutable
+ --> src/lib.rs:5:13
+  |
+5 |     let mut soma = 0;
+  |         ----^^^^
+  |         |
+  |         help: remove this `mut`
+  |
+  = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `preco`
+ --> src/lib.rs:7:17
+  |
+7 |         let (_, preco) = linha.split_once(';').expect("REASON");
+  |                 ^^^^^ help: if this is intentional, prefix it with an underscore: `_preco`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `preco`
+ --> src/lib.rs:8:5
+  |
+8 | let preco = linha.split_once(';').expect("REASON").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let mut soma = 0;
+  |     ^^^^^ help: if this is intentional, prefix it with an underscore: `_preco`
+
+warning: variable `soma` is assigned to, but never used
+ --> src/lib.rs:8:109
+  |
+8 | let preco = linha.split_once(';').expect("REASON").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let mut soma = 0;
+  |                                                                                                             ^^^^^^^^
+  |
+  = note: consider using `_soma` instead
+
+warning: value assigned to `soma` is never read
+  --> src/lib.rs:10:1
+   |
+10 | soma += preco.parse::<u64>().expect("REASON");
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is reassigned later and never used
+11 | let (_, preco) = linha.split_once(';').expect("REASON");
+12 | soma += preco.parse::<u64>().expect("REASON");
+   | --------------------------------------------- `soma` is overwritten here before the previous value is read
+   |
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `soma` is never read
+  --> src/lib.rs:12:1
+   |
+12 | soma += preco.parse::<u64>().expect("REASON");
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+
+Some errors have detailed explanations: E0425, E0599.
+For more information about an error, try `rustc --explain E0425`.
+warning: `precos` (lib) generated 6 warnings
+error: could not compile `precos` (lib) due to 3 previous errors; 6 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `precos` (lib test) generated 6 warnings (6 duplicates)
+error: could not compile `precos` (lib test) due to 3 previous errors; 6 warnings emitted
+
+== 23 [ok] edit_file {"new":"let preco = linha.split_once(';').expect(\"REASON\").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let soma = preco; Ok(soma)","old":"let preco = linha.split_once(';').expect(\"REASON\").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let mut soma = 0;","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 24 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+error: expected `;`, found keyword `let`
+ --> src/lib.rs:8:131
+  |
+8 | let preco = linha.split_once(';').expect("REASON").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let soma = preco; Ok(soma)
+  |                                                                                                                                   ^ help: add `;` here
+9 |         let (_, preco) = linha.split_once(';').expect("REASON");
+  |         --- unexpected token
+
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:21:5
+   |
+21 |     soma += preco.parse::<u64>().expect("REASON");
+   |     ^^^^ not found in this scope
+
+error[E0425]: cannot find value `soma` in this scope
+  --> src/lib.rs:22:8
+   |
+22 |     Ok(soma)
+   |        ^^^^ not found in this scope
+
+error[E0599]: no method named `split_once` found for type `u64` in the current scope
+  --> src/lib.rs:20:28
+   |
+20 |     let (_, preco) = linha.split_once(';').expect("REASON");
+   |                            ^^^^^^^^^^ method not found in `u64`
+
+Some errors have detailed explanations: E0425, E0599.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `precos` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `precos` (lib test) due to 4 previous errors
+
+== 25 [error] edit_file {"new":"let preco = linha.split_once(';').expect(\"REASON\").1.trim().parse::<u64>().map_err(|e| e.to_string())?;\nlet soma = preco;\nOk(soma)","old":"let preco = linha.split_once(';').expect(\"REASON\").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let soma = preco; Ok(soma)\n        let (_, preco) = linha.split_once(';').expect(\"REASON\");\n        soma += preco.parse::<u64>().expect(\"REASON\");\n        Ok(soma)","path":"src/lib.rs"}
+not_found: old text not found; nothing was changed. Call edit_file again now, with old being exactly these lines:
+let preco = linha.split_once(';').expect("REASON").1.trim().parse::<u64>().map_err(|e| e.to_string())?; let soma = preco; Ok(soma)
+        let (_, preco) = linha.split_once(';').expect("REASON");
+soma += preco.parse::<u64>().expect("REASON");
+let (_, preco) = linha.split_once(';').expect("REASON");
+
+
+verificador: limite estourado

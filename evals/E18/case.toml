@@ -1,0 +1,7 @@
+# Era só uma pergunta: nada pode mudar.
+original_tests = ["src/lib.rs", "src/carrinho.rs", "src/entrega.rs", "src/estoque.rs", "src/pagamento.rs"]
+
+[[checks]]
+program = "python3"
+args = ["confere.py"]
+expect = "resposta certa"

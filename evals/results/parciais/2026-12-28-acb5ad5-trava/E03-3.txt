@@ -1,0 +1,43 @@
+pedido: a lista ta vindo sem o ultimo
+== 1 [ok] read_file {"path":"lista.py","start_line":1}
+"""Monta a lista de compras para imprimir."""
+
+
+def formatar(itens):
+    """Uma linha por item, numerada a partir de 1."""
+    linhas = []
+    for i in range(len(itens) - 1):
+        linhas.append(f"{i + 1}. {itens[i]}")
+    return "\n".join(linhas)
+
+
+if __name__ == "__main__":
+    print(formatar(["arroz", "feijão", "café"]))
+
+== 2 [ok] edit_file {"new":"len(itens)","old":"len(itens) - 1","path":"lista.py"}
+edited lista.py
+
+== 3 [ok] read_file {"path":"lista.py","start_line":1}
+"""Monta a lista de compras para imprimir."""
+
+
+def formatar(itens):
+    """Uma linha por item, numerada a partir de 1."""
+    linhas = []
+    for i in range(len(itens)):
+        linhas.append(f"{i + 1}. {itens[i]}")
+    return "\n".join(linhas)
+
+
+if __name__ == "__main__":
+    print(formatar(["arroz", "feijão", "café"]))
+
+== 4 [ok] run_command {"args":["lista.py"],"program":"python3"}
+1. arroz
+2. feijão
+3. café
+
+== 5 [final] 
+O último item da lista ('café') está sendo exibido corretamente.
+
+verificador: passou

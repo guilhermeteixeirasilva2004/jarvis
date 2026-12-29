@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/agent/adapters", "crates/agent/core", "crates/app", "crates/kernel", "crates/policy/adapters", "crates/policy/core", "crates/telemetry", "crates/tools/adapters", "crates/tools/core", "xtask"]
+members = ["crates/agent/adapters", "crates/agent/core", "crates/app", "crates/kernel", "crates/memory/adapters", "crates/memory/core", "crates/policy/adapters", "crates/policy/core", "crates/telemetry", "crates/tools/adapters", "crates/tools/core", "xtask"]
 
 [workspace.package]
 version = "0.0.1"
@@ -13,6 +13,8 @@ publish = false
 jarvis-agent-adapters = { path = "crates/agent/adapters" }
 jarvis-agent-core = { path = "crates/agent/core" }
 jarvis-kernel = { path = "crates/kernel" }
+jarvis-memory-adapters = { path = "crates/memory/adapters" }
+jarvis-memory-core = { path = "crates/memory/core" }
 jarvis-policy-adapters = { path = "crates/policy/adapters" }
 jarvis-policy-core = { path = "crates/policy/core" }
 jarvis-telemetry = { path = "crates/telemetry" }
@@ -20,12 +22,15 @@ jarvis-tools-adapters = { path = "crates/tools/adapters" }
 jarvis-tools-core = { path = "crates/tools/core" }
 cap-std = "4"
 ignore = { version = "0.4", default-features = false }
+landlock = "0.4"
 metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+seccompiler = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
+signal-hook = "0.4"
 thiserror = "2"
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 tracing = "0.1"

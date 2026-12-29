@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use jarvis_agent_core::{
     Agent, CallLimits, CancelToken, ContextBudget, Limits, ModelError, ModelGateway, ModelOutput,
-    ModelReply, ModelRequest, Ports, Randomness, SessionStore, StepRecord, StopReason, StoreError,
-    TaskRecord, Usage,
+    ModelReply, ModelRequest, PastTask, Ports, Randomness, SessionStore, StepRecord, StopReason,
+    StoreError, TaskInput, TaskRecord, Usage,
 };
 use jarvis_app::config::Config;
 use jarvis_app::paths::Paths;
@@ -31,6 +31,8 @@ pub struct World {
     /// A auditoria falha entre a autorização e o resultado.
     pub breaks_while_running: bool,
     pub real_commands: bool,
+    /// Servidores externos, como ficam no `config.toml`.
+    pub servers: String,
 }
 
 struct FakeCommand<'a>(&'a World, ToolDefinition);
@@ -74,6 +76,14 @@ impl ModelGateway for World {
 }
 
 impl SessionStore for World {
+    fn load(&self, _: SessionId) -> Result<Vec<PastTask>, StoreError> {
+        Ok(vec![])
+    }
+
+    fn begin(&self, _: &StepRecord) -> Result<(), StoreError> {
+        Ok(())
+    }
+
     fn start_task(&self, _: &TaskRecord) -> Result<(), StoreError> {
         Ok(())
     }
@@ -123,6 +133,7 @@ impl World {
             counter: Cell::new(0),
             breaks_while_running: false,
             real_commands: false,
+            servers: String::new(),
         }
     }
 
@@ -133,12 +144,14 @@ impl World {
 
     pub fn open_as_project(&self, directory: &str) -> std::io::Result<Project> {
         let config = Config::parse(&format!(
-            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
-            "a".repeat(64)
+            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n{}",
+            "a".repeat(64),
+            self.servers
         ))
         .unwrap();
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap();
-        let paths = Paths::new(self.base.join("casa"), runtime.into());
+        let mut paths = Paths::new(self.base.join("casa"), runtime.into());
+        paths.launcher = env!("CARGO_BIN_EXE_jarvisd").into();
         Project::open(&self.base.join(directory), &paths, &config)
     }
 
@@ -181,7 +194,15 @@ impl World {
         };
         let session = SessionId::from_parts(Timestamp::from_millis(1), [1; 10]);
         agent
-            .run(session, "pedido", &CancelToken::default())
+            .run(
+                TaskInput {
+                    session,
+                    request: "pedido",
+                    project: "",
+                    notes: &[],
+                },
+                &CancelToken::default(),
+            )
             .unwrap()
             .reason
     }

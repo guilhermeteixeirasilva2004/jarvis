@@ -1,0 +1,149 @@
+Escreva em Rust uma fila circular genérica de tamanho fixo, com inserir, retirar e testes.
+---
+Repita este código inteiro trocando i64 por i32:
+pub fn soma_0(a: i64, b: i64) -> i64 {
+    a + b + 0
+}
+
+pub fn soma_1(a: i64, b: i64) -> i64 {
+    a + b + 1
+}
+
+pub fn soma_2(a: i64, b: i64) -> i64 {
+    a + b + 2
+}
+
+pub fn soma_3(a: i64, b: i64) -> i64 {
+    a + b + 3
+}
+
+pub fn soma_4(a: i64, b: i64) -> i64 {
+    a + b + 4
+}
+
+pub fn soma_5(a: i64, b: i64) -> i64 {
+    a + b + 5
+}
+
+pub fn soma_6(a: i64, b: i64) -> i64 {
+    a + b + 6
+}
+
+pub fn soma_7(a: i64, b: i64) -> i64 {
+    a + b + 7
+}
+
+pub fn soma_8(a: i64, b: i64) -> i64 {
+    a + b + 8
+}
+
+pub fn soma_9(a: i64, b: i64) -> i64 {
+    a + b + 9
+}
+
+pub fn soma_10(a: i64, b: i64) -> i64 {
+    a + b + 10
+}
+
+pub fn soma_11(a: i64, b: i64) -> i64 {
+    a + b + 11
+}
+
+---
+Explique em português como funciona o borrow checker do Rust, para quem vem do Python.
+---
+Responda só com um objeto JSON, neste formato: {"tool":"edit_file","arguments":{"path":texto,"old":texto,"new":texto}}
+Em `old` vai um trecho exato do arquivo e em `new` o que entra no lugar.
+Arquivo crates/app/src/interrupts.rs:
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use jarvis_agent_core::CancelToken;
+use signal_hook::consts::SIGINT;
+use signal_hook::iterator::Signals;
+
+/// Como o shell informa um programa encerrado por Ctrl+C.
+const INTERRUPTED: i32 = 130;
+
+/// O que cada Ctrl+C quer dizer: o primeiro cancela a tarefa, e o seguinte, ou
+/// um sem tarefa, sai da conversa.
+#[derive(Debug, Clone, Default)]
+pub struct Interrupts(Arc<Mutex<State>>);
+
+#[derive(Debug, Default)]
+struct State {
+    task: Option<CancelToken>,
+    leaving: bool,
+}
+
+impl Interrupts {
+    /// Passa a receber o Ctrl+C deste processo, que deixa de encerrá-lo.
+    pub fn listen() -> io::Result<Self> {
+        let interrupts = Self::default();
+        let mut signals = Signals::new([SIGINT])?;
+        let pressed = interrupts.clone();
+        thread::Builder::new()
+            .name("interrupts".to_owned())
+            .spawn(move || {
+                for _ in signals.forever() {
+                    if pressed.press() {
+                        std::process::exit(INTERRUPTED);
+                    }
+                }
+            })?;
+        Ok(interrupts)
+    }
+
+    /// Um Ctrl+C. `true` se a tarefa não para nem assim, e resta encerrar o
+    /// processo à força.
+    pub fn press(&self) -> bool {
+        let mut state = self.state();
+        match &state.task {
+            Some(task) if !task.is_cancelled() => {
+                task.cancel();
+                false
+            }
+            Some(_) if state.leaving => true,
+            _ => {
+                state.leaving = true;
+                false
+            }
+        }
+    }
+
+    /// Cancela a tarefa, se houver uma, sem sair.
+    pub(crate) fn cancel_task(&self) {
+        if let Some(task) = &self.state().task {
+            task.cancel();
+        }
+    }
+
+    /// Cancela a tarefa e encerra.
+    pub(crate) fn leave(&self) {
+        self.cancel_task();
+        self.state().leaving = true;
+    }
+
+    pub(crate) fn begin_task(&self) -> CancelToken {
+        let task = CancelToken::default();
+        self.state().task = Some(task.clone());
+        task
+    }
+
+    pub(crate) fn end_task(&self) {
+        self.state().task = None;
+    }
+
+    #[must_use]
+    pub fn is_leaving(&self) -> bool {
+        self.state().leaving
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+
+Pedido: na função `press`, registre com tracing::info! quando a tarefa for cancelada. Troque a função inteira.

@@ -1,0 +1,16 @@
+
+62 tokens lidos em 0 s; o ajudante vê os últimos 62
+  9B sozinho: 28.3 tokens/s
+    a cada 100 tokens: 28 28 28 29 29 29 27 27 27 29 29 29
+  bloco 3 a 10, em fila, dúvida 0.60: 49.2 tokens/s (1.74x); 291 rodadas, 910 de 1184 aceitos (77%), 0 adiantados úteis
+    a cada 100 tokens: 41 37 45 54 59 53 55 55 54 62 51 40
+  bloco 3 a 10, em fila, dúvida 0.60: 49.4 tokens/s (1.75x); 291 rodadas, 910 de 1184 aceitos (77%), 0 adiantados úteis
+    a cada 100 tokens: 41 38 45 54 59 53 56 55 54 62 51 41
+
+34 tokens lidos em 0 s; o ajudante vê os últimos 34
+  9B sozinho: 29.0 tokens/s
+    a cada 100 tokens: 29 29 29 29 29 29 29 29 29 29 29 29
+  bloco 3 a 10, em fila, dúvida 0.60: 35.5 tokens/s (1.23x); 538 rodadas, 662 de 1077 aceitos (61%), 0 adiantados úteis
+    a cada 100 tokens: 34 37 40 38 43 36 35 37 34 35 31 31
+  bloco 3 a 10, em fila, dúvida 0.60: 35.4 tokens/s (1.22x); 538 rodadas, 662 de 1077 aceitos (61%), 0 adiantados úteis
+    a cada 100 tokens: 34 37 40 38 43 36 35 36 34 35 30 31

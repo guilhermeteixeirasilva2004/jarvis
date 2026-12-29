@@ -1,0 +1,4 @@
+[[checks]]
+program = "go"
+args = ["test", "-race", "-v", "-run", "TestOculto"]
+expect = "--- PASS: TestOculto"

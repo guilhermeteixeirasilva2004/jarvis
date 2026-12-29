@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use jarvis_agent_adapters::CheckError;
+use jarvis_agent_adapters::{CheckError, Live};
 use jarvis_agent_core::{CancelToken, ModelError, ModelOutput, ProposedAction};
 use support::{Client, FakeServer, Reply, answer, bad_request, props, unavailable};
 
@@ -116,18 +116,43 @@ fn a_silent_server_costs_at_most_the_time_left() {
 #[test]
 fn check_compares_model_and_window() {
     let server = FakeServer::start([
-        props("/m/certo.gguf", 32_768),
+        props("/m/certo.gguf", 65_536),
+        props("/m/certo.gguf", 16_384),
         props("/m/outro.gguf", 32_768),
-        props("/m/certo.gguf", 4_096),
+        props("/m/certo.gguf", 16_383),
         Reply::Close,
     ]);
-    let client = Client::new(&server);
+    let mut client = Client::new(&server);
     let expected = Path::new("/m/certo.gguf");
-    assert!(client.server.check(expected).is_ok());
+    assert_eq!(client.server.check(expected).unwrap(), 32_768);
+    // Com pouca VRAM, o servidor abre com menos, e o Jarvis se adapta.
+    assert_eq!(client.server.check(expected).unwrap(), 16_384);
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::WrongModel { .. })));
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::SmallWindow { .. })));
     let result = client.server.check(expected);
     assert!(matches!(result, Err(CheckError::Offline(..))));
+}
+
+#[test]
+fn the_reply_can_be_watched_and_each_attempt_starts_over() {
+    let server = FakeServer::start([Reply::Close, answer(r#"{"answer":"olá"}"#)]);
+    let (client, events) = Client::watched(&server);
+    assert_eq!(
+        client.ask().unwrap().output,
+        ModelOutput::Text("olá".to_owned())
+    );
+    assert_eq!(
+        *events.borrow(),
+        [
+            Live::Started,
+            Live::Started,
+            Live::Answer("olá".to_owned()),
+            Live::Finished {
+                reading: None,
+                writing: None
+            },
+        ]
+    );
 }

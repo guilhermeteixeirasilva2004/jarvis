@@ -4,14 +4,14 @@ use std::time::Duration;
 use jarvis_kernel::{ActionId, Effect, ManualClock, Timestamp, ToolName};
 use jarvis_policy_core::{
     ActionView, Answer, ApprovalPrompt, ApprovalRequest, AuditError, AuditEvent, AuditLog, Policy,
-    Rules, Verdict,
+    Rules, Undo, Verdict,
 };
 
 pub struct World {
     clock: ManualClock,
     answer: Answer,
     asked: Cell<usize>,
-    questions: RefCell<Vec<(String, bool)>>,
+    questions: RefCell<Vec<(String, Undo)>>,
     events: RefCell<Vec<String>>,
     writes: Cell<usize>,
     pub audit_fails: bool,
@@ -23,7 +23,7 @@ impl ApprovalPrompt for World {
         self.asked.set(self.asked.get() + 1);
         self.questions
             .borrow_mut()
-            .push((request.effects.join("; "), request.only_reads));
+            .push((request.effects.join("; "), request.undo));
         self.clock.advance(Duration::from_secs(9));
         self.answer
     }
@@ -70,6 +70,7 @@ impl World {
         let rules = Rules {
             workspace: "/home/u/p".to_owned(),
             home: "/home/u".to_owned(),
+            server_tools: std::collections::BTreeMap::new(),
             allowed_programs: vec!["cargo".to_owned(), "git".to_owned()],
         };
         Policy::new(rules, self, self, &self.clock)
@@ -100,7 +101,7 @@ impl World {
         Self::ask(&self.policy(), &effect).1
     }
 
-    pub fn questions(&self) -> Vec<(String, bool)> {
+    pub fn questions(&self) -> Vec<(String, Undo)> {
         self.questions.borrow().clone()
     }
 

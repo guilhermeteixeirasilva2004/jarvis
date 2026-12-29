@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use jarvis_kernel::{Risk, ToolName};
+use jarvis_kernel::{Effect, Risk, ToolName};
 
 /// A ação real, nunca a explicação do modelo sobre ela.
 #[derive(Debug, Clone, Copy)]
@@ -10,8 +10,42 @@ pub struct ApprovalRequest<'a> {
     pub arguments: &'a str,
     /// O que será tocado, com caminhos absolutos. Já pronto para o terminal.
     pub effects: &'a [String],
-    /// Falso se algum efeito altera algo ou executa um programa.
-    pub only_reads: bool,
+    pub undo: Undo,
+}
+
+/// O que dá para fazer depois, se a resposta tiver sido um engano.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Undo {
+    /// A ação só lê.
+    NotNeeded,
+    DeleteNote,
+    /// Os arquivos do projeto voltam; o que saiu dele, não.
+    RestoreFiles,
+    Impossible,
+}
+
+impl Undo {
+    pub(crate) fn of(effects: &[Effect]) -> Self {
+        if effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::ReadPath(_)))
+        {
+            Self::NotNeeded
+        } else if effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::SaveNote(_)))
+        {
+            Self::DeleteNote
+        } else if effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::RunProgram { .. }))
+            || effects.contains(&Effect::ChangeTests)
+        {
+            Self::RestoreFiles
+        } else {
+            Self::Impossible
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

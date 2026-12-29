@@ -18,7 +18,7 @@ mod support {
     use super::*;
 
     pub fn fresh_home(test: &str) -> PathBuf {
-        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("jarvisd_{test}"));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();
         home
@@ -108,7 +108,8 @@ fn writes_a_json_log_and_a_metric() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(messages.len(), 3);
+    assert_eq!(messages.len(), 4);
+    assert!(messages.contains(&"database migrated".to_owned()));
     assert!(messages.contains(&"model server ready".to_owned()));
     assert!(messages.contains(&"jarvisd started".to_owned()));
     assert!(messages.contains(&"jarvisd stopped".to_owned()));
@@ -184,4 +185,129 @@ fn refuses_to_start_with_a_changed_audit() {
     let head = home.join(".local/share/jarvis/audit/head");
     fs::write(head, format!("1 {}\n", "0".repeat(64))).unwrap();
     assert!(stderr(&jarvisd(&home)).contains("auditoria foi alterada"));
+}
+
+#[test]
+fn warns_about_an_action_cut_by_a_crash_only_once() {
+    let home = ready_home("crash");
+    serve_props(&home);
+    assert!(jarvisd(&home).status.success());
+    let database = home.join(".local/share/jarvis/jarvis.db");
+    rusqlite::Connection::open(database)
+        .unwrap()
+        .execute_batch(
+            r#"INSERT INTO agent_sessions VALUES ('s', '/p', '2999-01-01T00:00:00.000Z');
+            INSERT INTO agent_tasks VALUES
+              ('t', 's', 'arruma', 'm', 'v1', NULL, '2999-01-01T00:00:00.000Z', NULL);
+            INSERT INTO agent_steps VALUES
+              ('t', 1, 'a', 'run_command', '{"program":"cargo"}', 'unknown', '', NULL, 0, 0, 0);"#,
+        )
+        .unwrap();
+    let warnings = |home: &Path| {
+        let output = jarvisd(home);
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let warning = warnings(&home);
+    assert!(warning.contains("arruma") && warning.contains(r#"run_command {"program":"cargo"}"#));
+    assert_eq!(warnings(&home), "");
+}
+
+#[test]
+fn starting_deletes_only_what_has_expired() {
+    let home = ready_home("expired");
+    serve_props(&home);
+    assert!(jarvisd(&home).status.success());
+    let data = home.join(".local/share/jarvis");
+    let database = rusqlite::Connection::open(data.join("jarvis.db")).unwrap();
+    database
+        .execute_batch(
+            "INSERT INTO agent_sessions VALUES ('s', '/p', '2001-01-01T00:00:00.000Z');
+            INSERT INTO agent_tasks VALUES
+              ('velha', 's', 'p', 'm', 'v1', 'completed', '2001-01-01T00:00:00.000Z',
+               '2001-01-01T00:00:00.000Z'),
+              ('nova', 's', 'p', 'm', 'v1', 'completed', '2999-01-01T00:00:00.000Z',
+               '2999-01-01T00:00:00.000Z');",
+        )
+        .unwrap();
+    let files = ["artifacts/velho", "snapshots/velho", "artifacts/novo"].map(|f| data.join(f));
+    for path in &files {
+        fs::write(path, "x").unwrap();
+    }
+    for old in &files[..2] {
+        let file = fs::File::open(old).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
+    assert!(jarvisd(&home).status.success());
+    let left: String = database
+        .query_row("SELECT group_concat(id) FROM agent_tasks", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(left, "nova");
+    assert_eq!(files.map(|path| path.exists()), [false, false, true]);
+}
+
+#[test]
+fn talking_needs_a_terminal() {
+    let home = ready_home("no_terminal");
+    let output = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+        .arg("conversar")
+        .env_clear()
+        .env("HOME", &home)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(stderr(&output).contains("terminal"));
+}
+
+#[test]
+fn undoing_shows_the_changes_and_waits_for_a_yes() {
+    let home = fresh_home("undo");
+    let project = home.join("projeto");
+    fs::create_dir_all(&project).unwrap();
+    let undo = |answer: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+            .arg("desfazer")
+            .current_dir(&project)
+            .env_clear()
+            .env("HOME", &home)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Sem pergunta, ele pode sair antes de ler.
+        let _ = child.stdin.take().unwrap().write_all(answer.as_bytes());
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert!(undo("s\n").contains("Nada para desfazer"));
+
+    fs::write(project.join("novo"), "x").unwrap();
+    let records = home.join(".local/share/jarvis/snapshots/records");
+    fs::create_dir_all(&records).unwrap();
+    // printf 'x' | sha256sum
+    let hash = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
+    let mode = fs::metadata(project.join("novo"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    let record = serde_json::json!({
+        "project": project, "title": "python3 -c x", "content": {"changes": [{
+            "path": "novo", "before": null, "after": {"file": {"hash": hash, "mode": mode}}
+        }]}
+    });
+    fs::write(records.join("a.json"), record.to_string()).unwrap();
+    for refused in ["n\n", "\n", ""] {
+        assert!(undo(refused).contains("Nada foi mudado"), "{refused:?}");
+        assert!(project.join("novo").exists());
+    }
+    let shown = undo("s\n");
+    assert!(
+        shown.contains("python3 -c x") && shown.contains("apaga: novo"),
+        "{shown}"
+    );
+    assert!(!project.join("novo").exists());
 }

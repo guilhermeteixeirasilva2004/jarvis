@@ -4,10 +4,16 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
     pub home: PathBuf,
+    /// Sessões, passos e notas.
+    pub database: PathBuf,
     pub audit: PathBuf,
     pub snapshots: PathBuf,
     pub artifacts: PathBuf,
     pub cache: PathBuf,
+    /// O que o usuário aceitou de cada ferramenta externa.
+    pub server_pins: PathBuf,
+    /// O próprio Jarvis, que o sandbox executa para se restringir.
+    pub launcher: PathBuf,
     pub config_file: PathBuf,
     pub models: PathBuf,
     pub state: PathBuf,
@@ -20,10 +26,14 @@ impl Paths {
     pub fn new(home: PathBuf, runtime: PathBuf) -> Self {
         let data = home.join(".local/share/jarvis");
         Self {
+            database: data.join("jarvis.db"),
             audit: data.join("audit"),
             snapshots: data.join("snapshots"),
             artifacts: data.join("artifacts"),
             cache: data.join("cache"),
+            server_pins: data.join("mcp.json"),
+            // Vale mesmo se o arquivo já foi trocado por uma compilação nova.
+            launcher: "/proc/self/exe".into(),
             models: data.join("models"),
             config_file: home.join(".config/jarvis/config.toml"),
             state: home.join(".local/state/jarvis"),
