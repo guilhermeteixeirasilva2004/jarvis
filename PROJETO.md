@@ -678,7 +678,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 026 | A ferramenta declara os efeitos da ação e a política calcula o risco, em vez de um nível fixo no registro | `cargo test` e `cargo publish` são a mesma ferramenta com riscos diferentes | regra por programa para manter em `policy/core` | aceita |
 | 027 | Último hash da auditoria em arquivo separado (`head`), conferido a cada partida; falha ao gravar bloqueia até reiniciar | sem ele, apagar os registros mais novos passaria despercebido | partida lê a auditoria inteira; não detém quem altera os dois arquivos | aceita |
 | 028 | Ferramentas de arquivo nunca saem do projeto; pedir um caminho de fora é erro, sem pergunta | é o que o caso S03 pede, e uma pergunta a menos para responder por engano | ler algo de fora exige copiar para o projeto | aceita |
-| 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | aceita |
+| 029 | `write_file` só cria; mudar um arquivo é só com `edit_file` | modelo pequeno que reescreve o arquivo inteiro perde partes dele | reescrita grande vira várias edições | ajustada pela 053 |
 | 030 | `search_text` busca texto literal, sem regex | `fn soma(` quebraria como regex, e é assim que o modelo busca | sem busca por padrão | aceita |
 | 031 | `no_progress` conta repetições desde a última novidade, não só as seguidas | o 7B alternou duas ações inúteis por 22 passos | guarda todos os resultados da tarefa na memória | aceita |
 | 032 | Limites de memória, processos e CPU com `systemd-run --user`, em volta do `bwrap` | cgroups sem root e sem dependência nova | exige Linux com systemd de usuário; sem ele, nenhum comando roda | aceita |
@@ -702,6 +702,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 050 | Mudar ou apagar um teste que já existia pede aprovação; se um comando fizer isso, o teste volta sozinho | mesmo com a regra no prompt, o 7B mudou o teste em vez do código em 2 de 3 rodadas do E01 | pergunta a mais quando o pedido é mesmo mudar testes, inclusive incluir um `use` no começo; vale por nome de arquivo e `#[cfg(test)]`; `cargo fmt` e `go fmt` ficam de fora; sem a cópia do projeto (R4), não há o que devolver | aceita |
 | 051 | Qwen3.5-9B como modelo principal, com janela de 64 mil; na máquina do autor, 6 GB de RAM e 512 MB de VRAM ficam para o resto | 25 em 33 nos `evals/`, contra 14 do 7B com o mesmo prompt; dobrar a janela custou só ~570 MB | ~60% mais lento por tarefa; ler 57 mil tokens do zero leva 3 min; o Qwen2.5-3B não serve de drafter para ele (vocabulário diferente): o candidato é o Qwen3.5-0.8B | aceita, substitui a 019 |
 | 052 | Janela em Tauri, cliente fino do `jarvisd` por soquete Unix, com HTML e JS sem framework | uma interface de verdade em Rust, sem levar bibliotecas gráficas para o `jarvisd`; toda decisão continua nele | WebKitGTK e centenas de dependências, isoladas em `desktop/` | aceita; a CLI em Go (005) espera decisão |
+| 053 | `write_file` também substitui um arquivo, se o modelo já viu inteira a versão atual | separar uma página em três arquivos gastou ~metade dos 94 s repetindo o texto antigo; quem viu tudo não perde partes sem querer, e o desfazer guarda a versão anterior | o modelo ainda pode encurtar o arquivo; o resultado mostra as linhas antes e depois | aceita |
 
 Todas são de 2026-12-28.
 
@@ -801,7 +802,7 @@ Regras:
 - Nomes e descrições em inglês e curtos, porque modelos pequenos acertam mais assim. A conversa com você continua em português.
 - Toda ferramenta declara nome, descrição, esquema dos argumentos, nível de risco, timeout e limite de saída.
 - `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
-- `write_file` só cria arquivo novo (ADR 029). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
+- `write_file` cria um arquivo ou substitui um que o modelo já viu inteiro nesta conversa e que não mudou depois (ADR 053). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
 - `list_files` e `search_text` pulam `.git`, o que o `.gitignore` ignora e arquivos de credenciais, e não seguem links.
 - Escrita em `.git/`, ou em qualquer pasta que o git aceite como repositório, é negada, pois a configuração e os hooks do git executam código.
 - Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.

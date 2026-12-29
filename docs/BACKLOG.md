@@ -196,6 +196,14 @@ De 10 para 13 em 24: o E11 passou de 0 para 3 em 3. `edit_file` agora preenche a
 
 Só E01, E02 e E03, 3 rodadas cada: 8 em 9 (E01 com 2 em 3). Nas 3 rodadas do E01 o modelo tentou mudar o teste e foi barrado (ADR 050); em 2, leu o código e o consertou. Na outra, adivinhou o código sem ler e repetiu uma edição com `old` igual a `new` até parar.
 
+### Primeiro uso da janela (2026-12-28)
+
+O Guilherme pediu uma calculadora em HTML e depois "separe em 3 arquivos um JS, CSS e HTML". Funcionou, mas levou 94 s: `write_file` recusou o arquivo existente, e `edit_file` precisou repetir o texto antigo inteiro.
+
+- Com a ADR 053, o mesmo pedido levou 44 e 43 s em duas rodadas do `evals`, 5 passos cada, com os três arquivos certos.
+- E01, E02, E03, E05 e E07 passaram nas 11 rodadas feitas. E11 passou em 2 de 5, sem usar `write_file`; antes tinha dado 1 de 3 e 3 de 3 com o mesmo prompt. Nas duas falhas com registro, sobrou "Cliente" em um comentário. E08 falhou, como antes, e E04 estourou o limite. As 20 tarefas completas ainda não foram repetidas.
+- A tratar depois da alpha: ele disse que verificou sem verificar, e no primeiro pedido só anunciou o que faria.
+
 ### 7B ou 9B (2026-12-28)
 
 11 casos, 3 rodadas, prompt v3, janela de 32 mil, 9B sem raciocínio (`--reasoning off`).

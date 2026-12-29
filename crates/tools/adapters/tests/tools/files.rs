@@ -310,6 +310,100 @@ fn creates_only_new_files() {
 }
 
 #[test]
+fn replaces_only_a_file_it_has_seen_whole() {
+    let project = Project::new("overwrite");
+    let write = |path: &str, content: &str| {
+        project.call("write_file", &json!({"path": path, "content": content}))
+    };
+    let read = |arguments: serde_json::Value| project.text("read_file", &arguments);
+    let refused = |path: &str| {
+        let (code, message) = write(path, "novo\n").unwrap_err();
+        assert_eq!(code, ErrorCode::InvalidArguments);
+        assert!(message.contains("already exists"), "{message}");
+    };
+    let file = project.root().join("src/lib.rs");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+
+    refused("src/lib.rs");
+    read(json!({"path": "src/lib.rs", "start_line": 2}));
+    refused("src/lib.rs");
+    read(json!({"path": "src/lib.rs"}));
+    project.write("src/lib.rs", "outra pessoa mudou\n");
+    refused("src/lib.rs");
+    assert_eq!(project.content("src/lib.rs"), "outra pessoa mudou\n");
+
+    read(json!({"path": "src/lib.rs"}));
+    let text = write("src/lib.rs", "um\ndois\n").unwrap().text;
+    assert_eq!(text, "replaced src/lib.rs: it had 1 lines, now it has 2\n");
+    assert_eq!(project.content("src/lib.rs"), "um\ndois\n");
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    // Repetir igual não é progresso.
+    assert!(write("src/lib.rs", "um\ndois\n").is_err());
+
+    // O que ele mesmo escreveu ou editou, ele conhece.
+    let edit = json!({"path": "src/lib.rs", "old": "dois", "new": "três"});
+    project.text("edit_file", &edit);
+    write("src/lib.rs", "quatro\n").unwrap();
+    write("novo.txt", "a\n").unwrap();
+    write("novo.txt", "b\n").unwrap();
+    assert_eq!(project.content("novo.txt"), "b\n");
+
+    // Editar um pedaço não mostra o resto.
+    project.write("b.txt", "um\ndois\n");
+    project.text(
+        "edit_file",
+        &json!({"path": "b.txt", "old": "um", "new": "1"}),
+    );
+    refused("b.txt");
+}
+
+#[test]
+fn a_file_cut_by_the_limit_was_not_seen_whole() {
+    let limits = FileLimits {
+        max_output_bytes: 20,
+        ..FileLimits::default()
+    };
+    let project = Project::with_limits("overwrite_cut", limits);
+    project.write("longo.txt", "linha\n".repeat(10));
+    project.text("read_file", &json!({"path": "longo.txt"}));
+    let write = json!({"path": "longo.txt", "content": "x\n"});
+    assert_eq!(
+        project.code("write_file", &write),
+        ErrorCode::InvalidArguments
+    );
+}
+
+#[test]
+fn replacing_keeps_the_protections_of_an_edit() {
+    let project = Project::new("overwrite_guard");
+    let read = |path: &str| project.text("read_file", &json!({"path": path}));
+    let write = |path: &str, content: &str| {
+        project.text("write_file", &json!({"path": path, "content": content}));
+        project.declared()
+    };
+    let target = |path: &str| Effect::WritePath(path.to_owned());
+    // Apagar um teste pede permissão, mesmo por um link de nome inocente.
+    project.write("tests/a.rs", "assert_eq!(soma(), 5);\r\n");
+    project.link("../tests/a.rs", "src/x.txt");
+    read("src/x.txt");
+    let kept = "assert_eq!(soma(), 5);\nnovo();\n";
+    assert_eq!(write("src/x.txt", kept), [target("tests/a.rs")]);
+    assert_eq!(project.content("tests/a.rs"), kept.replace('\n', "\r\n"));
+    assert_eq!(
+        write("src/x.txt", "nada\n"),
+        [target("tests/a.rs"), Effect::ChangeTests]
+    );
+
+    read("src/lib.rs");
+    write("src/lib.rs", "vazio\n");
+    let history = project.history();
+    let action = history.last_action(project.workspace()).unwrap().unwrap();
+    history.undo(project.workspace(), action).unwrap();
+    assert!(project.content("src/lib.rs").contains("a - b"));
+}
+
+#[test]
 fn edits_keep_the_mode_and_the_previous_version() {
     let project = Project::new("edit");
     let file = project.root().join("src/lib.rs");

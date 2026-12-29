@@ -8,7 +8,7 @@ use jarvis_kernel::{Effect, Risk, ToolNameError};
 use jarvis_policy_core::{Rules, mentions_secret};
 use jarvis_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxError, SandboxSettings,
-    SystemMemory, TestLock, Workspace,
+    Seen, SystemMemory, TestLock, Workspace,
 };
 use jarvis_tools_core::Tool;
 
@@ -43,6 +43,7 @@ impl Project {
                 ..FileLimits::default()
             },
             tests: TestLock::default(),
+            seen: Seen::default(),
         };
         let rules = Rules {
             workspace: files.workspace.root().to_owned(),

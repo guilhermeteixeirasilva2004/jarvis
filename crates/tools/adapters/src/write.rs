@@ -80,6 +80,7 @@ impl FileTools {
             tracing::warn!(%error, "the new file is not in the history");
         }
         self.tests.created(path, content);
+        self.seen.whole(path, content);
         let mut text = format!("created {path} with {} lines\n", content.lines().count());
         if let Some((module, parent)) = self.undeclared_module(path) {
             text.push_str(&format!(
@@ -134,6 +135,61 @@ impl FileTools {
         wanted: &EditArguments,
         accepted: bool,
     ) -> Result<ToolOutput, ToolError> {
+        let (current, permissions) = self.changeable(path)?;
+        let (edited, exact) = replaced(path, &current, wanted)?;
+        if let Some(problem) = brackets::problem(path, &current, &edited, &wanted.old) {
+            return Err(refuse(ErrorCode::InvalidArguments, problem));
+        }
+        self.store(action, path, (&current, &edited), permissions, accepted)?;
+        if self.seen.knows(path, &current) {
+            self.seen.whole(path, &edited);
+        }
+        Ok(done(if exact {
+            format!("edited {path}\n")
+        } else {
+            format!("edited {path}; the old text matched only without counting spaces\n")
+        }))
+    }
+
+    /// Só quem viu a versão atual inteira pode substituí-la.
+    pub(crate) fn check_seen(&self, path: &str) -> Result<(), ToolError> {
+        let known = self.seen.has(path)
+            && self
+                .workspace
+                .read_text(path, self.limits.max_file_bytes)
+                .is_ok_and(|current| self.seen.knows(path, &current));
+        if known { Ok(()) } else { Err(exists()) }
+    }
+
+    pub(crate) fn overwrite(
+        &self,
+        action: ActionId,
+        path: &str,
+        content: &str,
+        accepted: bool,
+    ) -> Result<ToolOutput, ToolError> {
+        let (current, permissions) = self.changeable(path)?;
+        if !self.seen.knows(path, &current) {
+            return Err(exists());
+        }
+        let content = same_breaks(&current, content);
+        if content == current {
+            return Err(refuse(
+                ErrorCode::InvalidArguments,
+                "the file already has exactly this content; do not repeat this write",
+            ));
+        }
+        self.store(action, path, (&current, &content), permissions, accepted)?;
+        self.seen.whole(path, &content);
+        Ok(done(format!(
+            "replaced {path}: it had {} lines, now it has {}\n",
+            current.lines().count(),
+            content.lines().count()
+        )))
+    }
+
+    /// O conteúdo atual de um arquivo que se pode mudar.
+    fn changeable(&self, path: &str) -> Result<(String, Permissions), ToolError> {
         self.workspace.refuse_repository(Path::new(path))?;
         let current = self.workspace.read_text(path, self.limits.max_file_bytes)?;
         let permissions = self
@@ -149,18 +205,25 @@ impl FileTools {
                 "this file is read-only",
             ));
         }
-        let (edited, exact) = replaced(path, &current, wanted)?;
-        self.check_size(&edited)?;
-        if let Some(problem) = brackets::problem(path, &current, &edited, &wanted.old) {
-            return Err(refuse(ErrorCode::InvalidArguments, problem));
-        }
-        if !accepted && self.tests.is_broken(path, &current, &edited) {
+        Ok((current, permissions))
+    }
+
+    /// Guarda a versão anterior e grava a nova.
+    fn store(
+        &self,
+        action: ActionId,
+        path: &str,
+        (current, edited): (&str, &str),
+        permissions: Permissions,
+        accepted: bool,
+    ) -> Result<(), ToolError> {
+        self.check_size(edited)?;
+        if !accepted && self.tests.is_broken(path, current, edited) {
             return Err(refuse(
                 ErrorCode::Unavailable,
                 "the file changed while the action was being authorized; try again",
             ));
         }
-
         self.history
             .before_edit(
                 action,
@@ -176,18 +239,18 @@ impl FileTools {
                     "the previous version could not be saved, so nothing was changed",
                 )
             })?;
-        self.replace(action, path, &edited, permissions)
+        self.replace(action, path, edited, permissions)
             .map_err(|error| io_error(&error))?;
-        self.tests.edited(path, &current, &edited, accepted);
-        Ok(done(if exact {
-            format!("edited {path}\n")
-        } else {
-            format!("edited {path}; the old text matched only without counting spaces\n")
-        }))
+        self.tests.edited(path, current, edited, accepted);
+        Ok(())
     }
 
     /// Um erro aqui não importa: a edição vai falhar igual, e dizer por quê.
-    pub(crate) fn changes_tests(&self, path: &str, wanted: &EditArguments) -> bool {
+    pub(crate) fn changes_tests(
+        &self,
+        path: &str,
+        change: impl FnOnce(&str) -> Result<String, ToolError>,
+    ) -> bool {
         // Só abre, antes da autorização, o que pode ser teste.
         if !test_lock::may_have_tests(path) || (self.workspace.is_secret)(path) {
             return false;
@@ -195,7 +258,7 @@ impl FileTools {
         self.workspace
             .read_text(path, self.limits.max_file_bytes)
             .and_then(|current| {
-                let (edited, _) = replaced(path, &current, wanted)?;
+                let edited = change(&current)?;
                 Ok(self.tests.is_broken(path, &current, &edited))
             })
             .unwrap_or(false)
@@ -224,8 +287,17 @@ impl FileTools {
     }
 }
 
+/// O modelo escreve `\n` mesmo quando o arquivo usa `\r\n`.
+pub(crate) fn same_breaks(current: &str, content: &str) -> String {
+    if current.contains("\r\n") && !content.contains('\r') {
+        content.replace('\n', "\r\n")
+    } else {
+        content.to_owned()
+    }
+}
+
 /// O arquivo depois da edição, e se `old` foi achado exatamente igual.
-fn replaced(
+pub(crate) fn replaced(
     path: &str,
     current: &str,
     wanted: &EditArguments,

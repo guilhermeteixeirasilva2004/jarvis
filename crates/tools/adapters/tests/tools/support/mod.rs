@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
 use jarvis_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, TestLock,
+    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen, TestLock,
     Workspace,
 };
 use jarvis_tools_core::{
@@ -76,6 +76,7 @@ impl Project {
             history: Rc::new(History::open(&base.join("copias")).unwrap()),
             limits,
             tests: TestLock::default(),
+            seen: Seen::default(),
         };
         Self {
             base,

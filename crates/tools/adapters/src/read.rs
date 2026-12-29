@@ -133,6 +133,9 @@ impl FileTools {
                 artifact: None,
             });
         }
+        if start_line == 1 && lines.shown == total {
+            self.seen.whole(path, &text);
+        }
         let next = start_line + lines.shown;
         lines.omitted = (total + 1).saturating_sub(next);
         Ok(lines.finish(&format!("; continue with start_line {next}")))
