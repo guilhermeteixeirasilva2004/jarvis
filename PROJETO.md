@@ -213,6 +213,23 @@ O gargalo é a conferência, não o 3B. O alvo do algoritmo é baixá-la de ~500
 1. **Bloco dinâmico.** Começa com 3 a 4 palpites e cresce conforme a aceitação; encolhe quando há recusa. Efeito esperado de aquecimento: sem desvio acentuado de assunto, o modelo menor passa a acertar quase tudo.
 2. **Paralelo.** Enquanto o alvo confere um bloco, o drafter já escreve o seguinte. A rodada custa só o mais lento dos dois. Uma recusa descarta também o bloco adiantado.
 
+**Desenho com dois servidores, proposta do Guilherme (2026-12-28, ainda não medido).** Um servidor só com o 4B, inteiro na GPU, e outro só com o 9B, dividido entre GPU e RAM. O algoritmo fica fora dos dois.
+
+1. Os dois leem o pedido ao mesmo tempo. O 9B termina depois e dá o primeiro token.
+2. O 4B continua a partir dele e envia blocos de 3 tokens, que crescem até 10.
+3. O 9B responde só quantos tokens do bloco aceitou, de 0 ao tamanho do bloco.
+4. Vale até o primeiro erro. Se o 6 está errado, o 7 e o 8 caem junto, mesmo que pareçam certos: foram escritos em cima do 6 errado.
+
+Ajustes propostos sobre esse desenho:
+
+- O número aceito sai da comparação feita pelo código, não de um token escrito pelo 9B. Numa só passada, ele já dá a sua escolha para cada posição. A mesma passada traz o token certo no lugar do errado, ou um a mais se tudo foi aceito.
+- O 4B não espera o primeiro token do 9B: arrisca o começo enquanto o 9B ainda lê.
+- O 4B escreve o bloco seguinte durante a conferência, apostando também no token a mais.
+- Os tokens descartados viram palpite grátis: depois de corrigir o 6, o 7 e o 8 antigos podem ser conferidos de novo, sem o 4B reescrever.
+- O 4B para o bloco antes do limite quando está em dúvida.
+
+A API do `llama-server` b13758 não confere tokens vindos de fora (só dá probabilidades do que ela mesma gerou), então o 9B precisa do `jarvis-infer`. O estado recorrente do Qwen3.5 volta atrás com `n_rs_seq`, ainda experimental na biblioteca.
+
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 
 | Aceitação | Código | JSON | Texto | Assuntos misturados |
