@@ -73,7 +73,7 @@ impl Workspace {
         &self.root
     }
 
-    fn relative<'a>(&self, path: &'a str) -> Result<&'a Path, ToolError> {
+    pub(crate) fn relative<'a>(&self, path: &'a str) -> Result<&'a Path, ToolError> {
         if path.starts_with('~') {
             return Err(outside());
         }

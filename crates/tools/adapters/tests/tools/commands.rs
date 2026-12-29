@@ -274,10 +274,13 @@ fn long_output_is_cut_and_saved() {
 #[test]
 fn what_the_sandbox_cannot_offer_is_refused_before_asking() {
     let project = Project::with_commands("cmd_refused", LONG);
-    let push = json!({"program": "git", "args": ["push"]});
-    let (code, message) = project.call("run_command", &push).unwrap_err();
-    assert_eq!(code, ErrorCode::Unavailable);
-    assert!(message.contains("cargo fetch"));
+    // Cada recusa diz o próximo passo.
+    for (program, argument, next) in [("cargo", "update", "cargo fetch"), ("git", "push", "git_")] {
+        let command = json!({"program": program, "args": [argument]});
+        let (code, message) = project.call("run_command", &command).unwrap_err();
+        assert_eq!(code, ErrorCode::Unavailable);
+        assert!(message.contains(next), "{message}");
+    }
     assert!(project.declared().is_empty());
     for arguments in [
         json!({"program": "ls"}),

@@ -26,7 +26,7 @@ O núcleo transforma em ação interna:
 | `tool` | nome registrado | modelo, validado |
 | `arguments` | objeto conforme o esquema | modelo, validado |
 | `arguments_hash` | SHA-256 do JSON canônico | núcleo |
-| `effects` | caminhos lidos e escritos, programa e argumentos | ferramenta, a partir dos argumentos |
+| `effects` | caminhos lidos e escritos, programa e argumentos, branch, commit montado ou envio | ferramenta, a partir dos argumentos |
 | `risk` | R0 a R5 | política, a partir dos efeitos |
 
 ## 2. Definição de ferramenta
@@ -94,7 +94,7 @@ O núcleo transforma em ação interna:
 
 Respostas à pergunta: **sim** (só esta ação), **não** (volta `denied_by_user`), **parar** (encerra a tarefa com `denied`). Sem resposta em 5 minutos conta como não.
 
-O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapados, caminho ou programa real e se dá para desfazer.
+O pedido de aprovação mostra: ferramenta, nível, argumentos completos escapados, caminho ou programa real e se dá para desfazer. Em um commit, também o branch, o autor, a mensagem e cada arquivo; a janela abre as linhas que mudam.
 
 ## 6. Motivos de encerramento
 

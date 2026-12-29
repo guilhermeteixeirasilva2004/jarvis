@@ -11,6 +11,8 @@
   --on-accent: light-dark(#ffffff, #06201c);
   --warn: light-dark(#8f4700, #ffb45e);
   --warn-bg: light-dark(#fff0da, #33240f);
+  --plus: light-dark(#176b34, #7ed491);
+  --minus: light-dark(#b3261e, #ff9d94);
   --bad: light-dark(#ab2323, #ff9187);
   --added: light-dark(#d3f0dc, #0f3a2c);
   --removed: light-dark(#fbdedb, #43211f);
@@ -133,6 +135,15 @@ pre:empty { display: none; }
 .permission h2, dialog h2 { font-size: 17px; margin: 0 0 4px; }
 .permission p { margin: 4px 0; }
 .permission ul { margin: 8px 0; padding-left: 20px; overflow-wrap: anywhere; }
+.file { margin: 6px 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); overflow: hidden; }
+.file summary { padding: 6px 11px; cursor: pointer; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, monospace; }
+.file pre { margin: 0; padding: 7px 0; max-height: 42vh; overflow: auto; border-top: 1px solid var(--line); font: 12.5px/1.5 ui-monospace, monospace; }
+.file pre span { display: block; width: max-content; min-width: 100%; padding: 0 11px; white-space: pre; }
+.plus { color: var(--plus); }
+.minus { color: var(--minus); }
+.file pre .plus { background: color-mix(in srgb, var(--plus) 13%, transparent); }
+.file pre .minus { background: color-mix(in srgb, var(--minus) 13%, transparent); }
+.file .where { color: var(--soft); }
 .permission.closed { background: transparent; border-color: var(--line); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 

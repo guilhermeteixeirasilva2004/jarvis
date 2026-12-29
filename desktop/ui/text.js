@@ -123,3 +123,9 @@ export function ago(date, now) {
   const days = Math.floor(minutes / 1440);
   return days === 1 ? "ontem" : `há ${days} dias`;
 }
+
+/** As linhas de um diff, cada uma com o que ela é: entra, sai, título ou igual. */
+export function diffLines(diff) {
+  const kinds = { "+": "plus", "-": "minus", "@": "where" };
+  return diff.replace(/\n$/, "").split("\n").map((line) => [kinds[line[0]] ?? "same", line]);
+}

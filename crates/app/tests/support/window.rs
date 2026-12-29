@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -113,6 +114,8 @@ pub fn with_window(test: &str, replies: &[&'static str], window: impl FnOnce(&Pa
     let mut paths = Paths::new(base.join("casa"), runtime.clone());
     fs::create_dir_all(&paths.home).unwrap();
     paths.launcher = env!("CARGO_BIN_EXE_nexusd").into();
+    // O sandbox fala com o systemd do usuário; o soquete fica à parte.
+    paths.runtime = std::env::var("XDG_RUNTIME_DIR").unwrap().into();
     let config = Config::parse(&format!(
         "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
         "a".repeat(64)
@@ -161,4 +164,16 @@ pub fn with_window(test: &str, replies: &[&'static str], window: impl FnOnce(&Pa
     });
     assert!(!socket.exists(), "o soquete some no fim");
     fs::remove_dir_all(runtime).unwrap();
+}
+
+/// O git do usuário, preparando o projeto.
+pub fn git(project: &Path, args: &[&str]) -> String {
+    let output = Command::new("/usr/bin/git")
+        .args(args)
+        .current_dir(project)
+        .env_clear()
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }

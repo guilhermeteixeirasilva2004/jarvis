@@ -12,10 +12,12 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use support::window::{HANG, Window, with_window};
+use support::window::{HANG, Window, git, with_window};
 
 const EDIT: &str = r#"{"tool":"edit_file","arguments":{"path":"a.txt","old":"um","new":"dois"}}"#;
 const REMEMBER: &str = r#"{"tool":"remember","arguments":{"text":"a porta é 4317"}}"#;
+const BRANCH: &str = r#"{"tool":"git_branch","arguments":{"name":"feat/a"}}"#;
+const COMMIT: &str = r#"{"tool":"git_commit","arguments":{"message":"feat: a","paths":["a.txt"]}}"#;
 
 #[test]
 fn a_change_is_shown_and_can_be_undone() {
@@ -68,6 +70,50 @@ fn only_the_answer_to_this_question_counts() {
         window.send(&json!({"type": "decide", "id": second, "answer": "yes"}));
         assert_eq!(window.until("step")["status"], "ok");
         window.until("finished");
+    });
+}
+
+#[test]
+fn a_commit_is_shown_file_by_file_and_waits_for_a_yes() {
+    let replies = [COMMIT, BRANCH, COMMIT, COMMIT];
+    with_window("commit", &replies, |socket, project| {
+        git(project, &["init", "--quiet", "--initial-branch=main"]);
+        git(project, &["config", "user.name", "Ana"]);
+        git(project, &["config", "user.email", "ana@teste"]);
+        git(
+            project,
+            &["commit", "--quiet", "--allow-empty", "-m", "inicio"],
+        );
+        let mut window = Window::open(socket, project);
+        window.send(&json!({"type": "ask", "text": "grava"}));
+        // Na `main` nem pergunta.
+        let refused = window.until("step");
+        assert_eq!(refused["status"], "error");
+        assert!(refused["detail"].as_str().unwrap().contains("git_branch"));
+
+        for (answer, status) in [("yes", "ok"), ("no", "denied"), ("yes", "ok")] {
+            let question = window.until("permission");
+            assert_eq!(question["risk"], "R3");
+            if question["tool"] == "git_commit" {
+                assert_eq!(question["files"][0]["path"], "a.txt");
+                assert_eq!(question["files"][0]["added"], 1);
+                assert!(
+                    question["files"][0]["diff"]
+                        .as_str()
+                        .unwrap()
+                        .contains("+um")
+                );
+                let effect = question["effects"][0].as_str().unwrap();
+                assert!(effect.contains("feat/a") && effect.contains("Ana <ana@teste>"));
+            }
+            window.send(&json!({"type": "decide", "id": question["id"], "answer": answer}));
+            assert_eq!(window.until("step")["status"], status);
+        }
+        window.until("finished");
+        assert_eq!(
+            git(project, &["log", "-1", "--format=%s %D"]),
+            "feat: a HEAD -> feat/a"
+        );
     });
 }
 

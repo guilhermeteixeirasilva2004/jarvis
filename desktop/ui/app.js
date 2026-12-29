@@ -1,4 +1,4 @@
-import { ago, blocks, duration, highlight, inline, languageOf, partialField } from "./text.js";
+import { ago, blocks, diffLines, duration, highlight, inline, languageOf, partialField } from "./text.js";
 
 // A tela só mostra e responde. Todo texto entra por `textContent`: o que vem do
 // modelo, de arquivos e de programas nunca vira HTML.
@@ -288,6 +288,18 @@ function startTool() {
 
 let question = null;
 
+/** Um arquivo do commit, com as linhas que saem e as que entram. */
+function changedFile(file, open) {
+  const box = element("details", "file");
+  box.open = open;
+  const title = element("summary", "", file.path);
+  title.append(element("span", "plus", ` +${file.added}`), element("span", "minus", ` −${file.removed}`));
+  const lines = element("pre");
+  for (const [kind, text] of diffLines(file.diff)) lines.append(element("span", kind, `${text}\n`));
+  box.append(title, lines);
+  return box;
+}
+
 function askPermission(event) {
   const box = element("section", "permission");
   box.setAttribute("role", "alertdialog");
@@ -295,6 +307,8 @@ function askPermission(event) {
   box.append(element("h2", "", "O Nexus pede permissão"), element("p", "", `Nível ${event.risk}: ${event.why}.`));
   const effects = element("ul");
   for (const effect of event.effects) effects.append(element("li", "", effect));
+  const files = element("div", "files");
+  for (const file of event.files) files.append(changedFile(file, event.files.length === 1));
   const details = element("details", "step");
   details.append(element("summary", "", `Ação exata (${event.tool})`), element("pre", "", event.arguments));
   const buttons = element("div", "buttons");
@@ -316,7 +330,7 @@ function askPermission(event) {
     // Enter não pode aprovar sem querer.
     buttons.children[1].focus();
   }, ANSWER_DELAY);
-  box.append(effects, details, element("p", "note", event.undo), buttons);
+  box.append(effects, files, details, element("p", "note", event.undo), buttons);
   question = { id: event.id, box, buttons, chosen: null, since: performance.now() };
   mood("asking");
   add(box);

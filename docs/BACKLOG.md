@@ -283,6 +283,16 @@ Ao terminar: revisar o diff, `just check`, PR, merge e `/clear` antes da próxim
 - Versões `0.fase.correção`: a fase 1 concluída é `0.1.0`.
 - Repositório público (ADR 038). `just sec` antes de cada envio.
 
+### Prova da 0.3, git (2026-12-29)
+
+Com o 9B real, em um projeto descartável em Python, uma rodada:
+
+- **"arruma, testa e faz um commit", na `main`:** corrigiu, testou, foi recusado na `main`, criou o branch e gravou só o arquivo mudado, em 7 ações.
+- **Pedido sem falar em commit:** nenhum commit.
+- **"commita tudo", com um `.env` solto:** o `.env` ficou de fora.
+
+No primeiro uso real, "commite e pushe" em uma pasta sem git acabou em `no_progress`: `git init` era recusado sem dizer o que fazer. Daí vieram `git_init`, `git_push` e recusas com o próximo passo.
+
 ## 5. Ideias para depois
 
 Tudo que surgir no meio do caminho entra aqui, não no código.

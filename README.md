@@ -9,6 +9,8 @@ Assistente pessoal que roda inteiro no seu computador. Ele lê e altera os arqui
 - Só mexe na pasta do projeto que você abriu, e nunca lê segredos, como `.env` e `~/.ssh`.
 - Os programas que ele roda ficam isolados e sem internet. Baixar dependências é a exceção, e ele pergunta antes.
 - Ações arriscadas mostram o que vai acontecer e esperam sua resposta.
+- Faz branch e commit no git quando você pede, e mostra cada mudança antes. Na `main`, só o primeiro commit do projeto.
+- Envia um branch para o GitHub se você pedir e aprovar a lista de commits. Nunca envia a `main` nem apaga o que já está lá.
 - `nexusd desfazer` volta as últimas mudanças em arquivos.
 
 ## Instalar
@@ -77,6 +79,20 @@ just conversar ~/projeto    # ou no terminal
 ```
 
 Só um Nexus por vez. Se algo não ligar, `cargo run -p nexus-app --bin nexusd` confere o ambiente e diz o que falta.
+
+## Enviar para o GitHub
+
+O Nexus não usa a sua senha do GitHub. Crie uma chave só para ele:
+
+1. No GitHub: Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.
+2. Em Repository access, escolha só os repositórios que ele pode alterar. Em Permissions, dê Contents: Read and write, e mais nada.
+3. Copie a chave, rode a linha abaixo, cole e aperte Enter. Ela não aparece na tela:
+
+   ```sh
+   (umask 077; read -rs CHAVE && printf %s "$CHAVE" > ~/.config/nexus/github-token)
+   ```
+
+O repositório precisa já existir e ter a `main`: quem os envia pela primeira vez é você. Para tirar o acesso, apague o arquivo e a chave no GitHub.
 
 ## Ferramentas externas
 

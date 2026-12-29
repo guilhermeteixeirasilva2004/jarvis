@@ -15,6 +15,8 @@ pub struct Paths {
     /// O próprio Nexus, que o sandbox executa para se restringir.
     pub launcher: PathBuf,
     pub config_file: PathBuf,
+    /// Chave que o usuário cria no GitHub, só para o Nexus enviar branches.
+    pub github_token: PathBuf,
     pub models: PathBuf,
     /// Onde o `llama.cpp` foi descompactado.
     pub llama: PathBuf,
@@ -39,6 +41,7 @@ impl Paths {
             models: data.join("models"),
             llama: home.join(".local/opt/llama.cpp-b13758"),
             config_file: home.join(".config/nexus/config.toml"),
+            github_token: home.join(".config/nexus/github-token"),
             state: home.join(".local/state/nexus"),
             runtime,
             home,

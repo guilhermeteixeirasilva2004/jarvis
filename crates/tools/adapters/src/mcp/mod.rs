@@ -293,6 +293,7 @@ impl Server {
                     memory_mb: self.settings.memory_mb,
                     jobs: 1,
                 },
+                git: None,
             })
             .map_err(|error| error.to_string())?;
         let wire = Wire::new(child).ok_or("sem as saídas dele")?;
