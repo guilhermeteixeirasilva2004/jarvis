@@ -298,6 +298,7 @@ Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: compa
   - padrão dos últimos 2 a 4 tokens: procurar onde já apareceu na conversa e palpitar o que veio depois, sem usar o 0.8B;
   - desligar o ajudante quando erra muito; reaproveitar palpites descartados;
   - só trocar o servidor se vencer o speculative pronto em 15% já com JSON obrigatório e HTTP. Dependências pensadas, ainda não aprovadas: `tiny_http` e `cc`.
+- **Motor de inferência próprio, ideia do Guilherme para um futuro distante:** feito para poucas placas e poucos modelos, com o speculative decoding dentro dele, para não depender das atualizações do `llama.cpp`. Caminho por partes: `jarvis-infer` usando o `llama.cpp` como biblioteca; depois, trocar uma peça por vez, só quando a nova vencer na medição. Ainda dependeria do driver da placa e do CUDA 12 (ou do Vulkan)
 - Resumo de sessão em segundo plano
 - **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Jarvis decide sozinho:
   - segue o melhor até concluir; só então volta e tenta as outras opções, abrindo uma árvore;

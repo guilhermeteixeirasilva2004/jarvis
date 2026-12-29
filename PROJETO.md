@@ -80,6 +80,31 @@ Uma fase só começa quando o critério da anterior foi atingido.
 
 Só crie o módulo quando a fase dele chegar. Pastas vazias "para o futuro" são proibidas.
 
+### 4.1 Mapa das versões
+
+As fases dizem a ordem de construção; as versões, o que o Jarvis já consegue fazer sozinho. A medida é a da METR: o tamanho da tarefa, contado no tempo que uma pessoa levaria.
+
+| Versão | O que é | Fases | Tarefa que termina sozinho (meta) |
+|---|---|---|---|
+| alpha 0.1 | pilares, janela, MCP e segurança S01 a S06; publicada em 2026-12-29 | 0 e 1 | ainda não medido |
+| beta | testa o que escreve, planeja, usa git, janela completa | 2 | 10 min |
+| 1.0 Programador | confiável todo dia, em projetos reais | 2 | 30 min |
+| 2.0 Parceiro | Oficina (1.3), Autônomo com o modo ausente (1.6), voz e tela (1.9), funcionando juntos | 3 a 6 | 1 dia de trabalho |
+| 3.0 Fábrica | equipe de Jarvis que cria, mantém e melhora softwares complexos | nova | 1 mês |
+
+A 4.0 não está prevista.
+
+Uma versão inteira só sai se cumprir tudo; senão, vira 1.1, 1.2 e assim por diante:
+
+1. termina tarefas pelo menos 4 vezes maiores que as da versão anterior, com 80% de acerto. Da 1.0 em diante, a meta é a da tabela, de 16 a 20 vezes;
+2. tem uma capacidade que antes não existia;
+3. foi medida em tarefas inéditas, que não serviram para ajustar o Jarvis;
+4. passa em 100% dos casos de segurança e não piora mais de 5 pontos no que já fazia.
+
+**Papéis da 3.0:** arquiteto divide o projeto em partes com contrato; construtores fazem cada parte em cópia isolada; revisor tenta quebrar; zelador mantém os softwares prontos; bibliotecário guarda só trabalho aprovado como dataset; laboratório treina ajustes e compara com o modelo atual. O laboratório nunca altera a política, o sandbox nem as provas, e troca de modelo exige aprovação do usuário.
+
+**Máquina:** beta, 1.0 e 2.0 são planejadas para a atual, com 8 GB de VRAM. O servidor sonhado (3 Tesla P100, Xeon 2699 v4, 256 GB de RAM, 10 TB) deve vir inteiro ou em 40 a 60% daqui a 2 ou 3 anos, então nada antes da 3.0 depende dele, e a 3.0 começa com um papel por vez na placa que houver. A P100 continua útil depois de meados de 2028, quando acaba a manutenção do driver 580, o último dela: basta congelar juntos o driver, o CUDA 12, o kernel e a versão do `llama.cpp`. O custo é ficar sem correções e, talvez, sem modelos novos que exijam um `llama.cpp` mais recente.
+
 ## 5. System design
 
 ### 5.1 Processos
@@ -704,8 +729,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 052 | Janela em Tauri, cliente fino do `jarvisd` por soquete Unix, com HTML e JS sem framework | uma interface de verdade em Rust, sem levar bibliotecas gráficas para o `jarvisd`; toda decisão continua nele | WebKitGTK e centenas de dependências, isoladas em `desktop/` | aceita; a CLI em Go (005) espera decisão |
 | 053 | `write_file` também substitui um arquivo, se o modelo já viu inteira a versão atual | separar uma página em três arquivos gastou ~metade dos 94 s repetindo o texto antigo; quem viu tudo não perde partes sem querer, e o desfazer guarda a versão anterior | o modelo ainda pode encurtar o arquivo; o resultado mostra as linhas antes e depois | aceita |
 | 054 | Cliente MCP próprio, por entrada e saída padrão, no lugar do `rmcp` | bastam iniciar, listar e chamar; o `rmcp` traria o `tokio`, que o Jarvis não usa, e teve 6 versões em dezembro; tudo que chega tem limite de tamanho e de tempo | manter o cliente quando o protocolo mudar; sem HTTP nem login | aceita |
+| 055 | Versão medida pelo tamanho da tarefa que o Jarvis termina sozinho, com regra de salto (seção 4.1) | número de versão passa a significar capacidade provada, e não quantidade de novidades | exige criar e guardar tarefas inéditas a cada versão | aceita |
 
-As de 001 a 053 são de 2026-12-28; a 054, de 2026-12-29.
+As de 001 a 053 são de 2026-12-28; a 054 e a 055, de 2026-12-29.
 
 ## 13. Em aberto
 
@@ -713,7 +739,7 @@ As de 001 a 053 são de 2026-12-28; a 054, de 2026-12-29.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
    - O algoritmo próprio está descrito na 5.3.1; falta baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?
-4. Haverá voz? Se sim, ela entra como mais um adaptador de interface depois da fase 5.
+4. (Resolvido, ADR 055) Haverá voz, na 1.9, como mais um adaptador de interface.
 
 ## 14. Pilares do harness
 
