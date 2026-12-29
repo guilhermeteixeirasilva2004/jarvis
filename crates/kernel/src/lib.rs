@@ -9,7 +9,7 @@ mod tool_error;
 mod tool_name;
 
 pub use clock::{Clock, ManualClock};
-pub use effect::Effect;
+pub use effect::{CommitPlan, Effect, FileChange, is_main_branch};
 pub use id::{ActionId, IdError, SessionId, StepId, TaskId};
 pub use risk::Risk;
 pub use timestamp::{Date, Timestamp};

@@ -9,6 +9,7 @@ Assistente pessoal que roda inteiro no seu computador. Ele lê e altera os arqui
 - Só mexe na pasta do projeto que você abriu, e nunca lê segredos, como `.env` e `~/.ssh`.
 - Os programas que ele roda ficam isolados e sem internet. Baixar dependências é a exceção, e ele pergunta antes.
 - Ações arriscadas mostram o que vai acontecer e esperam sua resposta.
+- Faz branch e commit no git quando você pede, só no seu computador, nunca na `main`, e mostra cada mudança antes.
 - `nexusd desfazer` volta as últimas mudanças em arquivos.
 
 ## Instalar

@@ -27,6 +27,19 @@ const DIES_FIRST: &str = "900";
 /// Onde o Nexus aparece dentro do sandbox, só para se restringir.
 const LAUNCHER: &str = "/.nexus";
 
+/// O que, dentro do `.git`, pode mandar executar um programa ou levar a outro
+/// repositório.
+const GIT_LOCKED: &[&str] = &[
+    "config",
+    "config.worktree",
+    "hooks",
+    "info",
+    "modules",
+    "worktrees",
+    "objects/info",
+];
+const STAGE: &str = "/stage";
+
 const POLL: Duration = Duration::from_millis(10);
 /// Um programa que escreve mais do que isso é interrompido.
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
@@ -101,6 +114,18 @@ pub(crate) struct Launch<'a> {
     /// O que mais o programa pode ler, fora do projeto.
     pub(crate) extra: &'a [PathBuf],
     pub(crate) budget: CommandBudget,
+    /// Só para as ferramentas de git do próprio Nexus.
+    pub(crate) git: Option<GitAccess<'a>>,
+}
+
+/// O que o git alcança. Em todos os casos o projeto é só para ler.
+#[derive(Clone, Copy)]
+pub(crate) enum GitAccess<'a> {
+    Read,
+    /// Monta o commit nesta pasta, fora do projeto.
+    Stage(&'a Path),
+    /// Grava no `.git`, menos em [`GIT_LOCKED`].
+    Write,
 }
 
 impl Sandbox {
@@ -132,6 +157,7 @@ impl Sandbox {
                 memory_mb: sandbox.settings.memory_mb,
                 jobs: 1,
             },
+            git: None,
         };
         let finished = sandbox.run(probe, Duration::from_secs(10), &|| false)?;
         if finished.end != End::Exited(Some(0)) {
@@ -341,6 +367,22 @@ impl Sandbox {
             let path = launch.root.join(path);
             line.add([OsStr::new("--tmpfs"), path.as_os_str()]);
         }
+        match launch.git {
+            None | Some(GitAccess::Read) => {}
+            Some(GitAccess::Stage(directory)) => {
+                line.bind("--bind", directory, Path::new(STAGE));
+                visible.write.push(STAGE.into());
+            }
+            Some(GitAccess::Write) => {
+                let git = launch.root.join(".git");
+                line.bind("--bind", &git, &git);
+                for name in GIT_LOCKED {
+                    let path = git.join(name);
+                    line.bind("--ro-bind-try", &path, &path);
+                }
+                visible.write.push(git);
+            }
+        }
         visible
     }
 
@@ -385,6 +427,23 @@ impl Sandbox {
             }
         } else {
             variables.extend([("CARGO_NET_OFFLINE", "true"), ("GOPROXY", "off")]);
+        }
+        let objects = launch.root.join(".git/objects").display().to_string();
+        if let Some(access) = launch.git {
+            variables.extend([
+                ("GIT_CONFIG_NOSYSTEM", "1"),
+                ("GIT_LITERAL_PATHSPECS", "1"),
+                ("GIT_NO_LAZY_FETCH", "1"),
+                ("GIT_OPTIONAL_LOCKS", "0"),
+                ("GIT_TERMINAL_PROMPT", "0"),
+            ]);
+            if matches!(access, GitAccess::Stage(_)) {
+                variables.extend([
+                    ("GIT_INDEX_FILE", "/stage/index"),
+                    ("GIT_OBJECT_DIRECTORY", "/stage/objects"),
+                    ("GIT_ALTERNATE_OBJECT_DIRECTORIES", &objects),
+                ]);
+            }
         }
         for (name, value) in variables {
             line.add(["--setenv", name, value]);

@@ -2,12 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
 use nexus_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
 use nexus_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen,
+    Artifacts, Commands, FileLimits, FileTools, GitTools, History, Sandbox, SandboxSettings, Seen,
     ServerHost, ServerSettings, Servers, TestLock, Workspace,
 };
 use nexus_tools_core::{
@@ -24,6 +25,7 @@ pub struct Project {
     base: PathBuf,
     files: FileTools,
     commands: Option<Commands>,
+    git: Option<GitTools>,
     pub servers: Servers,
     next_id: Cell<u8>,
     effects: RefCell<Vec<Effect>>,
@@ -83,6 +85,7 @@ impl Project {
             base,
             files,
             commands: None,
+            git: None,
             servers: Servers::default(),
             next_id: Cell::new(0),
             effects: RefCell::default(),
@@ -124,6 +127,42 @@ impl Project {
         project
     }
 
+    /// Um repositório de verdade, no branch `main`, com `src/lib.rs` gravado. A
+    /// pasta pessoal é vazia.
+    pub fn with_git(test: &str) -> Self {
+        let mut project = Self::with_commands(test, Duration::from_secs(60));
+        fs::create_dir_all(project.home()).unwrap();
+        project.git = Some(GitTools {
+            sandbox: Rc::clone(&project.commands.as_ref().unwrap().sandbox),
+            home: project.home(),
+            holds_key: |line| line.contains("CHAVE-SECRETA"),
+        });
+        project.by_hand(&["init", "--quiet", "--initial-branch=main"]);
+        project.by_hand(&["config", "user.name", "Ana"]);
+        project.by_hand(&["config", "user.email", "ana@teste"]);
+        project.by_hand(&["add", "."]);
+        project.by_hand(&["commit", "--quiet", "-m", "inicio"]);
+        project
+    }
+
+    pub fn home(&self) -> PathBuf {
+        self.base.join("casa")
+    }
+
+    /// O git como o usuário o usaria, sem a configuração desta máquina.
+    pub fn by_hand(&self, args: &[&str]) -> String {
+        let output = Command::new("/usr/bin/git")
+            .args(args)
+            .current_dir(self.root())
+            .env_clear()
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", self.home())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
     /// Liga o servidor falso, que fica fora do projeto. Devolve os avisos.
     pub fn serve(&mut self, behavior: &str, tools: &[&str], accept: bool) -> Vec<String> {
         let folder = self.base.join("servidor");
@@ -163,6 +202,11 @@ impl Project {
             .filter(|tool| tool.is_available())
             .map(|tool| tool.definition().name.to_string())
             .collect()
+    }
+
+    pub fn offers_git(&self) -> bool {
+        let tools = self.git.as_ref().unwrap().tools(&self.files.workspace);
+        tools.unwrap().iter().all(|tool| tool.is_available())
     }
 
     pub fn python(&self, code: &str) -> Result<ToolOutput, ToolFailure> {
@@ -238,6 +282,9 @@ impl Project {
         let mut tools = self.files.tools().unwrap();
         if let Some(commands) = &self.commands {
             tools.push(commands.tool(&self.files.workspace).unwrap());
+        }
+        if let Some(git) = &self.git {
+            tools.extend(git.tools(&self.files.workspace).unwrap());
         }
         tools.extend(self.servers.tools(&self.files.workspace));
         let service = ToolService {

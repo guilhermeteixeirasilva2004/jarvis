@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, blocks, duration, highlight, inline, languageOf, partialField } from "../ui/text.js";
+import { ago, blocks, diffLines, duration, highlight, inline, languageOf, partialField } from "../ui/text.js";
 
 const joined = (pieces) => pieces.map(([, text]) => text).join("");
 const kinds = (code, language) => Object.fromEntries(highlight(code, language).filter(([kind]) => kind).map(([kind, text]) => [text, kind]));
@@ -46,4 +46,10 @@ test("diz há quanto tempo foi a conversa", () => {
   const now = Date.parse("2026-12-29T12:00:00.000Z");
   const said = ["2026-12-29T11:59:40.000Z", "2026-12-29T11:15:00.000Z", "2026-12-29T07:00:00.000Z", "2026-12-28T10:00:00.000Z", "2026-12-20T12:00:00.000Z"];
   assert.deepEqual(said.map((date) => ago(date, now)), ["agora há pouco", "há 45 min", "há 5 h", "ontem", "há 9 dias"]);
+});
+
+test("separa o que entra e o que sai em um diff", () => {
+  const lines = diffLines("@@ -1 +1,2 @@\n igual\n-saiu\n+entrou\n+\n");
+  assert.deepEqual(lines, [["where", "@@ -1 +1,2 @@"], ["same", " igual"], ["minus", "-saiu"], ["plus", "+entrou"], ["plus", "+"]]);
+  assert.deepEqual(diffLines("(arquivo binário)"), [["same", "(arquivo binário)"]]);
 });

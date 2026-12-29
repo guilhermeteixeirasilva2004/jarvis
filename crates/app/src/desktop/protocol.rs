@@ -1,5 +1,6 @@
 //! Uma mensagem JSON por linha, nos dois sentidos.
 
+use nexus_kernel::FileChange;
 use nexus_policy_core::Answer;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +61,25 @@ impl From<Choice> for Answer {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChangedFile<'a> {
+    path: &'a str,
+    added: usize,
+    removed: usize,
+    diff: &'a str,
+}
+
+impl<'a> From<&'a FileChange> for ChangedFile<'a> {
+    fn from(change: &'a FileChange) -> Self {
+        Self {
+            path: &change.path,
+            added: change.added,
+            removed: change.removed,
+            diff: &change.diff,
+        }
+    }
+}
+
 /// Textos do modelo, de arquivos e de programas já vêm com os caracteres
 /// invisíveis à mostra.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -115,6 +135,8 @@ pub enum Event<'a> {
         why: &'static str,
         tool: &'a str,
         effects: &'a [String],
+        /// O que muda em cada arquivo de um commit.
+        files: Vec<ChangedFile<'a>>,
         arguments: String,
         undo: &'static str,
     },

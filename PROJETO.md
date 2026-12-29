@@ -759,8 +759,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 058 | Data, hora e modelo ligado entram como dado em cada pedido (`<data source="environment">`), sem ferramenta | sem isso, o 9B inventou a data e não sabia qual modelo era | o começo do pedido muda a cada minuto | aceita |
 | 059 | As conversas não vencem mais; o usuário apaga uma por uma na janela, e marca se cada resultado serviu | são o registro do que o Nexus faz bem ou mal no uso real, e a base para sair da alpha | o banco só cresce; nada sai do computador | aceita |
 | 060 | Memória vem antes das tarefas longas, e o RAG passa da fase 5 para a 0.5, ainda na alpha | sem lembrar nem achar o código certo, uma tarefa longa se perde; o usuário precisa disso já na alpha | internet, programas e pastas ficam para depois; o índice ocupa disco e CPU | aceita |
+| 061 | `git_branch` e `git_commit` são ferramentas próprias, com o git no sandbox: o commit é montado fora do projeto, mostrado e só então gravado, com o `.git` gravável menos `config`, `hooks`, `info`, `modules` e `worktrees`; muda a ADR 018 | o usuário aprova o conteúdo exato (o hash da árvore), e não uma intenção; ganchos, filtros e a `main` não dependem do modelo | repositório com filtro, como o Git LFS, fica só para o usuário; o ignore global do git não vale aqui; o Nexus lê nome e e-mail do `~/.gitconfig`; sem enviar, apagar branch nem reescrever histórico | aceita |
 
-As de 001 a 053 são de 2026-12-28; as de 054 a 060, de 2026-12-29.
+As de 001 a 053 são de 2026-12-28; as de 054 a 061, de 2026-12-29.
 
 ## 13. Em aberto
 
@@ -853,7 +854,9 @@ Rodam dentro do Nexus, escritas em Rust. São a primeira escolha para o que é c
 | `edit_file` | caminho, trecho antigo, trecho novo | R1 | 1 |
 | `run_command` | programa, lista de argumentos | R2 | 1 |
 | `remember` | texto da nota, e se é do projeto ou sobre o usuário | R3 | 1 |
-| `run_tests`, `git_diff` | projeto | R2 | 2 |
+| `git_branch` | nome | R3 | 0.3 |
+| `git_commit` | mensagem, caminhos | R3 | 0.3 |
+| `run_tests` | projeto | R2 | 2 |
 | conectores da seção 7 | por operação | R2 a R4 | 3 em diante |
 
 Regras:
@@ -863,7 +866,7 @@ Regras:
 - `edit_file` falha se o trecho antigo não aparecer exatamente uma vez.
 - `write_file` cria um arquivo ou substitui um que o modelo já viu inteiro nesta conversa e que não mudou depois (ADR 053). `edit_file` guarda a versão anterior fora do workspace; se não conseguir, não edita.
 - `list_files` e `search_text` pulam `.git`, o que o `.gitignore` ignora e arquivos de credenciais, e não seguem links.
-- Escrita em `.git/`, ou em qualquer pasta que o git aceite como repositório, é negada, pois a configuração e os hooks do git executam código.
+- Escrita em `.git/`, ou em qualquer pasta que o git aceite como repositório, é negada, pois a configuração e os hooks do git executam código. A exceção são `git_branch` e `git_commit` (ADR 061).
 - Acesso a arquivo por diretório com capacidade (`cap-std`), que barra `..` e link simbólico que sai do workspace.
 - `run_command` só aceita programas da lista permitida e não usa shell.
 

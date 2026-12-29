@@ -47,6 +47,28 @@ def blocked(name, expected, action):
 ";
 
 #[test]
+fn a_single_file_can_be_released_without_its_neighbors() {
+    let project = Project::new("confine_one_file");
+    project.write("um", "UM");
+    project.write("dois", "DOIS");
+    let code = format!(
+        "{HELPERS}\nprint(open('um').read())\nblocked('vizinho', errno.EACCES, lambda: open('dois'))"
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_nexus-confine"))
+        .args([CONFINE, "--read", "/usr", "--read"])
+        .arg(project.root().join("um"))
+        .args(["--", "/usr/bin/python3", "-c", &code])
+        .current_dir(project.root())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "UM\n",
+        "{output:?}"
+    );
+}
+
+#[test]
 fn landlock_holds_without_the_other_layers() {
     let project = Project::new("confine_files");
     let outside = project.root().join("../fora/segredo");

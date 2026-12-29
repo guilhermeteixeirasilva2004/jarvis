@@ -26,4 +26,39 @@ pub enum Effect {
     SaveNote(String),
     /// O mesmo, mas sobre o usuário: volta em todos os projetos.
     SaveUserNote(String),
+    /// Cria um branch no projeto e passa para ele, sem mudar nenhum arquivo.
+    GitBranch {
+        name: String,
+        from: String,
+    },
+    GitCommit(Box<CommitPlan>),
+}
+
+/// Um commit pronto, montado à parte, antes de alguém o aprovar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitPlan {
+    pub branch: String,
+    /// `Nome <e-mail>`, que fica no commit para sempre.
+    pub author: String,
+    pub message: String,
+    pub files: Vec<FileChange>,
+    /// Mudaram, mas têm cara de segredo.
+    pub left_out: Vec<String>,
+    /// Hash do git para o conteúdo inteiro: dois iguais gravam os mesmos arquivos.
+    pub tree: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileChange {
+    pub path: String,
+    pub added: usize,
+    pub removed: usize,
+    /// As linhas que mudam, como o git as mostra; cortado se for grande.
+    pub diff: String,
+}
+
+/// O branch que guarda o que está pronto. Ninguém grava direto nele.
+#[must_use]
+pub fn is_main_branch(name: &str) -> bool {
+    ["main", "master", "trunk"].contains(&name)
 }

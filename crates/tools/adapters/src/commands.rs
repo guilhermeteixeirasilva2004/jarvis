@@ -108,7 +108,7 @@ impl Tool for RunCommand<'_> {
             return Err(refuse(
                 ErrorCode::Unavailable,
                 "commands cannot use the network, change git history or leave the workspace; \
-                 to download dependencies use exactly: cargo fetch, or go mod download",
+                 to save to git use git_branch and git_commit, if you have them; to download dependencies use exactly: cargo fetch, or go mod download",
             ));
         }
         let mut effects = vec![effect];
@@ -158,6 +158,7 @@ impl Tool for RunCommand<'_> {
             read_only: false,
             extra: &[],
             budget,
+            git: None,
         };
         let finished = self
             .commands

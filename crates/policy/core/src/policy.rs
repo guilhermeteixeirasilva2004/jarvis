@@ -1,8 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use nexus_kernel::{ActionId, Clock, Effect, Risk, ToolName};
+use nexus_kernel::{ActionId, Clock, Effect, FileChange, Risk, ToolName};
 
+use crate::approval::shown_change;
 use crate::audit::detail;
 use crate::{
     Answer, ApprovalPrompt, ApprovalRequest, AuditError, AuditEvent, AuditEventKind, AuditLog,
@@ -99,11 +100,22 @@ impl<'a> Policy<'a> {
                     .iter()
                     .map(|effect| self.rules.describe(effect))
                     .collect();
+                let files: Vec<FileChange> = action
+                    .effects
+                    .iter()
+                    .filter_map(|effect| match effect {
+                        Effect::GitCommit(plan) => Some(&plan.files),
+                        _ => None,
+                    })
+                    .flatten()
+                    .map(shown_change)
+                    .collect();
                 let request = ApprovalRequest {
                     tool: action.tool,
                     risk,
                     arguments: action.arguments,
                     effects: &effects,
+                    files: &files,
                     undo: Undo::of(action.effects),
                 };
                 let answer = self.prompt.ask(request, is_cancelled);

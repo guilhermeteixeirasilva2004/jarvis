@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use nexus_kernel::{ManualClock, Risk, Timestamp};
+use nexus_kernel::{FileChange, ManualClock, Risk, Timestamp};
 use nexus_policy_adapters::TerminalPrompt;
 use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo};
 
@@ -80,6 +80,12 @@ impl Terminal {
             risk: Risk::R3,
             arguments,
             effects: &["ler /tmp/x".to_owned()],
+            files: &[FileChange {
+                path: "src/a.rs".to_owned(),
+                added: 2,
+                removed: 1,
+                diff: String::new(),
+            }],
             undo: Undo::NotNeeded,
         };
         prompt.ask(request, &|| self.cancelled)

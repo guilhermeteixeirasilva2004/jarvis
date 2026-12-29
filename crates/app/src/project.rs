@@ -5,10 +5,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use nexus_kernel::{Effect, Risk, ToolNameError};
+use nexus_memory_core::holds_key;
 use nexus_policy_core::{Rules, mentions_secret};
 use nexus_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxError, SandboxSettings,
-    Seen, ServerHost, ServerSettings, Servers, SystemMemory, TestLock, Workspace,
+    Artifacts, Commands, FileLimits, FileTools, GitTools, History, Sandbox, SandboxError,
+    SandboxSettings, Seen, ServerHost, ServerSettings, Servers, SystemMemory, TestLock, Workspace,
 };
 use nexus_tools_core::Tool;
 
@@ -21,6 +22,8 @@ pub struct Project {
     pub rules: Rules,
     /// Sem sandbox, o Nexus continua, mas não executa nenhum programa.
     pub commands: Result<Commands, SandboxError>,
+    /// Branch e commit, também no sandbox.
+    pub git: Option<GitTools>,
     /// Programas externos ligados para este projeto.
     pub servers: Servers,
 }
@@ -73,9 +76,15 @@ impl Project {
             Ok(commands) => servers(paths, config, &rules, commands, &files.workspace, server)?,
             Err(_) => Servers::default(),
         };
+        let git = commands.as_ref().ok().map(|commands| GitTools {
+            sandbox: Rc::clone(&commands.sandbox),
+            home: paths.home.clone(),
+            holds_key,
+        });
         Ok(Self {
             files,
             rules,
+            git,
             commands,
             servers,
         })
@@ -85,6 +94,9 @@ impl Project {
         let mut tools = self.files.tools()?;
         if let Ok(commands) = &self.commands {
             tools.push(commands.tool(&self.files.workspace)?);
+        }
+        if let Some(git) = &self.git {
+            tools.extend(git.tools(&self.files.workspace)?);
         }
         tools.extend(self.servers.tools(&self.files.workspace));
         Ok(tools)

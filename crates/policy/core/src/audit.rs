@@ -120,6 +120,12 @@ enum EffectSummary<'a> {
     /// Só o tamanho: o texto é conteúdo.
     Note(usize),
     UserNote(usize),
+    Branch(&'a str),
+    Commit {
+        branch: &'a str,
+        files: usize,
+        tree: &'a str,
+    },
 }
 
 /// Caminhos e programas, mas não os argumentos nem o conteúdo, que podem ter
@@ -136,6 +142,12 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
             Effect::CallServer { server, tool } => EffectSummary::Call { server, tool },
             Effect::SaveNote(text) => EffectSummary::Note(text.chars().count()),
             Effect::SaveUserNote(text) => EffectSummary::UserNote(text.chars().count()),
+            Effect::GitBranch { name, .. } => EffectSummary::Branch(name),
+            Effect::GitCommit(plan) => EffectSummary::Commit {
+                branch: &plan.branch,
+                files: plan.files.len(),
+                tree: &plan.tree,
+            },
             Effect::RunProgram { program, args } => EffectSummary::Run {
                 program,
                 args: args.len(),

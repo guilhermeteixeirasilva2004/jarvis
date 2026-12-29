@@ -7,6 +7,8 @@ mod confine;
 #[cfg(test)]
 mod files;
 #[cfg(test)]
+mod git;
+#[cfg(test)]
 mod history;
 #[cfg(test)]
 mod mcp;

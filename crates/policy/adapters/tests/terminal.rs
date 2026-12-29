@@ -75,6 +75,7 @@ fn the_question_shows_the_real_action_without_hostile_characters() {
         "R3",
         "ferramenta: read_file",
         "ação: ler /tmp/x",
+        "arquivo: src/a.rs (+2 -1)",
         r#"argumentos: {"path":"/tmp/x\u{1b}[2J\u{202e}"}"#,
         "não há o que desfazer",
     ] {

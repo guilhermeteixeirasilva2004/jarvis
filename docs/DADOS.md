@@ -121,7 +121,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 - A limpeza da auditoria ainda não existe. Ela vai precisar guardar o último hash apagado, porque hoje a conferência começa no primeiro registro.
 - `head` guarda o número e o hash do último registro. Um registro a mais que o `head` é uma queda no meio da gravação, e é aceito; qualquer outra diferença é adulteração.
 - A corrente inteira é conferida a cada partida. Se não bater, o Nexus não inicia. Falha ao gravar bloqueia novas ações até reiniciar.
-- `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
+- `detail` guarda caminhos, programa, quantidade de argumentos e o hash deles; de um commit, o branch, a quantidade de arquivos e o hash da árvore. Conteúdo de arquivo e argumentos não, porque podem ter segredos.
 - Limite conhecido: quem já controla o seu usuário pode refazer a corrente e o `head`. Ela detecta alteração parcial, não um invasor completo.
 
 ## 4. Retenção

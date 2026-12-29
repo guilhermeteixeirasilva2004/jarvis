@@ -56,20 +56,33 @@ pub(crate) fn looks_like_secret(text: &str) -> bool {
         || says_a_password(&text.to_lowercase())
 }
 
+/// Mais rígida, para código, onde `token = x` é comum: só uma chave de formato
+/// conhecido ou uma chave privada.
+#[must_use]
+pub fn holds_key(line: &str) -> bool {
+    let known =
+        |word: &str| word.bytes().any(|byte| byte.is_ascii_digit()) && has_known_prefix(word);
+    (line.contains("-----BEGIN ") && line.contains("PRIVATE KEY-----"))
+        || line.split(|c: char| !is_key_char(c)).any(known)
+}
+
+fn has_known_prefix(word: &str) -> bool {
+    KEY_PREFIXES.iter().any(|prefix| {
+        word.strip_prefix(prefix)
+            .is_some_and(|rest| rest.len() >= MIN_AFTER_PREFIX)
+    })
+}
+
 const fn is_key_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+')
 }
 
 fn is_key(word: &str) -> bool {
-    let known = KEY_PREFIXES.iter().any(|prefix| {
-        word.strip_prefix(prefix)
-            .is_some_and(|rest| rest.len() >= MIN_AFTER_PREFIX)
-    });
     let digits = word.bytes().filter(u8::is_ascii_digit).count();
     let random = word.len() >= MIN_RANDOM
         && digits >= MIN_RANDOM_DIGITS
         && word.bytes().any(|byte| byte.is_ascii_alphabetic());
-    known || random
+    has_known_prefix(word) || random
 }
 
 /// `https://usuario:senha@servidor`
@@ -126,6 +139,24 @@ mod tests {
             &format!("valor {}", "a1b2c3d4".repeat(4)),
         ] {
             assert!(looks_like_secret(secret), "{secret}");
+        }
+    }
+
+    #[test]
+    fn code_is_not_a_key_but_a_key_in_code_is() {
+        let key = format!("let k = \"{}{}\";", "ghp_", "a1b2".repeat(9));
+        let private = format!("-----BEGIN {} KEY-----", "RSA PRIVATE");
+        for bad in [key, private] {
+            assert!(holds_key(&bad), "{bad}");
+        }
+        for fine in [
+            "let token = next_token(&input);",
+            "password: SecretString,",
+            "npm_config_registry_address = x",
+            "checksum = \"a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4\"",
+            "https://x:y@example.com",
+        ] {
+            assert!(!holds_key(fine), "{fine}");
         }
     }
 

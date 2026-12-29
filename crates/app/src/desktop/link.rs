@@ -12,7 +12,7 @@ use nexus_kernel::Clock;
 use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
 use nexus_tools_adapters::Summary;
 
-use super::protocol::Event;
+use super::protocol::{ChangedFile, Event};
 use crate::View;
 use crate::screen::visible;
 
@@ -157,11 +157,13 @@ impl ApprovalPrompt for WindowPrompt<'_> {
             why: nexus_policy_adapters::why(request.risk),
             tool: request.tool.as_str(),
             effects: request.effects,
+            files: request.files.iter().map(ChangedFile::from).collect(),
             arguments: escape_for_terminal(request.arguments),
             undo: match request.undo {
                 Undo::NotNeeded => "Só lê, não há o que desfazer.",
                 Undo::DeleteNote => "Dá para apagar depois, com nexusd notas apagar.",
                 Undo::RestoreFiles => "O botão Desfazer volta só os arquivos do projeto.",
+                Undo::KeptLocal => "Fica só neste computador. Quem desfaz é você, pelo git.",
                 Undo::Impossible => "Não dá para desfazer pelo Nexus.",
             },
         });

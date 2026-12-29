@@ -115,7 +115,7 @@ fn parse(line: &str) -> Option<Answer> {
 #[must_use]
 pub fn why(risk: Risk) -> &'static str {
     if risk == Risk::R3 {
-        "sai do projeto, usa a rede ou guarda uma nota"
+        "sai do projeto, usa a rede, guarda uma nota ou grava no git"
     } else {
         "publica, apaga ou descarta algo"
     }
@@ -126,6 +126,7 @@ fn question(request: ApprovalRequest<'_>) -> String {
         Undo::NotNeeded => "só lê, não há o que desfazer",
         Undo::DeleteNote => "nexusd notas apagar <número>",
         Undo::RestoreFiles => "nexusd desfazer, só para os arquivos do projeto",
+        Undo::KeptLocal => "fica só neste computador; quem desfaz é você, pelo git",
         Undo::Impossible => "não dá para desfazer pelo Nexus",
     };
     let mut text = format!(
@@ -137,6 +138,13 @@ fn question(request: ApprovalRequest<'_>) -> String {
     let _ = writeln!(text, "  ferramenta: {}", request.tool);
     for effect in request.effects {
         let _ = writeln!(text, "  ação: {effect}");
+    }
+    for file in request.files {
+        let _ = writeln!(
+            text,
+            "  arquivo: {} (+{} -{})",
+            file.path, file.added, file.removed
+        );
     }
     let arguments = escape_for_terminal(request.arguments);
     let _ = writeln!(text, "  argumentos: {arguments}");

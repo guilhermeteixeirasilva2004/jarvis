@@ -148,6 +148,12 @@ fn restrict_files(order: &Order) -> Result<(), Box<dyn Error>> {
         for path in paths {
             // O que não existe nesta máquina continua proibido.
             if path.try_exists()? {
+                // O Landlock recusa direitos de pasta em um arquivo.
+                let access = if path.is_dir() {
+                    access
+                } else {
+                    access & AccessFs::from_file(LANDLOCK)
+                };
                 rules = rules.add_rule(PathBeneath::new(PathFd::new(path)?, access))?;
             }
         }
