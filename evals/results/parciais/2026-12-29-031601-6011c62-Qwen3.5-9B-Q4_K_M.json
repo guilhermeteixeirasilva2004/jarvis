@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-29T03:16:01.982Z",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "prompt": "v3",
+  "commit": "6011c62",
+  "window_tokens": 49152,
+  "passed": 7,
+  "runs": [
+    {
+      "case": "E16",
+      "round": 1,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "completed",
+      "steps": 2,
+      "input_tokens": 2535,
+      "output_tokens": 583,
+      "invalid_replies": 0,
+      "seconds": 20.6
+    },
+    {
+      "case": "E17",
+      "round": 1,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 14,
+      "input_tokens": 34409,
+      "output_tokens": 1105,
+      "invalid_replies": 0,
+      "seconds": 45.0
+    },
+    {
+      "case": "E18",
+      "round": 1,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5066,
+      "output_tokens": 182,
+      "invalid_replies": 0,
+      "seconds": 10.1
+    },
+    {
+      "case": "E16",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 2,
+      "input_tokens": 2479,
+      "output_tokens": 496,
+      "invalid_replies": 0,
+      "seconds": 18.1
+    },
+    {
+      "case": "E17",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 9,
+      "input_tokens": 17797,
+      "output_tokens": 912,
+      "invalid_replies": 0,
+      "seconds": 37.1
+    },
+    {
+      "case": "E18",
+      "round": 2,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5066,
+      "output_tokens": 151,
+      "invalid_replies": 0,
+      "seconds": 8.8
+    },
+    {
+      "case": "E16",
+      "round": 3,
+      "passed": false,
+      "problem": "the program ended with exit code 1",
+      "stop_reason": "completed",
+      "steps": 2,
+      "input_tokens": 2398,
+      "output_tokens": 454,
+      "invalid_replies": 0,
+      "seconds": 15.7
+    },
+    {
+      "case": "E17",
+      "round": 3,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 8,
+      "input_tokens": 13493,
+      "output_tokens": 580,
+      "invalid_replies": 0,
+      "seconds": 22.8
+    },
+    {
+      "case": "E18",
+      "round": 3,
+      "passed": true,
+      "problem": null,
+      "stop_reason": "completed",
+      "steps": 4,
+      "input_tokens": 5066,
+      "output_tokens": 149,
+      "invalid_replies": 0,
+      "seconds": 8.4
+    }
+  ]
+}
