@@ -374,12 +374,14 @@ int main(int argc, char **argv) {
     llama_backend_init();
     if (!llama_supports_gpu_offload()) fail("a placa de vídeo não carregou; confira LD_LIBRARY_PATH");
     Model big(argv[2], atoi(argv[3]), context, 1, most, 10);
-    Model small(argv[4], 99, context, 3, 0, 2);
+    const char *helper_size = getenv("CONTEXTO_AJUDANTE");
+    int helper_context = helper_size ? atoi(helper_size) : context;
+    Model small(argv[4], 99, helper_context, 3, 0, 2);
     if (big.n_vocab != small.n_vocab) fail("os dois modelos têm vocabulários diferentes");
 
     for (const std::string &request : requests(argv[5])) {
         Tokens prompt = big.tokens("<|im_start|>user\n" + request + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
-        if ((int) prompt.size() + tunings[0].tokens + 2 * most + 4 > context) fail("o pedido não cabe no contexto");
+        if ((int) prompt.size() + tunings[0].tokens + 2 * most + 4 > std::min(context, helper_context)) fail("o pedido não cabe no contexto");
         if (!quiet) printf("\n=== 9B sozinho ===\n");
         Result one = alone(big, prompt, tunings[0]);
         printf("\n%.50s...\n  9B sozinho: %.1f tokens/s\n", request.c_str(), speed(one));

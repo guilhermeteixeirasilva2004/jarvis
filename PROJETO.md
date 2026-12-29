@@ -241,7 +241,8 @@ A API do `llama-server` b13758 não confere tokens vindos de fora (só dá proba
 - O texto é o do 9B: refeito token a token, até 4 em 60 não eram a primeira escolha dele, por no máximo 0,146 de diferença, compatível com arredondamento entre lote e token único.
 - O paralelo ajuda quando o 9B está dividido, porque a GPU fica livre enquanto a CPU trabalha. Com tudo na GPU, os dois disputam a mesma placa e ele atrapalha.
 - Os blocos do "em fila" com 0.8B fecham com dúvida abaixo de 0,6; os demais, abaixo de 0,4.
-- Falta: contexto grande, mais respostas por tipo, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
+- Cabe nos 8 GB, com ~550 MB já usados pelo desktop: 9B inteiro com janela de 64 mil e 0.8B com 32 mil, os dois em Q8, sobrando 513 MiB na GPU. Pedido curto de código, 60 tokens: 29,5 → 34,2 tokens/s. Com 31 camadas do 9B na GPU, 22,7 → 29,0, sobrando 757 MiB; com 29, 18,9 → 23,9, sobrando 1.081 MiB.
+- Falta: velocidade com o contexto cheio, mais respostas por tipo, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
 
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 
