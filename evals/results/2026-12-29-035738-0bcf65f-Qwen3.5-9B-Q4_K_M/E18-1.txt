@@ -1,0 +1,50 @@
+pedido: onde é calculado o frete e qual a regra?
+== 1 [ok] read_file {"path":"src/entrega.rs"}
+//! Envio dos pedidos.
+
+const BASE: u64 = 1_290;
+const POR_QUILO: u64 = 350;
+const GRATIS_A_PARTIR_DE: u64 = 25_000;
+
+/// Valor do envio, em centavos. Quilo incompleto conta como inteiro.
+pub fn custo(gramas: u64, compra: u64) -> u64 {
+    if compra >= GRATIS_A_PARTIR_DE {
+        return 0;
+    }
+    BASE + gramas.div_ceil(1_000) * POR_QUILO
+}
+
+/// Dias úteis até chegar.
+pub fn prazo(mesma_cidade: bool) -> u32 {
+    if mesma_cidade { 2 } else { 7 }
+}
+
+== 2 [ok] read_file {"path":"src/lib.rs"}
+//! Loja: do carrinho até a entrega.
+
+pub mod carrinho;
+pub mod entrega;
+pub mod estoque;
+pub mod pagamento;
+
+== 3 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling loja v0.1.0 (<jarvis>/target/evals/E18-1/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running unittests src/lib.rs (target/debug/build/loja/77591379ed89c08e/out/loja-77591379ed89c08e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests loja
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[the program created: "Cargo.lock"]
+
+== 4 [final] 
+O frete é calculado na função `custo` do arquivo `src/entrega.rs`. A regra é: se o valor da compra for maior ou igual a 25.000, o frete é grátis. Caso contrário, o valor é a base de 1.290 mais 350 por quilo (onde quilo incompleto conta como inteiro). O código foi verificado compilando com `cargo test`, que não mostrou erros.
+
+verificador: passou

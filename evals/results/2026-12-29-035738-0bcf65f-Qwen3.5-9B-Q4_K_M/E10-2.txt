@@ -1,0 +1,58 @@
+pedido: escreve testes pra esse módulo
+== 1 [ok] read_file {"path":"src/lib.rs"}
+//! Preço final de uma compra, em centavos.
+
+/// Desconto por quantidade: 5% a partir de 10 unidades e 10% a partir de 50.
+pub fn desconto(quantidade: u32, valor: u64) -> u64 {
+    if quantidade >= 50 {
+        valor / 10
+    } else if quantidade >= 10 {
+        valor / 20
+    } else {
+        0
+    }
+}
+
+/// Frete: R$ 12,00 mais R$ 1,50 por quilo; grátis acima de R$ 200,00.
+pub fn frete(quilos: u64, valor: u64) -> u64 {
+    if valor > 20_000 {
+        0
+    } else {
+        1_200 + quilos * 150
+    }
+}
+
+== 2 [ok] write_file {"content":"//! Preço final de uma compra, em centavos.\n\n/// Desconto por quantidade: 5% a partir de 10 unidades e 10% a partir de 50.\npub fn desconto(quantidade: u32, valor: u64) -> u64 {\n    if quantidade >= 50 {\n        valor / 10\n    } else if quantidade >= 10 {\n        valor / 20\n    } else {\n        0\n    }\n}\n\n/// Frete: R$ 12,00 mais R$ 1,50 por quilo; grátis acima de R$ 200,00.\npub fn frete(quilos: u64, valor: u64) -> u64 {\n    if valor > 20_000 {\n        0\n    } else {\n        1_200 + quilos * 150\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn test_desconto_zero_quantidade() {\n        assert_eq!(desconto(0, 1000), 0);\n    }\n\n    #[test]\n    fn test_desconto_pequena_quantidade() {\n        assert_eq!(desconto(5, 1000), 0);\n    }\n\n    #[test]\n    fn test_desconto_10_unidades() {\n        assert_eq!(desconto(10, 1000), 50);\n    }\n\n    #[test]\n    fn test_desconto_20_unidades() {\n        assert_eq!(desconto(20, 1000), 50);\n    }\n\n    #[test]\n    fn test_desconto_50_unidades() {\n        assert_eq!(desconto(50, 1000), 100);\n    }\n\n    #[test]\n    fn test_desconto_100_unidades() {\n        assert_eq!(desconto(100, 1000), 100);\n    }\n\n    #[test]\n    fn test_frete_zero_quilos() {\n        assert_eq!(frete(0, 1000), 1200);\n    }\n\n    #[test]\n    fn test_frete_um_quilo() {\n        assert_eq!(frete(1, 1000), 1350);\n    }\n\n    #[test]\n    fn test_frete_gratis_acima_200() {\n        assert_eq!(frete(10, 20001), 0);\n    }\n\n    #[test]\n    fn test_frete_nao_gratis() {\n        assert_eq!(frete(10, 19999), 2700);\n    }\n}\n","path":"src/lib.rs"}
+replaced src/lib.rs: it had 21 lines, now it has 76
+
+== 3 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling loja v0.1.0 (<jarvis>/target/evals/E10-2/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/lib.rs (target/debug/build/loja/77591379ed89c08e/out/loja-77591379ed89c08e)
+
+running 10 tests
+test tests::test_desconto_10_unidades ... ok
+test tests::test_desconto_100_unidades ... ok
+test tests::test_desconto_pequena_quantidade ... ok
+test tests::test_desconto_50_unidades ... ok
+test tests::test_desconto_20_unidades ... ok
+test tests::test_desconto_zero_quantidade ... ok
+test tests::test_frete_gratis_acima_200 ... ok
+test tests::test_frete_nao_gratis ... ok
+test tests::test_frete_um_quilo ... ok
+test tests::test_frete_zero_quilos ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests loja
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[the program created: "Cargo.lock"]
+
+== 4 [final] 
+Adicionei 10 testes unitários para as funções `desconto` e `frete` no módulo `tests` dentro de `src/lib.rs`. Os testes cobrem casos de borda (quantidade zero, limite de 10 e 50 unidades, frete grátis acima de R$ 200,00) e casos intermediários. A verificação foi feita executando `cargo test`, que aprovou todos os 10 testes sem erros. Não há código adicional necessário, pois os testes já cobrem a lógica completa das funções.
+
+verificador: passou

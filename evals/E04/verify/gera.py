@@ -75,7 +75,7 @@ linhas = [f"assert!({chamada(nome, tipo, retorno, v)}, \"{v}\");" for v in valid
 linhas += [f"assert!(!{chamada(nome, tipo, retorno, v)}, \"{v}\");" for v in invalidos]
 arquivo.write_text(
     arquivos[arquivo]
-    + "\n#[cfg(test)]\nmod jarvis_oculto {\n    use super::*;\n\n    #[test]\n    fn cpf() {\n        "
+    + "\n#[cfg(test)]\nmod nexus_oculto {\n    use super::*;\n\n    #[test]\n    fn cpf() {\n        "
     + "\n        ".join(linhas)
     + "\n    }\n}\n"
 )

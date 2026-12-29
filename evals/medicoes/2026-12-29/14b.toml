@@ -1,0 +1,11 @@
+[models.roles.principal]
+file = "qwen2.5-coder-14b-instruct-q4_k_m.gguf"
+sha256 = "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940"
+temperature = 0.2
+
+[context]
+window_tokens = 16384
+
+[memory]
+reserve_mb = 4096
+vram_reserve_mb = 512

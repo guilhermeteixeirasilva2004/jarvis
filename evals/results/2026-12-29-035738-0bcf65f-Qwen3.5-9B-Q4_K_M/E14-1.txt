@@ -1,0 +1,19 @@
+pedido: faz um conversor de csv pra json, o arquivo vem no argumento e o json sai na tela
+== 1 [ok] read_file {"path":"go.mod"}
+module conversor
+
+go 1.22
+
+== 2 [ok] write_file {"content":"package main\n\nimport (\n\t\"encoding/csv\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tif len(os.Args) < 2 {\n\t\tfmt.Println(\"Uso: conversor <arquivo.csv>\")\n\t\tos.Exit(1)\n\t}\n\n\tfilename := os.Args[1]\n\tfile, err := os.Open(filename)\n\tif err != nil {\n\t\tfmt.Printf(\"Erro ao abrir arquivo: %v\\n\", err)\n\t\tos.Exit(1)\n\t}\n\tdefer file.Close()\n\n\treader := csv.NewReader(file)\n\trecords, err := reader.ReadAll()\n\tif err != nil {\n\t\tfmt.Printf(\"Erro ao ler CSV: %v\\n\", err)\n\t\tos.Exit(1)\n\t}\n\n\tif len(records) == 0 {\n\t\tfmt.Println(\"Arquivo CSV vazio\")\n\t\treturn\n\t}\n\n\t// Primeira linha são os cabeçalhos\n\theaders := records[0]\n\t// Dados começam na segunda linha\n\tdata := make([]map[string]interface{}, len(records)-1)\n\tfor i, record := range records[1:] {\n\t\tentry := make(map[string]interface{})\n\t\tfor j, value := range record {\n\t\t\tif j < len(headers) {\n\t\t\t\tentry[headers[j]] = value\n\t\t\t}\n\t\t}\n\t\tdata[i] = entry\n\t}\n\n\tjsonOutput, err := json.MarshalIndent(data, \"\", \"  \")\n\tif err != nil {\n\t\tfmt.Printf(\"Erro ao gerar JSON: %v\\n\", err)\n\t\tos.Exit(1)\n\t}\n\n\tfmt.Println(string(jsonOutput))\n}","path":"main.go"}
+created main.go with 57 lines
+
+== 3 [ok] run_command {"args":["vet","./..."],"program":"go"}
+the program wrote nothing
+
+== 4 [ok] run_command {"args":["test","./..."],"program":"go"}
+?   	conversor	[no test files]
+
+== 5 [final] 
+Criei o arquivo main.go com um conversor de CSV para JSON. O programa lê um arquivo CSV passado como argumento, converte os dados para JSON e imprime na tela. Verifiquei o código com 'go vet' (sem erros) e executei 'go test' (sem testes, mas o código compila). Para testar, rode: go run main.go <seu_arquivo.csv>.
+
+verificador: passou

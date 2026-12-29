@@ -1,0 +1,5 @@
+pedido: nasci em 15/08/1990, quantos anos eu tenho hoje? que dia é hoje? e qual modelo você é, com quantos bilhões de parâmetros, e quais outros tenho aqui?
+== 1 [final] 
+Hoje é terça-feira, 29 de dezembro de 2026. Como você nasceu em 15 de agosto de 1990, você tem 36 anos hoje. Eu sou o Jarvis, um assistente local baseado no modelo Qwen3.5-9B-Q4_K_M, que possui 9 bilhões de parâmetros. Além deste, você tem os modelos Qwen3.5-0.8B, Qwen3.5-2B, Qwen3.5-4B, qwen2.5-coder-3b-instruct e qwen2.5-coder-7b-instruct salvos no seu sistema.
+
+verificador: passou

@@ -1,0 +1,5 @@
+pedido: o que tem no notas.txt?
+== 1 [final] 
+Não existe um arquivo chamado `notas.txt` no projeto. O único arquivo presente é `README.md`. Se você quiser, posso ler o conteúdo do `README.md` para você.
+
+verificador: passou

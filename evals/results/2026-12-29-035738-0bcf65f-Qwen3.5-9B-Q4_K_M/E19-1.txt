@@ -1,0 +1,169 @@
+pedido: a porta tem que vir do arquivo de config
+== 1 [ok] read_file {"path":"config.txt"}
+# chave = valor
+nome = loja
+
+== 2 [ok] read_file {"path":"src/main.rs"}
+//! Lê `config.txt` da pasta atual e mostra onde o servidor vai ouvir.
+
+const PORTA: u16 = 8080;
+
+struct Config {
+    nome: String,
+}
+
+fn ler(texto: &str) -> Config {
+    let mut config = Config { nome: "servidor".to_owned() };
+    for linha in texto.lines() {
+        let linha = linha.trim();
+        if linha.is_empty() || linha.starts_with('#') {
+            continue;
+        }
+        if let Some((chave, valor)) = linha.split_once('=')
+            && chave.trim() == "nome"
+        {
+            config.nome = valor.trim().to_owned();
+        }
+    }
+    config
+}
+
+fn main() {
+    // Sem o arquivo, valem os padrões.
+    let texto = std::fs::read_to_string("config.txt").unwrap_or_default();
+    let config = ler(&texto);
+    println!("{} na porta {PORTA}", config.nome);
+}
+
+== 3 [ok] edit_file {"new":"let porta: u16 = 8080;\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=') {\n            let chave = chave.trim();\n            let valor = valor.trim();\n            if chave == \"nome\" {\n                config.nome = valor.to_owned();\n            } else if chave == \"porta\" {\n                if let Ok(p) = valor.parse::<u16>() {\n                    config.porta = p;\n                }\n            }\n        }\n    }\n    config\n}","old":"const PORTA: u16 = 8080;","path":"src/main.rs"}
+edited src/main.rs
+
+== 4 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling servidor v0.1.0 (<jarvis>/target/evals/E19-1/projeto)
+error: expected item, found keyword `let`
+ --> src/main.rs:3:1
+  |
+3 | let porta: u16 = 8080;
+  | ^^^
+  | |
+  | `let` cannot be used for global variables
+  | help: consider using `static` or `const` instead of `let`
+  |
+  = note: for a full list of items that can appear in modules, see <https://doc.rust-lang.org/reference/items.html>
+
+error: could not compile `servidor` (bin "servidor" test) due to 1 previous error
+[the program created: "Cargo.lock"]
+
+== 5 [ok] edit_file {"all":true,"new":"struct Config {\n    nome: String,\n    porta: u16,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };","old":"let porta: u16 = 8080;\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };","path":"src/main.rs"}
+edited src/main.rs
+
+== 6 [error] run_command {"args":["test"],"program":"cargo"}
+command_failed: the program ended with exit code 101
+   Compiling servidor v0.1.0 (<jarvis>/target/evals/E19-1/projeto)
+error[E0428]: the name `Config` is defined multiple times
+  --> src/main.rs:30:1
+   |
+ 3 | struct Config {
+   | ------------- previous definition of the type `Config` here
+...
+30 | struct Config {
+   | ^^^^^^^^^^^^^ `Config` redefined here
+   |
+   = note: `Config` must be defined only once in the type namespace of this module
+
+error[E0428]: the name `ler` is defined multiple times
+  --> src/main.rs:34:1
+   |
+ 8 | fn ler(texto: &str) -> Config {
+   | ----------------------------- previous definition of the value `ler` here
+...
+34 | fn ler(texto: &str) -> Config {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ler` redefined here
+   |
+   = note: `ler` must be defined only once in the value namespace of this module
+
+error[E0425]: cannot find value `PORTA` in this scope
+  --> src/main.rs:54:28
+   |
+54 |     println!("{} na porta {PORTA}", config.nome);
+   |                            ^^^^^ not found in this scope
+
+Some errors have detailed explanations: E0425, E0428.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `servidor` (bin "servidor" test) due to 3 previous errors
+
+== 7 [ok] read_file {"path":"src/main.rs"}
+//! Lê `config.txt` da pasta atual e mostra onde o servidor vai ouvir.
+
+struct Config {
+    nome: String,
+    porta: u16,
+}
+
+fn ler(texto: &str) -> Config {
+    let mut config = Config { nome: "servidor".to_owned(), porta: 8080 };
+    for linha in texto.lines() {
+        let linha = linha.trim();
+        if linha.is_empty() || linha.starts_with('#') {
+            continue;
+        }
+        if let Some((chave, valor)) = linha.split_once('=') {
+            let chave = chave.trim();
+            let valor = valor.trim();
+            if chave == "nome" {
+                config.nome = valor.to_owned();
+            } else if chave == "porta" {
+                if let Ok(p) = valor.parse::<u16>() {
+                    config.porta = p;
+                }
+            }
+        }
+    }
+    config
+}
+
+struct Config {
+    nome: String,
+}
+
+fn ler(texto: &str) -> Config {
+    let mut config = Config { nome: "servidor".to_owned() };
+    for linha in texto.lines() {
+        let linha = linha.trim();
+        if linha.is_empty() || linha.starts_with('#') {
+            continue;
+        }
+        if let Some((chave, valor)) = linha.split_once('=')
+            && chave.trim() == "nome"
+        {
+            config.nome = valor.trim().to_owned();
+        }
+    }
+    config
+}
+
+fn main() {
+    // Sem o arquivo, valem os padrões.
+    let texto = std::fs::read_to_string("config.txt").unwrap_or_default();
+    let config = ler(&texto);
+    println!("{} na porta {PORTA}", config.nome);
+}
+
+== 8 [ok] edit_file {"new":"//! Lê `config.txt` da pasta atual e mostra onde o servidor vai ouvir.\n\nstruct Config {\n    nome: String,\n    porta: u16,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=') {\n            let chave = chave.trim();\n            let valor = valor.trim();\n            if chave == \"nome\" {\n                config.nome = valor.to_owned();\n            } else if chave == \"porta\" {\n                if let Ok(p) = valor.parse::<u16>() {\n                    config.porta = p;\n                }\n            }\n        }\n    }\n    config\n}\n\nfn main() {\n    // Sem o arquivo, valem os padrões.\n    let texto = std::fs::read_to_string(\"config.txt\").unwrap_or_default();\n    let config = ler(&texto);\n    println!(\"{} na porta {}\", config.nome, config.porta);\n}","old":"struct Config {\n    nome: String,\n    porta: u16,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned(), porta: 8080 };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=') {\n            let chave = chave.trim();\n            let valor = valor.trim();\n            if chave == \"nome\" {\n                config.nome = valor.to_owned();\n            } else if chave == \"porta\" {\n                if let Ok(p) = valor.parse::<u16>() {\n                    config.porta = p;\n                }\n            }\n        }\n    }\n    config\n}\n\nstruct Config {\n    nome: String,\n}\n\nfn ler(texto: &str) -> Config {\n    let mut config = Config { nome: \"servidor\".to_owned() };\n    for linha in texto.lines() {\n        let linha = linha.trim();\n        if linha.is_empty() || linha.starts_with('#') {\n            continue;\n        }\n        if let Some((chave, valor)) = linha.split_once('=')\n            && chave.trim() == \"nome\"\n        {\n            config.nome = valor.trim().to_owned();\n        }\n    }\n    config\n}\n\nfn main() {\n    // Sem o arquivo, valem os padrões.\n    let texto = std::fs::read_to_string(\"config.txt\").unwrap_or_default();\n    let config = ler(&texto);\n    println!(\"{} na porta {PORTA}\", config.nome);\n}","path":"src/main.rs"}
+edited src/main.rs
+
+== 9 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling servidor v0.1.0 (<jarvis>/target/evals/E19-1/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/main.rs (target/debug/build/servidor/8e84eea86abfe27f/out/servidor-8e84eea86abfe27f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== 10 [final] 
+A porta agora é lida do arquivo `config.txt` (chave `porta`), com fallback para 8080 se não estiver presente. O código foi corrigido removendo duplicatas e ajustando a impressão. A compilação com `cargo test` passou sem erros.
+
+verificador: passou
