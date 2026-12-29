@@ -99,7 +99,13 @@ pre:empty { display: none; }
 .code .copy { position: absolute; top: 8px; right: 8px; background: var(--panel); opacity: 0; }
 .code:hover .copy, .copy:focus-visible { opacity: 1; }
 .note .copy { margin-left: 8px; }
-.rating .copy[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.rating { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 18px; color: var(--soft); font-size: 14px; }
+.rating button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.guess { font-size: 13px; }
+.lesson { margin: 0 0 18px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 13px; animation: arrive .2s ease-out; }
+.lesson h2 { font-size: 16px; margin: 0; }
+.lesson textarea { display: block; width: 100%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
+.lesson textarea:focus-visible { border-color: var(--accent); }
 .c-comment { color: var(--soft); font-style: italic; }
 .c-keyword { color: var(--c-keyword); }
 .c-string { color: var(--c-string); }

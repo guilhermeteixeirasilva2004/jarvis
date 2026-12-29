@@ -277,6 +277,8 @@ fn an_episode_tells_what_was_done_and_how_it_ended() {
             date: START.to_string()[..10].to_owned(),
             stop_reason: "completed".to_owned(),
             helped: Some(true),
+            guess: None,
+            ran: vec![],
             changed: vec!["a.js".to_owned(), "b,1.js".to_owned()],
             last_error: Some("falhou".to_owned()),
             answer: Some("pronto".to_owned()),
@@ -291,4 +293,48 @@ fn an_episode_tells_what_was_done_and_how_it_ended() {
     );
     store.delete_session(Database::session(), "/p").unwrap();
     assert!(store.episodes("/p", current).unwrap().is_empty());
+}
+
+#[test]
+fn a_task_is_guessed_from_what_happened_to_it() {
+    let database = Database::new("guess");
+    let store = database.store();
+    let edit = r#"{"tool":"edit_file","arguments":{"path":"a.js","old":"x","new":"y"}}"#;
+    let test = r#"{"tool":"run_command","arguments":{"program":"node","args":["--test","a b"]}}"#;
+    let finished = |id: u8| Timestamp::from_millis(START.as_millis() + u64::from(id) * 10 + 5);
+    let run = |id: u8, request: &str, actions: &[(&str, &str)]| {
+        let mut record = task(id, request);
+        record.started_at = Timestamp::from_millis(START.as_millis() + u64::from(id) * 10);
+        store.start_task(&record).unwrap();
+        for (number, (json, content)) in (1..).zip(actions) {
+            let mut step = step(id, number, StepStatus::Tool(ToolStatus::Ok));
+            let mut action = action(id * 10 + u8::try_from(number).unwrap());
+            action.proposal = ProposedAction::parse(json).unwrap();
+            step.action = Some(action);
+            step.content = (*content).to_owned();
+            store.append(&step).unwrap();
+        }
+        store
+            .finish_task(record.id, StopReason::Completed, finished(id))
+            .unwrap();
+    };
+    run(1, "muda e testa", &[(edit, ""), (test, "# tests 3")]);
+    run(2, "testa e muda", &[(test, "# tests 3"), (edit, "")]);
+    run(3, "nenhum teste", &[(edit, ""), (test, "# tests 0")]);
+    run(4, "muda outra", &[(edit, ""), (test, "# tests 3")]);
+    run(5, "não funcionou", &[]);
+    run(6, "muda e desfaz", &[(edit, ""), (test, "# tests 3")]);
+    assert!(store.mark_undone("/p", finished(6)).unwrap());
+    assert!(!store.mark_undone("/outro", finished(1)).unwrap());
+
+    let tasks = store.tasks(Database::session()).unwrap();
+    let guesses: Vec<_> = tasks.iter().map(|(_, task)| task.guess).collect();
+    assert_eq!(
+        guesses,
+        [Some(true), None, None, Some(false), None, Some(false)]
+    );
+    assert_eq!(tasks[0].0, task(1, "").id.to_string());
+    let first = store.episode(task(1, "").id).unwrap().unwrap();
+    assert_eq!(first.ran, ["node --test a b"]);
+    assert_eq!(store.episode(task(5, "").id).unwrap(), None, "só conversa");
 }

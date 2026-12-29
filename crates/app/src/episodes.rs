@@ -33,6 +33,7 @@ pub fn past_tasks(
         let rating = match episode.helped {
             Some(true) => "helped",
             Some(false) => "did_not_help",
+            None if episode.guess.is_some() => "guessed",
             None => "unrated",
         };
         metrics::counter!("nexus_memory_past_tasks_used_total", "rating" => rating).increment(1);
@@ -41,10 +42,11 @@ pub fn past_tasks(
 }
 
 /// O texto inteiro, e não o cortado: um corte pode esconder o começo da chave.
-fn holds_secret(episode: &Episode) -> bool {
+pub(crate) fn holds_secret(episode: &Episode) -> bool {
     [&episode.request, &episode.topic]
         .into_iter()
         .chain(&episode.changed)
+        .chain(&episode.ran)
         .chain(&episode.last_error)
         .chain(&episode.answer)
         .any(|text| looks_like_secret(text))

@@ -651,6 +651,7 @@ tarefa → passo → montagem do contexto
 | Dados | `nexus_db_query_duration_seconds` | histograma | operação |
 | Dados | `nexus_memory_notes_used_total` | contador | como foi escolhida |
 | | `nexus_memory_past_tasks_used_total` | contador | se serviu |
+| | `nexus_lessons_total` | contador | resultado |
 | | `nexus_storage_bytes` | medidor | categoria |
 | Filas | `nexus_queue_depth` | medidor | fila |
 | Interface | `nexus_desktop_connections_total` | contador | nenhum |
@@ -765,8 +766,10 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 062 | `git_push` envia o branch atual para o GitHub, com R4: o git que usa a rede parte de um repositório vazio, com o endereço já conferido e uma chave só do Nexus em `~/.config/nexus/github-token` | a configuração de um projeto poderia desviar o envio ou a chave; a senha do `gh` está no cofre do sistema, que é proibido, e pode até apagar repositórios | o usuário cria a chave e o repositório; nunca força nem envia a `main`; um commit com segredo bloqueia tudo; nesse envio, o sandbox alcança a rede inteira | aceita |
 | 063 | Comunicação e visão saem da 1.9 e formam a 0.5, nesta ordem: falar com ele, resposta em voz, tela e webcam. O RAG e as versões seguintes descem um número (muda a ADR 060). O histórico da tela guarda 3 dias de prints no disco (desenho em `docs/BACKLOG.md`, seção 5); muda a ADR 055 | falar é independente do resto e útil todo dia; o histórico evita explicar o que está na tela | até 5 GB de disco; a visão disputa a VRAM com o contexto; um print pode mostrar um segredo, por isso há pausa e os comandos do sandbox não alcançam a pasta | aceita |
 | 064 | Tarefas passadas se acham comparando as palavras do pedido com as últimas 500 do projeto, em memória, sem índice; até 3 entram, primeiro as que serviram, depois as que não serviram | os pedidos são curtos e poucos: um índice duplicaria texto e exigiria migração; pedido como "pode começar" usa o assunto da conversa | não acha sinônimos, que ficam para o RAG; aviso só nos pedidos que têm alguma, para as instruções não mudarem; desliga com `memory.past_tasks = false` | aceita |
+| 065 | Quando o usuário não avalia, o Nexus dá um palpite a partir do que já está gravado: algo rodou bem depois da última mudança, parou sem terminar, foi desfeito ou o pedido seguinte reclama. O palpite aparece como palpite e vale menos que a avaliação | quase ninguém clica: nas 18 primeiras tarefas, nenhuma foi avaliada | teste que passa não prova que era o pedido; reclamação se acha por frases fixas | aceita |
+| 066 | A lição sai de uma chamada à parte ao modelo depois da avaliação, e vira nota do projeto só quando o usuário manda guardar, com o texto que ele deixar | texto malicioso salvo viraria instrução amanhã; sem saber o motivo, o modelo não deve inventar, então a janela pergunta | a primeira avaliação depois de um descanso acorda o modelo; não há tabela própria | aceita |
 
-As de 001 a 053 são de 2026-12-28; as de 054 a 064, de 2026-12-29.
+As de 001 a 053 são de 2026-12-28; as de 054 a 066, de 2026-12-29.
 
 ## 13. Em aberto
 
@@ -832,7 +835,7 @@ Monta o que o modelo lê e interpreta o que ele responde.
 | De sessão | passos, resultados e plano | SQLite | 1 |
 | De longo prazo | notas curtas: preferências, decisões, fatos do projeto | SQLite com busca textual | 1 |
 | De episódios | tarefas passadas: pedido, resultado e se serviu | SQLite | 0.4 |
-| De lições | o que deu certo ou errado, tirado dos episódios | SQLite | 0.4 |
+| De lições | o que deu certo ou errado, tirado dos episódios | notas do projeto (ADR 066) | 0.4 |
 | Do projeto | mapa dos arquivos, funções e comandos de teste | SQLite | 0.4 |
 | Semântica (RAG) | trechos de documentos e código por palavra e por sentido | SQLite, com índice vetorial | 0.6 |
 

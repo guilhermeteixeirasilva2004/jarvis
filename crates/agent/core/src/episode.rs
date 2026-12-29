@@ -18,6 +18,8 @@ const MAX_ANSWER: usize = 400;
 const MAX_ERROR: usize = 160;
 const MAX_PATH: usize = 120;
 const MAX_FILES: usize = 6;
+const MAX_COMMAND: usize = 120;
+const MAX_COMMANDS: usize = 3;
 
 /// Aparecem em qualquer pedido, então não dizem do que ele trata. Sem acento.
 const COMMON_WORDS: &[&str] = &[
@@ -31,6 +33,57 @@ const COMMON_WORDS: &[&str] = &[
     "umas", "uns", "vai", "vamos", "voce", "comecar",
 ];
 
+/// Começos de frase de quem não gostou do resultado. Sem acento.
+const COMPLAINTS: &[&str] = &[
+    "ainda nao",
+    "continua com",
+    "continua dando",
+    "deu errado",
+    "deu erro",
+    "desfaz isso",
+    "desfaz o que",
+    "esta errado",
+    "nao deu certo",
+    "nao era isso",
+    "nao ficou",
+    "nao funciona",
+    "nao funcionou",
+    "nao serviu",
+    "ta errado",
+    "voce errou",
+];
+
+/// O que se vê de uma tarefa sem perguntar ao usuário.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Signs<'a> {
+    pub stop_reason: &'a str,
+    pub undone: bool,
+    /// Algo rodou bem depois da última mudança.
+    pub verified: bool,
+    /// O pedido seguinte da mesma conversa.
+    pub next_request: Option<&'a str>,
+}
+
+/// Palpite de se a tarefa serviu. `None` quando não dá para saber. Nunca vale
+/// mais que a palavra do usuário.
+#[must_use]
+pub fn guess(signs: Signs<'_>) -> Option<bool> {
+    if signs.undone || signs.next_request.is_some_and(complains) {
+        return Some(false);
+    }
+    match signs.stop_reason {
+        "no_progress" | "step_limit" | "time_limit" | "invalid_output" => Some(false),
+        "completed" if signs.verified => Some(true),
+        _ => None,
+    }
+}
+
+fn complains(request: &str) -> bool {
+    let plain: String = request.to_lowercase().chars().map(without_accent).collect();
+    let words = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    COMPLAINTS.iter().any(|complaint| words.contains(complaint))
+}
+
 /// O que ficou de uma tarefa de outra conversa.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Episode {
@@ -42,8 +95,12 @@ pub struct Episode {
     pub stop_reason: String,
     /// O que o usuário disse do resultado. `None` se não disse.
     pub helped: Option<bool>,
+    /// O que os sinais indicam, enquanto ele não diz: `guess`.
+    pub guess: Option<bool>,
     /// Arquivos criados ou mudados.
     pub changed: Vec<String>,
+    /// Comandos que deram certo.
+    pub ran: Vec<String>,
     /// Começo do último erro de ferramenta.
     pub last_error: Option<String>,
     /// Só de tarefa que chegou ao fim.
@@ -71,17 +128,20 @@ impl Episode {
         match self.helped {
             Some(true) => 0,
             Some(false) => 1,
-            None => 2,
+            None if self.guess.is_some() => 2,
+            None => 3,
         }
     }
 
     /// Texto para o modelo, em inglês como as instruções.
     #[must_use]
     pub fn render(&self) -> String {
-        let verdict = match self.helped {
-            Some(true) => "the user said it HELPED",
-            Some(false) => "the user said it DID NOT HELP",
-            None => "not rated by the user",
+        let verdict = match (self.helped, self.guess) {
+            (Some(true), _) => "the user said it HELPED",
+            (Some(false), _) => "the user said it DID NOT HELP",
+            (None, Some(true)) => "it probably worked, but the user did not confirm",
+            (None, Some(false)) => "it probably did not work, but the user did not confirm",
+            (None, None) => "not rated by the user",
         };
         let mut text = format!("- request: {}\n", short(&self.request, MAX_REQUEST));
         let mut line = |name: &str, value: &str| {
@@ -103,6 +163,9 @@ impl Episode {
                 .map(|path| short(path, MAX_PATH))
                 .collect();
             line("changed", &files.join(", "));
+        }
+        for command in self.ran.iter().take(MAX_COMMANDS) {
+            line("ran", &short(command, MAX_COMMAND));
         }
         if let Some(error) = &self.last_error {
             line("last error", &short(error, MAX_ERROR));
@@ -254,7 +317,10 @@ mod tests {
         };
         let past = vec![
             rated("teste do login novo", None),
-            rated("teste do login azul", None),
+            Episode {
+                guess: Some(true),
+                ..done("teste do login azul")
+            },
             rated("teste do login ruim", Some(false)),
             rated("teste do login bom", Some(true)),
         ];
@@ -263,9 +329,59 @@ mod tests {
             [
                 "teste do login bom",
                 "teste do login ruim",
-                "teste do login novo"
+                "teste do login azul"
             ]
         );
+    }
+
+    #[test]
+    fn a_guess_needs_a_clear_sign() {
+        let signs = Signs {
+            stop_reason: "completed",
+            ..Signs::default()
+        };
+        let next = |request| Signs {
+            verified: true,
+            next_request: Some(request),
+            ..signs
+        };
+        for (signs, expected) in [
+            (signs, None),
+            (
+                Signs {
+                    verified: true,
+                    ..signs
+                },
+                Some(true),
+            ),
+            (
+                Signs {
+                    verified: true,
+                    undone: true,
+                    ..signs
+                },
+                Some(false),
+            ),
+            (
+                Signs {
+                    stop_reason: "no_progress",
+                    ..signs
+                },
+                Some(false),
+            ),
+            (
+                Signs {
+                    stop_reason: "cancelled",
+                    ..signs
+                },
+                None,
+            ),
+            (next("faz um botão que desfaz"), Some(true)),
+            (next("Não  funcionou, olha"), Some(false)),
+            (next("consegue achar por que deu errado?"), Some(false)),
+        ] {
+            assert_eq!(guess(signs), expected, "{signs:?}");
+        }
     }
 
     #[test]

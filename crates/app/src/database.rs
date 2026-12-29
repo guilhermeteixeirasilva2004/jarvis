@@ -7,13 +7,18 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-use nexus_agent_adapters::{FEEDBACK_SCHEMA, SESSIONS_SCHEMA};
+use nexus_agent_adapters::{FEEDBACK_SCHEMA, SESSIONS_SCHEMA, UNDONE_SCHEMA};
 use nexus_memory_adapters::NOTES_SCHEMA;
 use rusqlite::{Connection, TransactionBehavior};
 
 /// A posição é a versão do banco. Só se acrescenta no fim: o que já foi
 /// aplicado em algum banco nunca muda.
-const MIGRATIONS: &[&str] = &[SESSIONS_SCHEMA, NOTES_SCHEMA, FEEDBACK_SCHEMA];
+const MIGRATIONS: &[&str] = &[
+    SESSIONS_SCHEMA,
+    NOTES_SCHEMA,
+    FEEDBACK_SCHEMA,
+    UNDONE_SCHEMA,
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DatabaseError {

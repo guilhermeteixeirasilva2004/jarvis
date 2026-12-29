@@ -7,16 +7,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use nexus_agent_core::SessionStore;
-use nexus_kernel::{SessionId, TaskId};
+use nexus_kernel::{SessionId, TaskId, Timestamp};
+use nexus_memory_core::{NewNote, NoteError, NoteText, Source};
 use nexus_policy_core::{Answer, escape_for_terminal};
 use nexus_tools_adapters::{Undo, UndoStep};
 
 use super::link::{Link, WindowPrompt};
 use super::protocol::{Event, PastRequest, Request, SessionItem, UndoItem, VERSION};
 use crate::chat::{Chat, ChatError, explain};
+use crate::lesson;
 use crate::project::Project;
 use crate::screen::visible;
 use crate::undo::{ago, reason};
@@ -169,6 +170,7 @@ impl Service<'_> {
         inbox: &Inbox,
     ) -> Option<Wanted> {
         let mut shown = None;
+        let mut proposed = None;
         while let Some(request) = self.next(inbox) {
             match request {
                 Request::Open { project, session } => return Some(Wanted { project, session }),
@@ -184,14 +186,25 @@ impl Service<'_> {
                     }
                     self.sessions(&conversation.project);
                 }
-                Request::Rate { task, helped } => self.rate(conversation.session, &task, helped),
+                Request::Rate { task, helped } => {
+                    if let Some(id) = self.rate(conversation.session, &task, helped) {
+                        proposed = self.lesson(id, inbox);
+                        self.link.send(&Event::Lesson {
+                            task,
+                            text: proposed.as_ref().map(ToString::to_string),
+                        });
+                    }
+                }
+                Request::SaveLesson { text } => {
+                    self.save_lesson(conversation, &text, proposed.as_ref());
+                }
                 Request::Ask { text } => {
                     shown = None;
                     self.ask(conversation, &text, inbox);
                 }
                 Request::Undo {} => shown = self.preview_undo(project),
                 Request::ConfirmUndo {} => match shown.take() {
-                    Some(action) => self.undo(project, action),
+                    Some(action) => self.undo(project, action, &conversation.project),
                     None => self.error("não há nada mostrado para desfazer"),
                 },
                 // A thread que lê já cuidou destes.
@@ -217,6 +230,7 @@ impl Service<'_> {
         match result {
             Ok(report) => self.link.send(&Event::Finished {
                 task: Some(report.task.to_string()),
+                guess: self.guess(report.task),
                 untested: report.untested,
                 stopped: report.answer.is_none().then(|| explain(report.reason)),
                 answer: report.answer.map(|answer| visible(&answer, "")),
@@ -225,6 +239,7 @@ impl Service<'_> {
                 self.error(&format!("pedido grande demais: {error}"));
                 self.link.send(&Event::Finished {
                     task: None,
+                    guess: None,
                     answer: None,
                     stopped: Some("pedido grande demais"),
                     untested: false,
@@ -235,9 +250,12 @@ impl Service<'_> {
 
     fn history(&self, session: SessionId) -> Vec<PastRequest> {
         // Se não der para ler, o laço recusa o próximo pedido e diz o motivo.
-        let past = self.chat.store.load(session).unwrap_or_default();
+        let past = self.chat.store.tasks(session).unwrap_or_default();
         past.into_iter()
-            .map(|task| PastRequest {
+            .map(|(id, task)| PastRequest {
+                task: id,
+                helped: task.helped,
+                guess: task.guess,
                 request: visible(&task.request, ""),
                 answer: task.answer.map(|answer| visible(&answer, "")),
             })
@@ -280,17 +298,76 @@ impl Service<'_> {
         false
     }
 
-    fn rate(&self, session: SessionId, task: &str, helped: bool) {
-        let rated = task.parse::<TaskId>().map_or(Ok(false), |task| {
-            self.chat.store.rate(session, task, helped)
-        });
+    /// Sem palpite, a janela só pergunta.
+    fn guess(&self, task: TaskId) -> Option<bool> {
+        self.chat.store.episode(task).ok().flatten()?.guess
+    }
+
+    /// A tarefa, se a nota foi guardada.
+    fn rate(&self, session: SessionId, task: &str, helped: bool) -> Option<TaskId> {
+        let id = task.parse::<TaskId>().ok();
+        let rated = id.map_or(Ok(false), |id| self.chat.store.rate(session, id, helped));
         match rated {
             Ok(true) => {
                 let helped = if helped { "yes" } else { "no" };
                 metrics::counter!("nexus_task_feedback_total", "helped" => helped).increment(1);
+                return id;
             }
             Ok(false) => self.error("não achei a tarefa que você avaliou"),
             Err(error) => self.error(&error.to_string()),
+        }
+        None
+    }
+
+    /// Só uma tarefa que fez algo tem o que ensinar.
+    fn lesson(&self, task: TaskId, inbox: &Inbox) -> Option<NoteText> {
+        let episode = self.chat.store.episode(task).unwrap_or_else(|error| {
+            tracing::warn!(%error, "no lesson without the task");
+            None
+        })?;
+        let cancel = self.interrupts.begin_task();
+        if inbox.gone.load(Ordering::Acquire) {
+            cancel.cancel();
+        }
+        let lesson = self
+            .link
+            .quietly(|| lesson::propose(self.chat.model, &episode, &cancel));
+        self.interrupts.end_task();
+        lesson
+    }
+
+    /// Quem aprova é o usuário, ao mandar guardar. Se ele mudou o texto, a nota é
+    /// dele.
+    fn save_lesson(
+        &self,
+        conversation: &Conversation<'_>,
+        text: &str,
+        proposed: Option<&NoteText>,
+    ) {
+        let text = match NoteText::parse(text) {
+            Ok(text) => text,
+            Err(error) => {
+                self.error(&format!("não guardei a lição: {}", problem(error)));
+                return;
+            }
+        };
+        let source = if proposed == Some(&text) {
+            Source::Agent
+        } else {
+            Source::User
+        };
+        let note = NewNote {
+            project: Some(conversation.project.clone()),
+            text,
+            source,
+            at: self.chat.clock.now(),
+        };
+        match conversation.memory.save(&note) {
+            Ok(_) => {
+                metrics::counter!("nexus_lessons_total", "result" => "saved").increment(1);
+                self.link.send(&Event::LessonSaved);
+            }
+            Err(error) => self.error(&format!("não guardei a lição: {error}")),
         }
     }
 
@@ -318,10 +395,17 @@ impl Service<'_> {
         }
     }
 
-    fn undo(&self, project: &Project, action: Undo) {
+    fn undo(&self, project: &Project, action: Undo, workspace: &str) {
         let files = &project.files;
+        let when = timestamp(action.when);
         match files.history.undo(&files.workspace, action) {
-            Ok(left) => self.link.send(&Event::Undone { left: items(&left) }),
+            Ok(left) => {
+                // Só melhora o palpite: o que foi desfeito já voltou.
+                if let Err(error) = self.chat.store.mark_undone(workspace, when) {
+                    tracing::warn!(%error, "the undone task was not marked");
+                }
+                self.link.send(&Event::Undone { left: items(&left) });
+            }
             Err(error) => self.error(&format!("não consegui desfazer: {error}")),
         }
     }
@@ -343,6 +427,20 @@ impl Service<'_> {
         self.link.send(&Event::Error {
             text: visible(text, ""),
         });
+    }
+}
+
+fn timestamp(when: SystemTime) -> Timestamp {
+    let since = when.duration_since(UNIX_EPOCH).unwrap_or_default();
+    Timestamp::from_millis(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+}
+
+const fn problem(error: NoteError) -> &'static str {
+    match error {
+        NoteError::Empty => "ela está vazia",
+        NoteError::TooLong => "passa de 500 letras",
+        NoteError::Control => "tem caracteres invisíveis",
+        NoteError::Secret => "parece ter uma senha ou chave, e isso o Nexus nunca guarda",
     }
 }
 

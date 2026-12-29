@@ -5,6 +5,7 @@
 mod action;
 mod context;
 mod episode;
+mod lesson;
 mod outcome;
 mod ports;
 mod record;
@@ -12,7 +13,8 @@ mod run;
 
 pub use action::{Action, Arguments, InvalidReply, ProposedAction};
 pub use context::{ContextBudget, PROMPT_VERSION};
-pub use episode::{Episode, MAX_EPISODES, similar};
+pub use episode::{Episode, MAX_EPISODES, Signs, guess, similar};
+pub use lesson::{lesson_messages, read_lesson};
 pub use outcome::{Execution, Flow, StopReason, ToolOutcome, ToolStatus, Work};
 pub use ports::{
     CallLimits, CancelToken, Message, ModelError, ModelGateway, ModelOutput, ModelReply,

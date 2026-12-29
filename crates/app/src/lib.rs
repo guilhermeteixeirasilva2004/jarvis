@@ -10,6 +10,7 @@ pub mod environment;
 mod episodes;
 pub mod gpu;
 mod interrupts;
+mod lesson;
 pub mod memory;
 pub mod model_file;
 pub mod model_server;

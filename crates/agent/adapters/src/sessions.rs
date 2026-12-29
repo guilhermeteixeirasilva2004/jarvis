@@ -50,9 +50,12 @@ CREATE TABLE agent_steps (
 pub const FEEDBACK_SCHEMA: &str =
     "ALTER TABLE agent_tasks ADD COLUMN helped INTEGER CHECK (helped IN (0, 1));";
 
+/// O usuário voltou atrás em algo que a tarefa mudou.
+pub const UNDONE_SCHEMA: &str = "ALTER TABLE agent_tasks ADD COLUMN undone INTEGER NOT NULL DEFAULT 0 CHECK (undone IN (0, 1));";
+
 /// Pedidos anteriores que se lê de uma sessão. O contexto corta mais, se
 /// precisar.
-const MAX_PAST_TASKS: u32 = 50;
+pub(crate) const MAX_PAST_TASKS: u32 = 50;
 /// Ações lembradas de cada pedido anterior.
 const MAX_PAST_ACTIONS: u32 = 6;
 const MAX_LISTED_SESSIONS: u32 = 100;
@@ -219,6 +222,20 @@ impl SqliteSessionStore {
             )
         })?;
         Ok(changed == 1)
+    }
+
+    /// Anota que algo feito neste instante foi desfeito. `false` se nenhuma tarefa
+    /// do projeto estava em andamento nele.
+    pub fn mark_undone(&self, workspace: &str, at: Timestamp) -> Result<bool, SessionError> {
+        let changed = timed("mark_undone", || {
+            self.connection.execute(
+                "UPDATE agent_tasks SET undone = 1
+                 WHERE started_at <= ?2 AND finished_at >= ?2
+                   AND session_id IN (SELECT id FROM agent_sessions WHERE workspace = ?1)",
+                params![workspace, at.to_string()],
+            )
+        })?;
+        Ok(changed > 0)
     }
 
     /// Apaga uma conversa do projeto, com tudo que ela guardou. `false` se não existe.

@@ -43,6 +43,7 @@ impl ModelGateway for FakeModel<'_> {
                 }
                 return Err(ModelError::Cancelled);
             }
+            Some(text) if !text.starts_with('{') => ModelOutput::Text(text.to_owned()),
             Some(call) => ModelOutput::ToolCall {
                 json: call.to_owned(),
             },

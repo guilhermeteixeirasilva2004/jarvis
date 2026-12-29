@@ -166,20 +166,57 @@ function deleteButton(id, title) {
   return button;
 }
 
-function rating(task) {
-  const box = element("span", "rating");
-  const choices = [[true, "Serviu"], [false, "Não serviu"]];
-  for (const [helped, label] of choices) {
-    const button = element("button", "copy", label);
+const lessons = new Map();
+let saving = null;
+
+function rating({ task, helped = null, guess = null }) {
+  const box = element("div", "rating");
+  box.append(element("span", "", "Isso serviu?"));
+  const choices = [[true, "Serviu"], [false, "Não serviu"]].map(([value, label]) => {
+    const button = element("button", "", label);
     button.type = "button";
-    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", String(helped === value));
     button.onclick = () => {
-      for (const other of box.children) other.setAttribute("aria-pressed", String(other === button));
-      send({ type: "rate", task, helped });
+      if (button.getAttribute("aria-pressed") === "true") return;
+      for (const other of choices) other.setAttribute("aria-pressed", String(other === button));
+      hint.remove();
+      lessons.get(task)?.node.remove();
+      const node = element("p", "note pulse", "Vendo se há uma lição para guardar…");
+      box.after(node);
+      lessons.set(task, { node, helped: value });
+      send({ type: "rate", task, helped: value });
     };
-    box.append(button);
-  }
+    return button;
+  });
+  const hint = element("span", "guess", helped === null && guess !== null ? `Meu palpite: ${guess ? "serviu" : "não serviu"}` : "");
+  box.append(...choices, hint);
   return box;
+}
+
+// Se não serviu, quem sabe o motivo é a pessoa: o campo aparece mesmo vazio.
+function lessonCard({ node, helped }, text) {
+  if (text === null && helped) return node.remove();
+  const card = element("section", "lesson");
+  const box = element("textarea");
+  box.rows = 2;
+  box.maxLength = 500;
+  box.value = text ?? "";
+  box.placeholder = "Por exemplo: prefiro que ele pergunte antes de criar arquivos";
+  const title = element("h2", "", helped ? "Guardar esta lição?" : "O que ele deve fazer diferente?");
+  box.setAttribute("aria-label", title.textContent);
+  const buttons = element("div", "buttons");
+  const yes = element("button", "primary", "Guardar");
+  const no = element("button", "", "Agora não");
+  yes.type = no.type = "button";
+  yes.onclick = () => {
+    if (!box.value.trim()) return box.focus();
+    saving = card;
+    send({ type: "save_lesson", text: box.value });
+  };
+  no.onclick = () => card.remove();
+  buttons.append(yes, no);
+  card.append(title, element("p", "note", "Vale para as próximas conversas deste projeto. Você pode mudar o texto."), box, buttons);
+  node.replaceWith(card);
 }
 
 /** O caminho vira um botão que abre o arquivo no programa padrão. */
@@ -388,10 +425,12 @@ const handlers = {
     for (const notice of event.notices ?? []) note(notice, "warning");
     if (event.history?.length) {
       $("empty").hidden = true;
-      for (const { request, answer } of event.history) {
+      for (const past of event.history) {
+        const { request, answer } = past;
         add(element("div", "mine", request));
         if (answer === null) note("Não terminou.", "stopped");
         else renderAnswer(add(element("div", "answer")), answer);
+        add(rating(past));
       }
       talk.scrollTop = talk.scrollHeight;
     }
@@ -477,11 +516,20 @@ const handlers = {
     if (state.speed) facts.push(`${Math.round(state.speed)} tokens por segundo`);
     const summary = note(facts.join(" · "));
     if (event.answer !== null) summary.append(copyButton("Copiar resposta", () => event.answer));
-    if (event.task) summary.append(rating(event.task));
+    if (event.task) add(rating(event));
     Object.assign(state, { working: false, started: false, answer: null, tool: null });
     refresh();
     send({ type: "sessions" });
     $("request").focus();
+  },
+  lesson({ task, text }) {
+    const waiting = lessons.get(task);
+    lessons.delete(task);
+    if (waiting?.node.isConnected) lessonCard(waiting, text);
+  },
+  lesson_saved() {
+    saving?.replaceWith(element("p", "note", "Lição guardada. Para ver ou apagar: nexusd notas."));
+    saving = null;
   },
   undo_preview(event) {
     $("undo-title").textContent = `${event.title} (${event.when})`;

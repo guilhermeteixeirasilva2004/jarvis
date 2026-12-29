@@ -274,7 +274,7 @@ fn render_result(proposal: &ProposedAction, outcome: &ToolOutcome) -> String {
 
 /// Troca o `<` de tudo que pareça abrir ou fechar um bloco `<data>`, para o
 /// conteúdo não conseguir sair do bloco em que está.
-fn escape_data_tags(text: &str) -> String {
+pub(crate) fn escape_data_tags(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('<') {

@@ -44,7 +44,8 @@ CREATE TABLE agent_tasks (
               'invalid_output','model_unavailable','denied','cancelled','internal_error')),
   started_at  TEXT NOT NULL,
   finished_at TEXT,
-  helped      INTEGER CHECK (helped IN (0, 1))  -- serviu ou não, dito pelo usuário
+  helped      INTEGER CHECK (helped IN (0, 1)),  -- serviu ou não, dito pelo usuário
+  undone      INTEGER NOT NULL DEFAULT 0 CHECK (undone IN (0, 1))  -- algo dela foi desfeito
 ) STRICT;
 CREATE INDEX agent_tasks_session ON agent_tasks(session_id, started_at);
 

@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -28,6 +28,8 @@ pub struct Link {
     /// Nunca se repete, nem de uma janela para outra: uma resposta atrasada não
     /// pode aprovar outra ação.
     last_question: AtomicU64,
+    /// O modelo escreve algo que não é a resposta de um pedido.
+    quiet: AtomicBool,
 }
 
 impl Link {
@@ -63,6 +65,14 @@ impl Link {
         }
     }
 
+    /// Roda sem mostrar o que o modelo vai escrevendo.
+    pub(super) fn quietly<T>(&self, run: impl FnOnce() -> T) -> T {
+        self.quiet.store(true, Ordering::Release);
+        let result = run();
+        self.quiet.store(false, Ordering::Release);
+        result
+    }
+
     fn client(&self) -> MutexGuard<'_, Option<UnixStream>> {
         self.client.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -70,6 +80,9 @@ impl Link {
 
 impl View for Link {
     fn live(&self, event: &Live) {
+        if self.quiet.load(Ordering::Acquire) {
+            return;
+        }
         self.send(&match event {
             Live::Started => Event::Thinking,
             Live::Answer(text) => Event::Answer {

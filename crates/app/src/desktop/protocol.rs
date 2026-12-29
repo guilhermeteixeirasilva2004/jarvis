@@ -27,6 +27,10 @@ pub enum Request {
         task: String,
         helped: bool,
     },
+    /// Guarda a lição, como o usuário a deixou.
+    SaveLesson {
+        text: String,
+    },
     Ask {
         text: String,
     },
@@ -147,11 +151,19 @@ pub enum Event<'a> {
     Finished {
         /// Para dizer depois se serviu. `None` se não chegou a haver tarefa.
         task: Option<String>,
+        /// O que os sinais indicam, até o usuário dizer.
+        guess: Option<bool>,
         answer: Option<String>,
         stopped: Option<&'static str>,
         /// Mudou código e não rodou nada depois.
         untested: bool,
     },
+    /// Resposta a uma avaliação. `None` se não há lição a propor.
+    Lesson {
+        task: String,
+        text: Option<String>,
+    },
+    LessonSaved,
     UndoPreview {
         title: String,
         when: String,
@@ -170,6 +182,10 @@ pub enum Event<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PastRequest {
+    pub task: String,
+    /// O que o usuário disse do resultado, e o palpite enquanto ele não diz.
+    pub helped: Option<bool>,
+    pub guess: Option<bool>,
     pub request: String,
     /// `None` se a tarefa não chegou ao fim.
     pub answer: Option<String>,

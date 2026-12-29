@@ -141,7 +141,8 @@ A janela liga o `nexusd` com `servir --com-a-janela`: ele encerra e desliga o mo
 | `open` | `project`, `session` opcional | escolhe a pasta; começa uma conversa ou continua a pedida |
 | `sessions` | | pede as conversas do projeto |
 | `delete_session` | `session` | apaga uma conversa do projeto; se era a aberta, começa outra |
-| `rate` | `task`, `helped` | diz se o resultado de uma tarefa desta conversa serviu |
+| `rate` | `task`, `helped` | diz se o resultado de uma tarefa desta conversa serviu; a resposta é `lesson` |
+| `save_lesson` | `text` | guarda a lição como nota do projeto, com o texto que o usuário aprovou |
 | `ask` | `text` | faz um pedido |
 | `decide` | `id`, `answer`: `yes`, `no` ou `stop` | responde a uma permissão |
 | `cancel` | | cancela a tarefa em andamento |
@@ -158,6 +159,7 @@ A janela liga o `nexusd` com `servir --com-a-janela`: ele encerra e desliga o mo
 | `thinking`, `answer`, `tool`, `written` | a resposta do modelo, aos poucos |
 | `step`, `changed` | resultado de uma ação e os arquivos que um comando mudou |
 | `permission`, `permission_closed` | pergunta, e quando ela deixa de valer |
+| `lesson`, `lesson_saved` | depois de `rate`, a lição proposta ou `null`; e quando ela foi guardada |
 | `undo_preview`, `nothing_to_undo`, `undone` | desfazer |
 | `error` | algo não deu certo, e a conversa continua |
 

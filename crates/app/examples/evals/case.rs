@@ -119,8 +119,8 @@ impl Case {
             stop_reason: "completed".to_owned(),
             helped: past.helped,
             changed: past.changed.clone(),
-            last_error: None,
             answer: Some(past.answer.clone()),
+            ..Episode::default()
         });
         similar(&self.request, past.collect())
             .iter()

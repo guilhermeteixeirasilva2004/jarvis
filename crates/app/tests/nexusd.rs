@@ -198,7 +198,7 @@ fn warns_about_an_action_cut_by_a_crash_only_once() {
         .execute_batch(
             r#"INSERT INTO agent_sessions VALUES ('s', '/p', '2999-01-01T00:00:00.000Z');
             INSERT INTO agent_tasks VALUES
-              ('t', 's', 'arruma', 'm', 'v1', NULL, '2999-01-01T00:00:00.000Z', NULL, NULL);
+              ('t', 's', 'arruma', 'm', 'v1', NULL, '2999-01-01T00:00:00.000Z', NULL, NULL, 0);
             INSERT INTO agent_steps VALUES
               ('t', 1, 'a', 'run_command', '{"program":"cargo"}', 'unknown', '', NULL, 0, 0, 0);"#,
         )
@@ -225,7 +225,7 @@ fn starting_deletes_only_what_has_expired() {
             "INSERT INTO agent_sessions VALUES ('s', '/p', '2001-01-01T00:00:00.000Z');
             INSERT INTO agent_tasks VALUES
               ('velha', 's', 'p', 'm', 'v1', 'completed', '2001-01-01T00:00:00.000Z',
-               '2001-01-01T00:00:00.000Z', NULL);
+               '2001-01-01T00:00:00.000Z', NULL, 0);
             INSERT INTO agent_sessions VALUES ('vazia', '/p', '2001-01-01T00:00:00.000Z');",
         )
         .unwrap();

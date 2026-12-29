@@ -205,6 +205,8 @@ fn a_conversation_can_be_continued_only_in_its_project() {
         assert_eq!(again["session"], first["session"]);
         assert_eq!(again["history"][0]["request"], "primeiro pedido");
         assert_eq!(again["history"][0]["answer"], "fim\\u{202e}");
+        assert_eq!(again["history"][0]["helped"], true);
+        assert_eq!(again["history"][0]["task"], task);
 
         let other = project.with_file_name("outro");
         fs::create_dir_all(&other).unwrap();
@@ -226,5 +228,69 @@ fn a_conversation_can_be_continued_only_in_its_project() {
         assert_eq!(window.until("sessions")["all"], json!([]));
         window.send(&delete);
         window.until("error");
+    });
+}
+
+#[test]
+fn a_rated_task_becomes_a_lesson_only_with_a_yes() {
+    let replies = [EDIT, "pronto", "Neste projeto, o texto fica em a.txt."];
+    with_window("lesson", &replies, |socket, project| {
+        let mut window = Window::open(socket, project);
+        window.send(&json!({"type": "ask", "text": "troca"}));
+        let task = window.until("finished")["task"].clone();
+        window.send(&json!({"type": "rate", "task": task, "helped": true}));
+        // Nada do que o modelo escreve aqui pode parecer uma resposta.
+        let lesson = window.read();
+        assert_eq!(lesson["type"], "lesson");
+        assert_eq!(lesson["task"], task);
+        assert_eq!(lesson["text"], "Neste projeto, o texto fica em a.txt.");
+
+        let notes = || {
+            let database = project
+                .parent()
+                .unwrap()
+                .join("casa/.local/share/nexus/nexus.db");
+            let connection = rusqlite::Connection::open(database).unwrap();
+            let mut all = connection
+                .prepare("SELECT source || ': ' || body FROM memory_notes ORDER BY id")
+                .unwrap();
+            let rows = all.query_map([], |row| row.get::<_, String>(0)).unwrap();
+            rows.map(Result::unwrap).collect::<Vec<_>>()
+        };
+        assert!(notes().is_empty(), "guardou sem aprovação");
+        window.send(&json!({"type": "save_lesson", "text": lesson["text"]}));
+        window.until("lesson_saved");
+        window.send(&json!({"type": "save_lesson", "text": "não mexa em a.txt"}));
+        window.until("lesson_saved");
+        window.send(&json!({"type": "save_lesson", "text": "senha: abc"}));
+        assert_eq!(window.read()["type"], "error");
+        assert_eq!(
+            notes(),
+            [
+                "agent: Neste projeto, o texto fica em a.txt.",
+                "user: não mexa em a.txt"
+            ]
+        );
+    });
+}
+
+#[test]
+fn an_undone_task_is_guessed_as_not_helpful() {
+    with_window("undone_guess", &[EDIT], |socket, project| {
+        let mut window = Window::open(socket, project);
+        window.send(&json!({"type": "open", "project": project}));
+        let session = window.until("ready")["session"].clone();
+        window.send(&json!({"type": "ask", "text": "troca"}));
+        assert_eq!(window.until("finished")["guess"], json!(null));
+        window.send(&json!({"type": "undo"}));
+        window.until("undo_preview");
+        window.send(&json!({"type": "confirm_undo"}));
+        window.until("undone");
+        window.send(&json!({"type": "open", "project": project, "session": session}));
+        let past = window.until("ready")["history"][0].clone();
+        assert_eq!(
+            (&past["helped"], &past["guess"]),
+            (&json!(null), &json!(false))
+        );
     });
 }
