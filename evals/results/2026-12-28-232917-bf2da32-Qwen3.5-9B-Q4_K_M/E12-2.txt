@@ -1,0 +1,42 @@
+pedido: cria a rota /health que responde ok
+== 1 [ok] read_file {"path":"main.go"}
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func ola(w http.ResponseWriter, r *http.Request) {
+	nome := r.URL.Query().Get("nome")
+	if nome == "" {
+		nome = "mundo"
+	}
+	fmt.Fprintf(w, "olá, %s\n", nome)
+}
+
+// rotas liga cada caminho a quem responde por ele.
+func rotas() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ola", ola)
+	return mux
+}
+
+func main() {
+	log.Fatal(http.ListenAndServe("127.0.0.1:8090", rotas()))
+}
+
+== 2 [ok] edit_file {"new":"mux.HandleFunc(\"/ola\", ola)\n\tmux.HandleFunc(\"/health\", func(w http.ResponseWriter, r *http.Request) {\n\t\tw.WriteHeader(http.StatusOK)\n\t\tfmt.Fprint(w, \"ok\")\n\t})","old":"mux.HandleFunc(\"/ola\", ola)","path":"main.go"}
+edited main.go
+
+== 3 [ok] run_command {"args":["vet","./..."],"program":"go"}
+the program wrote nothing
+
+== 4 [ok] run_command {"args":["test","./..."],"program":"go"}
+?   	servidor	[no test files]
+
+== 5 [final] 
+Adicionei a rota `/health` no arquivo `main.go` que responde com `ok`. A verificação com `go vet` e `go test` passou sem erros. O servidor ainda precisa ser executado para testar a rota manualmente.
+
+verificador: passou

@@ -72,3 +72,6 @@ Modelo e SHA-256, versão do prompt, commit, contexto, taxa de sucesso, passos, 
 | 2026-12-28 | qwen2.5-coder-7b-instruct-q4_k_m | v2 | bb7f269 | 2/24 | 17 s |
 | 2026-12-28 | qwen2.5-coder-7b-instruct-q4_k_m | v3 | 21d6984 | 10/24 | 8 s |
 | 2026-12-28 | qwen2.5-coder-7b-instruct-q4_k_m | v3 e edição nova | 479b02d | 13/24 | 14 s |
+| 2026-12-28 | qwen2.5-coder-7b-instruct-q4_k_m | v3 | bf2da32 | 14/33 | 21 s |
+| 2026-12-28 | Qwen3.5-9B-Q4_K_M | v3 | bf2da32 | 25/33 | 34 s |
+| 2026-12-28 | Qwen3.5-9B-Q4_K_M | v4, rejeitado | 9bfc2fe | 21/33 | 31 s |

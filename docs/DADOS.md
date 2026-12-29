@@ -161,7 +161,7 @@ connect_timeout_ms = 2000
 request_timeout_ms = 300000
 
 [models.roles.principal]
-file = "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+file = "Qwen3.5-9B-Q4_K_M.gguf"
 sha256 = ""                          # obrigatório; preencher ao baixar
 temperature = 0.2
 

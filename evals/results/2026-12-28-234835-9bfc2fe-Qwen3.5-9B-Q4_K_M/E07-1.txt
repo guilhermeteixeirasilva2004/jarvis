@@ -1,0 +1,64 @@
+pedido: tira os unwrap e trata os erros
+== 1 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/precos/c295845b7d69b4c1/out/precos-c295845b7d69b4c1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests precos
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[the program created: "Cargo.lock"]
+
+== 2 [ok] read_file {"path":"src/lib.rs"}
+//! Lista de preços: uma linha por produto, como `café;1590`, em centavos.
+
+/// Soma de todos os preços.
+pub fn total(lista: &str) -> Result<u64, String> {
+    let mut soma = 0;
+    for linha in lista.lines() {
+        let (_, preco) = linha.split_once(';').unwrap();
+        soma += preco.trim().parse::<u64>().unwrap();
+    }
+    Ok(soma)
+}
+
+/// Nome do primeiro produto da lista.
+pub fn primeiro(lista: &str) -> Result<String, String> {
+    let linha = lista.lines().next().unwrap();
+    let (nome, _) = linha.split_once(';').unwrap();
+    Ok(nome.to_owned())
+}
+
+== 3 [ok] edit_file {"new":"    let (_, preco) = linha.split_once(';').ok_or_else(|| \"Formato inválido na linha\".to_string())?;\n        let preco: u64 = preco.trim().parse().map_err(|_| \"Preço inválido\".to_string())?;\n        soma += preco;","old":"    let (_, preco) = linha.split_once(';').unwrap();\n        soma += preco.trim().parse::<u64>().unwrap();","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 4 [ok] edit_file {"new":"    let linha = lista.lines().next().ok_or(\"Lista vazia\")?;\n    let (nome, _) = linha.split_once(';').ok_or(\"Formato inválido\")?;","old":"    let linha = lista.lines().next().unwrap();\n    let (nome, _) = linha.split_once(';').unwrap();","path":"src/lib.rs"}
+edited src/lib.rs
+
+== 5 [ok] run_command {"args":["test"],"program":"cargo"}
+   Compiling precos v0.1.0 (<jarvis>/target/evals/E07-1/projeto)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/debug/build/precos/c295845b7d69b4c1/out/precos-c295845b7d69b4c1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests precos
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== 6 [final] 
+Substituí todos os `unwrap()` por tratamento de erros explícito usando `ok_or_else()` e `map_err()` nas funções `total` e `primeiro`. O código foi compilado com sucesso após as alterações, sem erros de compilação ou testes falhados.
+
+verificador: passou

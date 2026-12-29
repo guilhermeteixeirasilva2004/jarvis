@@ -2,7 +2,9 @@ llama := env("LLAMA_DIR", home_directory() / ".local/opt/llama.cpp-b13758")
 # Se faltar memória, o modelo morre antes do desktop e depois dos comandos (900).
 no_grupo := "systemd-run --user --scope --quiet --collect --slice=jarvis.slice -- choom -n 500 --"
 # Sem isto, o cache de conversas antigas cresceria até 8 GB de RAM.
-economia := "--cache-ram 0 --sleep-idle-seconds 600"
+# O 9B guarda pontos da conversa na RAM, ~50 MB cada; e, sem pensar em voz alta,
+# responde direto no formato que o Jarvis lê.
+economia := "--cache-ram 0 --sleep-idle-seconds 600 --ctx-checkpoints 8 --reasoning off"
 
 # Lista as receitas
 default:
@@ -26,7 +28,7 @@ doctest:
 # O contexto vem de ~/.config/jarvis/config.toml e encolhe se faltar memória na
 # placa. Parado por 10 minutos, o modelo devolve a memória e volta no próximo pedido.
 # Liga o modelo na GPU, só para esta máquina. Ctrl+C desliga.
-modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" porta="8080": limites
+modelo arquivo="Qwen3.5-9B-Q4_K_M.gguf" porta="8080": limites
     ajuste=$("{{ justfile_directory() }}/target/debug/jarvisd" ajuste) && \
     LD_LIBRARY_PATH="{{ llama }}/llama-b13758:{{ llama }}/cudart-llama-b13758-bin-ubuntu-cuda-12.8-x64" \
     {{ no_grupo }} "{{ llama }}/llama-b13758/llama-server" \
@@ -36,7 +38,7 @@ modelo arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" porta="8080": limites
 
 # Desligue o outro antes: os dois usam a mesma porta.
 # O mesmo modelo só na RAM e no processador, bem mais lento
-modelo-ram arquivo="qwen2.5-coder-7b-instruct-q4_k_m.gguf" contexto="32768" porta="8080" nucleos="10": limites
+modelo-ram arquivo="Qwen3.5-9B-Q4_K_M.gguf" contexto="32768" porta="8080" nucleos="10": limites
     LD_LIBRARY_PATH="{{ llama }}/llama-b13758" \
     {{ no_grupo }} "{{ llama }}/llama-b13758/llama-server" --device none -t "{{ nucleos }}" \
         -m "{{ home_directory() }}/.local/share/jarvis/models/{{ arquivo }}" {{ economia }} \

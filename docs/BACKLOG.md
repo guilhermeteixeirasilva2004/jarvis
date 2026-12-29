@@ -196,6 +196,31 @@ De 10 para 13 em 24: o E11 passou de 0 para 3 em 3. `edit_file` agora preenche a
 
 Só E01, E02 e E03, 3 rodadas cada: 8 em 9 (E01 com 2 em 3). Nas 3 rodadas do E01 o modelo tentou mudar o teste e foi barrado (ADR 050); em 2, leu o código e o consertou. Na outra, adivinhou o código sem ler e repetiu uma edição com `old` igual a `new` até parar.
 
+### 7B ou 9B (2026-12-28)
+
+11 casos, 3 rodadas, prompt v3, janela de 32 mil, 9B sem raciocínio (`--reasoning off`).
+
+| Modelo | E01 | E02 | E03 | E04 | E05 | E06 | E07 | E08 | E11 | E12 | E17 | Total |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen2.5-Coder-7B | 2 | 3 | 3 | 0 | 3 | 0 | 0 | 0 | 3 | 0 | 0 | 14/33 |
+| Qwen3.5-9B | 3 | 3 | 3 | 0 | 3 | 3 | 3 | 0 | 1 | 3 | 3 | 25/33 |
+
+- Os 3 casos novos (E07, E08, E12) derrubaram o 7B: 0 em 9. O 9B fez 6.
+- **Não funcionou: prompt v4**, com a ideia do Guilherme de calcular com Python em vez de adivinhar. O 9B caiu para 21 em 33. Usou mais Python (27 ações, contra 14), mas montou de cabeça a fórmula errada e só pediu a soma. Próxima tentativa: ferramentas prontas para contas comuns (CPF, datas). Texto usado: "Never write a value you worked out in your head: a sum, a date, a check digit, a sorted or converted list. Compute it with run_command, program python3".
+- O 7B com o v4 foi interrompido com 7 em 14: já não decidia nada.
+
+### Contexto do 9B (2026-12-28)
+
+VRAM só do modelo, contexto em Q8, 33 de 33 camadas na placa, uma rodada.
+
+| Janela | VRAM | Lendo ~88% dela do zero | Escrita depois |
+|---|---|---|---|
+| 32 mil | 5.706 MiB | 64 s | 26,4 tokens/s |
+| 64 mil | 6.278 MiB | 181 s | 22,2 tokens/s |
+| 96 mil | ~6.850 MiB | interrompido; passaria do limite de 300 s | não medido |
+
+Com contexto curto, a escrita fica em ~30 tokens/s nas três. Camadas na placa, com 16 mil: 33 → 5.398 MiB e 30,3 tokens/s; 20 → 3.660 e 11,6; 10 → 2.326 e 6,8. RAM do servidor: 0,7 a 1,4 GB.
+
 ## 3. Fase 0 e fase 1
 
 Ordem de execução: M1, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10 (ADR 017). Uma etapa por sessão do Claude Code e por PR. Seções sem nome de arquivo são do `PROJETO.md`.
@@ -241,7 +266,7 @@ Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: compa
 
 - Voz
 - Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
-- 14B na RAM com drafter e algoritmo próprio de speculative decoding (`jarvis-infer`)
+- Speculative decoding próprio (`jarvis-infer`), agora com Qwen3.5-9B e Qwen3.5-0.8B: precisam ser da mesma família, para ter o mesmo vocabulário. Atenção: o 9B guarda um estado que não se desfaz token a token, então recusar palpites pode sair caro; medir primeiro. O 14B perde o sentido se o 9B já é melhor; no lugar dele, avaliar o Qwen3.5-35B-A3B dividido entre placa e RAM
 - Resumo de sessão em segundo plano
 - **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Jarvis decide sozinho:
   - segue o melhor até concluir; só então volta e tenta as outras opções, abrindo uma árvore;

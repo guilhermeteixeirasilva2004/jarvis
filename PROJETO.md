@@ -630,7 +630,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 016 | Um modelo só na GPU (7B ou 9B); 14B adiado | a máquina tem 16 GB de RAM, não 48 | menos qualidade por resposta | aceita |
 | 017 | Medir modelos antes da etapa 1 e fazer a inferência logo após a etapa 3 | descobrir cedo se o modelo acerta chamadas de ferramenta | etapas fora da ordem numérica | aceita |
 | 018 | `.git/` somente leitura no sandbox | `run_command` contornaria a proibição de escrita | git que grava só na fase 2 | aceita |
-| 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | aceita |
+| 019 | Janela de 32 mil tokens com o 7B na GPU | coube com 6,8 GB de VRAM no total | sobra ~1,3 GB para o desktop e outros programas | substituída pela 051 |
 | 020 | Em `core` e `kernel`, só bibliotecas externas de uma lista permitida (`xtask/src/rules.rs`) | lista de proibidas deixa passar a que ninguém lembrou | incluir biblioteca pura exige editar a lista | aceita |
 | 021 | Portas do núcleo síncronas, com sinal de cancelamento e tempo restante | há uma tarefa e uma inferência por vez; código mais simples de ler e testar | adaptador que precise de `tokio` cria o próprio runtime | aceita |
 | 022 | Nono motivo de encerramento, `internal_error` | faltava um para auditoria ou banco que não grava | contrato e tabela mudaram | aceita |
@@ -662,12 +662,13 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 048 | Ctrl+C cancela a tarefa; um segundo, ou um sem tarefa, sai (`signal-hook`). Os comandos rodam em outro grupo de processos | o terminal manda o Ctrl+C ao grupo inteiro, e o comando morreria antes de o Jarvis cancelar, parecendo falha | a cópia do projeto, antes de um comando, não é interrompida: com 20 mil arquivos, o cancelamento pode esperar alguns segundos; um terceiro Ctrl+C encerra à força | aceita |
 | 049 | Cada pedido leva a visão do projeto (linguagem, como conferir, arquivos), montada pelo código, e o esquema de `run_command` só aceita os programas permitidos | sem ela, o 7B procurava a palavra do pedido no código e desistia; com o prompt v3, foi de 2 para 10 em 24 nos `evals/` | ocupa até ~2 mil tokens por pedido; a política continua decidindo o que roda | aceita |
 | 050 | Mudar ou apagar um teste que já existia pede aprovação; se um comando fizer isso, o teste volta sozinho | mesmo com a regra no prompt, o 7B mudou o teste em vez do código em 2 de 3 rodadas do E01 | pergunta a mais quando o pedido é mesmo mudar testes, inclusive incluir um `use` no começo; vale por nome de arquivo e `#[cfg(test)]`; `cargo fmt` e `go fmt` ficam de fora; sem a cópia do projeto (R4), não há o que devolver | aceita |
+| 051 | Qwen3.5-9B como modelo principal, com janela de 64 mil; na máquina do autor, 6 GB de RAM e 512 MB de VRAM ficam para o resto | 25 em 33 nos `evals/`, contra 14 do 7B com o mesmo prompt; dobrar a janela custou só ~570 MB | ~60% mais lento por tarefa; ler 57 mil tokens do zero leva 3 min; o Qwen2.5-3B não serve de drafter para ele (vocabulário diferente): o candidato é o Qwen3.5-0.8B | aceita, substitui a 019 |
 
 Todas são de 2026-12-28.
 
 ## 13. Em aberto
 
-1. Qual modelo vira o principal: Qwen2.5-Coder-7B ou Qwen3.5-9B? Primeira escolha na M1, confirmação por `evals/`.
+1. (Resolvido, ADR 051) O modelo principal é o Qwen3.5-9B.
 2. (Adiado, ADR 016) Drafter 7B ou 3B? E qual configuração da matriz 5.3.1 vence? Medir `G` e `L` primeiro.
    - O algoritmo próprio está descrito na 5.3.1; falta baratear a conferência.
 3. A primeira integração será LibreOffice, como está na fase 3, ou Blender/Bevy por causa do seu jogo?

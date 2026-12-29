@@ -9,7 +9,7 @@ use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSession
 use jarvis_app::chat::{Chat, ChatError};
 use jarvis_app::config::{Config, ConfigError};
 use jarvis_app::database::{self, DatabaseError};
-use jarvis_app::gpu::{self, Fit};
+use jarvis_app::gpu::{self, Cost};
 use jarvis_app::memory::{self, MemoryError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
@@ -157,7 +157,8 @@ fn limits() -> Result<(), AppError> {
 fn adjust() -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
     let config = Config::load(&paths.config_file)?;
-    let wanted = Fit::whole(config.budget.window_tokens);
+    let cost = Cost::of(&config.model.file);
+    let wanted = cost.whole(config.budget.window_tokens);
     let file_mb = std::fs::metadata(paths.models.join(&config.model.file))
         .map_err(AppError::ModelSize)?
         .len()
@@ -167,7 +168,10 @@ fn adjust() -> Result<(), AppError> {
             eprintln!("Não consegui ler a memória da placa; ligando com o modelo inteiro nela.");
             wanted
         },
-        |free| gpu::fit(wanted.window_tokens, file_mb, free, config.vram_reserve_mb),
+        |free| {
+            let window = wanted.window_tokens;
+            gpu::fit(cost, window, file_mb, free, config.vram_reserve_mb)
+        },
     );
     if fit != wanted {
         eprintln!(
