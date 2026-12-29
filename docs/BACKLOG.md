@@ -9,8 +9,8 @@
 | K3 | escopo cresce e nada termina | alta | alto | uma fase por vez; ideia nova vai para a seção 5 | duas semanas sem fechar etapa |
 | K4 | código gerado que você não entende | média | alto | revisar todo PR; não aceitar o que não sabe explicar | PR com mais de 400 linhas |
 | K5 | falha no sandbox ou na política | baixa | muito alto | camadas, casos S01 a S06, usuário fora dos grupos `docker` e `lxd` | qualquer violação registrada |
-| K6 | motor próprio consome o tempo do harness | média | médio | só depois da fase 1; é processo separado | mais tempo nele do que no Jarvis |
-| K7 | perda de dados ou do repositório | baixa | alto | push diário; backup do `jarvis.db` | último backup com mais de 7 dias |
+| K6 | motor próprio consome o tempo do harness | média | médio | só depois da fase 1; é processo separado | mais tempo nele do que no Nexus |
+| K7 | perda de dados ou do repositório | baixa | alto | push diário; backup do `nexus.db` | último backup com mais de 7 dias |
 
 ## 2. Medição M1 (antes da etapa 1)
 
@@ -74,7 +74,7 @@ Tudo real, com `cargo` e `rustc` no sandbox. 3 rodadas:
 
 ### Prova da etapa 8 (2026-12-28)
 
-Tudo real, com sessões e notas no `jarvis.db`. 3 rodadas:
+Tudo real, com sessões e notas no `nexus.db`. 3 rodadas:
 
 - **Nota entre sessões:** 3 de 3. O modelo pediu para guardar a porta do servidor de testes, e uma sessão nova respondeu a porta certa sem usar nenhuma ferramenta.
 - **Correção de um teste quebrado e arquivo novo:** 3 de 3 cada, em 5 e 2 passos.
@@ -83,7 +83,7 @@ Tudo real, com sessões e notas no `jarvis.db`. 3 rodadas:
 
 As três rodadas foram quase iguais entre si, então valem pouco mais que uma. O caso de memória é fácil: uma nota só, com as palavras do pedido.
 
-### Primeiro uso do `jarvisd conversar` (2026-12-28)
+### Primeiro uso do `nexusd conversar` (2026-12-28)
 
 Poucos testes à mão, com o 7B e um projeto novo:
 
@@ -105,7 +105,7 @@ Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função
 - Com o aviso `saved as note N`, 1 de 5 respostas saiu em inglês. Com o aviso em português, 0 de 8.
 - `just modelo-ram`: 6,7 tokens/s de escrita e 38 de leitura, contra 39,7 e 511 na GPU (1 rodada). Com os dois servidores ligados sobraram 4,6 GB de RAM e o swap encheu.
 
-### Memória do Jarvis (2026-12-28)
+### Memória do Nexus (2026-12-28)
 
 7B na GPU, 32 mil tokens de janela, uma rodada por linha. RAM é a memória própria do `llama-server`; VRAM é a total da placa, com o desktop.
 
@@ -120,7 +120,7 @@ Mesmo roteiro com o 7B, 5 rodadas por versão: guardar a nota "nomes de função
 
 - Acordar e responder leva 1,4 s, com o arquivo do modelo já na RAM.
 - Com a placa ocupada por outro programa, o servidor cai ao acordar.
-- Compilando o próprio Jarvis no grupo, com 8 tarefas: pico de 1,9 GB no grupo, 8,6 GB ainda livres, modelo de pé.
+- Compilando o próprio Nexus no grupo, com 8 tarefas: pico de 1,9 GB no grupo, 8,6 GB ainda livres, modelo de pé.
 - `prova-modelo` em Q8: correção e arquivo novo em 6 de 6, memória em 3 de 3. Em F16: correção em 2 de 3, arquivo novo em 3 de 3. Memória não comparada em F16.
 
 ### Memória livre (2026-12-28)
@@ -150,7 +150,7 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 | 3 mil arquivos, 44 MB | 0,85 s | 0,35 s |
 | 20 mil arquivos, 530 MB | 6,9 s | 1,8 s |
 
-- Na conversa real, o 7B apagou dois arquivos com `python3 -c`, e o `jarvisd desfazer` recuperou os dois.
+- Na conversa real, o 7B apagou dois arquivos com `python3 -c`, e o `nexusd desfazer` recuperou os dois.
 - Limites: não volta o conteúdo de segredos nem de pastas geradas, só avisa dos segredos; precisa fechar a conversa antes; ainda não há como refazer.
 
 ### Landlock e seccomp (2026-12-28)
@@ -161,7 +161,7 @@ Tempo total de um comando que não faz nada, com a cópia, compilação de desen
 
 ### Ctrl+C (2026-12-28)
 
-- Na conversa real, com o 7B: cancelar uma resposta, um comando e uma pergunta de permissão levou de 4 a 16 ms (meta: abaixo de 1 s). O arquivo que o comando cancelado criou saiu com `jarvisd desfazer`.
+- Na conversa real, com o 7B: cancelar uma resposta, um comando e uma pergunta de permissão levou de 4 a 16 ms (meta: abaixo de 1 s). O arquivo que o comando cancelado criou saiu com `nexusd desfazer`.
 - Fechar o terminal no meio de um comando não deixa processo rodando.
 
 ### Primeiros `evals/` (2026-12-28)
@@ -289,18 +289,21 @@ Tudo que surgir no meio do caminho entra aqui, não no código.
 
 Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: comparar o 7B com o Qwen3.5-9B (~25 min); juntar as branches e rodar o CI (20–30 min); socket local (~20 min); interface Tauri (30–45 min); fechar a fase 1, com MCP e S01 a S06 (~35 min); completar os 20 `evals/` (~20 min); tarefas maiores, fase 2 (1h30–3h); modo ausente (~40 min); 14B com 3B (~30 min); speculative decoding próprio (2–4 h).
 
+- Defeitos vistos em 2026-12-29, para a 0.2.6:
+  - cobrado a testar, o modelo pode ligar um servidor, que nunca termina, e esperar os 2 minutos do limite (visto no E12 com o 14B);
+  - o 9B junta vários fatos em uma nota só, mesmo com a regra na descrição da ferramenta; em 1 de 3 rodadas misturou um fato do projeto na nota sobre o usuário;
 - Voz
-- Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
-- **Speculative decoding próprio (`jarvis-infer`), adiado em 2026-12-28 por decisão do Guilherme**: primeiro terminar o Jarvis. Números, desenho e protótipo em `PROJETO.md`, seção 5.3.1, e em `experimentos/speculative`. Para retomar:
+- Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `nexusd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
+- **Speculative decoding próprio (`nexus-infer`), adiado em 2026-12-28 por decisão do Guilherme**: primeiro terminar o Nexus. Números, desenho e protótipo em `PROJETO.md`, seção 5.3.1, e em `experimentos/speculative`. Para retomar:
   - ponto de partida: 9B 48 mil + 0.8B 16 mil, blocos de 3 a 10, em fila; ações JSON a 46–58 tokens/s, contra 29 do 9B sozinho. Meta dele: 2x a 3x;
   - o 0.8B sozinho escreve a 195 tokens/s, e dentro do algoritmo rende uns 110 a 135 (estimado): achar onde o tempo se perde;
   - protocolo de intenção, ideia do Guilherme, trocado dentro do programa e sem o 9B escrever nada a mais: quantos acertou, o token certo, quanta certeza o 9B tinha (decide o tamanho do bloco) e de onde tirar o próximo palpite;
   - padrão dos últimos 2 a 4 tokens: procurar onde já apareceu na conversa e palpitar o que veio depois, sem usar o 0.8B;
   - desligar o ajudante quando erra muito; reaproveitar palpites descartados;
   - só trocar o servidor se vencer o speculative pronto em 15% já com JSON obrigatório e HTTP. Dependências pensadas, ainda não aprovadas: `tiny_http` e `cc`.
-- **Motor de inferência próprio, ideia do Guilherme para um futuro distante:** feito para poucas placas e poucos modelos, com o speculative decoding dentro dele, para não depender das atualizações do `llama.cpp`. Caminho por partes: `jarvis-infer` usando o `llama.cpp` como biblioteca; depois, trocar uma peça por vez, só quando a nova vencer na medição. Ainda dependeria do driver da placa e do CUDA 12 (ou do Vulkan)
+- **Motor de inferência próprio, ideia do Guilherme para um futuro distante:** feito para poucas placas e poucos modelos, com o speculative decoding dentro dele, para não depender das atualizações do `llama.cpp`. Caminho por partes: `nexus-infer` usando o `llama.cpp` como biblioteca; depois, trocar uma peça por vez, só quando a nova vencer na medição. Ainda dependeria do driver da placa e do CUDA 12 (ou do Vulkan)
 - Resumo de sessão em segundo plano
-- **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Jarvis decide sozinho:
+- **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Nexus decide sozinho:
   - segue o melhor até concluir; só então volta e tenta as outras opções, abrindo uma árvore;
   - cada caminho roda em uma cópia do projeto, um por vez, porque a GPU atende um pedido por vez; o original só muda quando ele escolher;
   - ação que pede permissão só roda se estiver em uma lista marcada por ele no começo da conversa; fora dela, o caminho fica pausado;

@@ -420,150 +420,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "jarvis-agent-adapters"
-version = "0.0.1"
-dependencies = [
- "jarvis-agent-core",
- "jarvis-kernel",
- "metrics",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror",
- "tracing",
- "ureq",
-]
-
-[[package]]
-name = "jarvis-agent-core"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "metrics",
- "metrics-exporter-prometheus",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "jarvis-app"
-version = "0.0.1"
-dependencies = [
- "jarvis-agent-adapters",
- "jarvis-agent-core",
- "jarvis-kernel",
- "jarvis-memory-adapters",
- "jarvis-memory-core",
- "jarvis-policy-adapters",
- "jarvis-policy-core",
- "jarvis-telemetry",
- "jarvis-tools-adapters",
- "jarvis-tools-core",
- "metrics",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "thiserror",
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "jarvis-kernel"
-version = "0.0.1"
-dependencies = [
- "thiserror",
- "uuid",
-]
-
-[[package]]
-name = "jarvis-memory-adapters"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "jarvis-memory-core",
- "metrics",
- "rusqlite",
-]
-
-[[package]]
-name = "jarvis-memory-core"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "metrics",
- "thiserror",
-]
-
-[[package]]
-name = "jarvis-policy-adapters"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "jarvis-policy-core",
- "rusqlite",
- "thiserror",
-]
-
-[[package]]
-name = "jarvis-policy-core"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "metrics",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "jarvis-telemetry"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "metrics",
- "metrics-exporter-prometheus",
- "serde_json",
- "thiserror",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "jarvis-tools-adapters"
-version = "0.0.1"
-dependencies = [
- "cap-std",
- "ignore",
- "jarvis-kernel",
- "jarvis-tools-core",
- "landlock",
- "seccompiler",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "jarvis-tools-core"
-version = "0.0.1"
-dependencies = [
- "jarvis-kernel",
- "metrics",
- "thiserror",
- "tracing",
-]
-
-[[package]]
 name = "js-sys"
 version = "0.3.108"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -706,6 +562,150 @@ dependencies = [
  "rand_xoshiro",
  "rapidhash",
  "sketches-ddsketch",
+]
+
+[[package]]
+name = "nexus-agent-adapters"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-agent-core",
+ "nexus-kernel",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
+ "ureq",
+]
+
+[[package]]
+name = "nexus-agent-core"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "metrics-exporter-prometheus",
+ "nexus-kernel",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "nexus-app"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-agent-adapters",
+ "nexus-agent-core",
+ "nexus-kernel",
+ "nexus-memory-adapters",
+ "nexus-memory-core",
+ "nexus-policy-adapters",
+ "nexus-policy-core",
+ "nexus-telemetry",
+ "nexus-tools-adapters",
+ "nexus-tools-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "thiserror",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "nexus-kernel"
+version = "0.0.1"
+dependencies = [
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-memory-adapters"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-kernel",
+ "nexus-memory-core",
+ "rusqlite",
+]
+
+[[package]]
+name = "nexus-memory-core"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-kernel",
+ "thiserror",
+]
+
+[[package]]
+name = "nexus-policy-adapters"
+version = "0.0.1"
+dependencies = [
+ "nexus-kernel",
+ "nexus-policy-core",
+ "rusqlite",
+ "thiserror",
+]
+
+[[package]]
+name = "nexus-policy-core"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-kernel",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "nexus-telemetry"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "metrics-exporter-prometheus",
+ "nexus-kernel",
+ "serde_json",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "nexus-tools-adapters"
+version = "0.0.1"
+dependencies = [
+ "cap-std",
+ "ignore",
+ "landlock",
+ "nexus-kernel",
+ "nexus-tools-core",
+ "seccompiler",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "nexus-tools-core"
+version = "0.0.1"
+dependencies = [
+ "metrics",
+ "nexus-kernel",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

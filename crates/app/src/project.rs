@@ -4,13 +4,13 @@ use std::io;
 use std::path::Path;
 use std::rc::Rc;
 
-use jarvis_kernel::{Effect, Risk, ToolNameError};
-use jarvis_policy_core::{Rules, mentions_secret};
-use jarvis_tools_adapters::{
+use nexus_kernel::{Effect, Risk, ToolNameError};
+use nexus_policy_core::{Rules, mentions_secret};
+use nexus_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxError, SandboxSettings,
     Seen, ServerHost, ServerSettings, Servers, SystemMemory, TestLock, Workspace,
 };
-use jarvis_tools_core::Tool;
+use nexus_tools_core::Tool;
 
 use crate::config::Config;
 use crate::memory::SLICE;
@@ -19,7 +19,7 @@ use crate::paths::Paths;
 pub struct Project {
     pub files: FileTools,
     pub rules: Rules,
-    /// Sem sandbox, o Jarvis continua, mas não executa nenhum programa.
+    /// Sem sandbox, o Nexus continua, mas não executa nenhum programa.
     pub commands: Result<Commands, SandboxError>,
     /// Programas externos ligados para este projeto.
     pub servers: Servers,
@@ -92,7 +92,7 @@ impl Project {
 }
 
 /// As pastas que o usuário liberou não podem alcançar segredos nem os dados do
-/// Jarvis: o servidor leria tudo sem passar pela política.
+/// Nexus: o servidor leria tudo sem passar pela política.
 fn is_reachable(rules: &Rules, settings: &ServerSettings) -> bool {
     settings
         .folders
@@ -104,7 +104,7 @@ fn is_reachable(rules: &Rules, settings: &ServerSettings) -> bool {
             };
             [path, &real].into_iter().all(|path| {
                 path.to_str().is_some_and(|path| {
-                    // Escrever, porque também recusa uma pasta que contém a do Jarvis.
+                    // Escrever, porque também recusa uma pasta que contém a do Nexus.
                     rules.classify(&[Effect::WritePath(path.to_owned())]) != Risk::R5
                 })
             })
@@ -131,7 +131,7 @@ fn servers(
         max_output_bytes: config.max_tool_output_bytes,
         pins: paths.server_pins.clone(),
     };
-    // Sem saber o que foi aceito, nenhum liga; o Jarvis segue sem eles.
+    // Sem saber o que foi aceito, nenhum liga; o Nexus segue sem eles.
     let mut servers = Servers::open(&allowed, host, workspace, accept).unwrap_or_else(|error| {
         tracing::error!(%error, "external servers are disabled");
         let mut none = Servers::default();
@@ -144,13 +144,13 @@ fn servers(
     for settings in refused {
         servers.notices.push(format!(
             "O servidor externo {} não ligou: o programa ou uma pasta dele não existe, \
-             ou alcança segredos ou os dados do Jarvis.",
+             ou alcança segredos ou os dados do Nexus.",
             settings.name
         ));
     }
-    metrics::counter!("jarvis_mcp_servers_total", "result" => "on")
+    metrics::counter!("nexus_mcp_servers_total", "result" => "on")
         .increment(u64::try_from(servers.len()).unwrap_or(u64::MAX));
-    metrics::counter!("jarvis_mcp_servers_total", "result" => "off").increment(
+    metrics::counter!("nexus_mcp_servers_total", "result" => "off").increment(
         u64::try_from(config.servers.all.len().saturating_sub(servers.len())).unwrap_or(u64::MAX),
     );
     Ok(servers)

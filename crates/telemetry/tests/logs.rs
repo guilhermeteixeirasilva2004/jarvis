@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use jarvis_kernel::{ManualClock, Timestamp};
-use jarvis_telemetry::{Level, LogFile, json_subscriber};
+use nexus_kernel::{ManualClock, Timestamp};
+use nexus_telemetry::{Level, LogFile, json_subscriber};
 
 // 2026-12-28T23:59:59Z
 const LATE_NIGHT: Timestamp = Timestamp::from_millis(1_798_502_399_000);
@@ -44,7 +44,7 @@ fn files_are_private_even_if_they_were_not_before() {
     let dir = fresh_dir("private");
     fs::create_dir_all(&dir).unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = dir.join("jarvis-2026-12-28.jsonl");
+    let path = dir.join("nexus-2026-12-28.jsonl");
     fs::write(&path, "antes\n").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
 
@@ -64,9 +64,9 @@ fn a_new_day_starts_a_new_private_file() {
     clock.advance(Duration::from_secs(1));
     log.write_all(b"dois").unwrap();
 
-    let next = dir.join("jarvis-2026-12-29.jsonl");
+    let next = dir.join("nexus-2026-12-29.jsonl");
     assert_eq!(
-        fs::read_to_string(dir.join("jarvis-2026-12-28.jsonl")).unwrap(),
+        fs::read_to_string(dir.join("nexus-2026-12-28.jsonl")).unwrap(),
         "um"
     );
     assert_eq!(fs::read_to_string(&next).unwrap(), "dois");
@@ -78,10 +78,10 @@ fn opening_removes_only_our_expired_logs() {
     let dir = fresh_dir("retention");
     fs::create_dir_all(&dir).unwrap();
     for name in [
-        "jarvis-2025-01-01.jsonl",
-        "jarvis-2026-12-14.jsonl",
-        "jarvis-2026-12-15.jsonl",
-        "jarvis-0000-00-0x.jsonl",
+        "nexus-2025-01-01.jsonl",
+        "nexus-2026-12-14.jsonl",
+        "nexus-2026-12-15.jsonl",
+        "nexus-0000-00-0x.jsonl",
         "anotacoes-2020-01-01.txt",
     ] {
         fs::write(dir.join(name), "").unwrap();
@@ -91,9 +91,9 @@ fn opening_removes_only_our_expired_logs() {
         names(&dir),
         [
             "anotacoes-2020-01-01.txt",
-            "jarvis-0000-00-0x.jsonl",
-            "jarvis-2026-12-15.jsonl",
-            "jarvis-2026-12-28.jsonl",
+            "nexus-0000-00-0x.jsonl",
+            "nexus-2026-12-15.jsonl",
+            "nexus-2026-12-28.jsonl",
         ]
     );
 }
@@ -104,7 +104,7 @@ fn failure_to_switch_day_is_an_error_and_recovers() {
     let clock = Arc::new(ManualClock::new(LATE_NIGHT));
     let mut log = LogFile::open(&dir, clock.clone()).unwrap();
     // Uma pasta com o nome do próximo arquivo impede a criação dele.
-    let blocker = dir.join("jarvis-2026-12-29.jsonl");
+    let blocker = dir.join("nexus-2026-12-29.jsonl");
     fs::create_dir(&blocker).unwrap();
     clock.advance(Duration::from_secs(1));
     assert!(log.write_all(b"x").is_err());
@@ -125,7 +125,7 @@ fn events_become_json_lines_with_clock_time_and_spans() {
         tracing::debug!("abaixo do nível, não aparece");
     });
 
-    let text = fs::read_to_string(dir.join("jarvis-2026-12-28.jsonl")).unwrap();
+    let text = fs::read_to_string(dir.join("nexus-2026-12-28.jsonl")).unwrap();
     assert_eq!(text.lines().count(), 1);
     let event: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(event["timestamp"], "2026-12-28T23:59:59.000Z");

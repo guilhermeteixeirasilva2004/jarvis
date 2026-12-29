@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
-use jarvis_tools_core::RunLimits;
+use nexus_tools_core::RunLimits;
 
 use crate::FileTools;
 use crate::walk::Kind;
@@ -59,6 +59,16 @@ fn describe(mut files: Vec<String>, incomplete: bool) -> String {
                 .iter()
                 .any(|path| Path::new(path).extension().is_some_and(|text| text == "py")),
         ),
+        (
+            "JavaScript",
+            "node --test for tests in *.test.js, or node --check with a file that only runs in \
+             a browser page",
+            files.iter().any(|path| {
+                Path::new(path)
+                    .extension()
+                    .is_some_and(|text| text == "js" || text == "mjs" || text == "cjs")
+            }),
+        ),
     ] {
         if is_present {
             let _ = writeln!(text, "language: {language}; check it with: {check}");
@@ -102,6 +112,7 @@ mod tests {
         assert!(text.starts_with("language: Rust; check it with: cargo test\nlanguage: Go;"));
         assert!(text.ends_with("files:\nCargo.toml\na\\nb.txt\napi/go.mod\n"));
         assert!(of(&["x/a.py"]).starts_with("language: Python;"));
+        assert!(of(&["index.html", "x/a.js"]).starts_with("language: JavaScript;"));
         assert_eq!(of(&["leia.md"]), "files:\nleia.md\n");
         assert_eq!(of(&[]), "the project has no files yet\n");
     }

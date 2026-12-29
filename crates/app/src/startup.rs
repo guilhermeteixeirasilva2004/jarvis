@@ -2,15 +2,16 @@
 
 use std::io;
 
-use jarvis_agent_adapters::{Interrupted, SessionError, SqliteSessionStore};
-use jarvis_kernel::{Clock, Timestamp};
-use jarvis_policy_core::escape_for_terminal;
-use jarvis_tools_adapters::{Artifacts, History};
+use nexus_agent_adapters::{Interrupted, SessionError, SqliteSessionStore};
+use nexus_kernel::{Clock, Timestamp};
+use nexus_policy_core::escape_for_terminal;
+use nexus_tools_adapters::{Artifacts, History};
 
 use crate::paths::Paths;
 
 // Prazos de `docs/DADOS.md`, seção 4.
-const SESSION_DAYS: u64 = 90;
+/// Uma conversa vazia pode ser a de uma janela aberta há pouco.
+const EMPTY_SESSION_DAYS: u64 = 1;
 const ARTIFACT_DAYS: u64 = 14;
 const SNAPSHOT_DAYS: u64 = 30;
 const MAX_SNAPSHOT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
@@ -34,7 +35,7 @@ pub fn recover(
     Ok(interrupted)
 }
 
-/// Aviso para quem usa. O Jarvis nunca repete a ação sozinho.
+/// Aviso para quem usa. O Nexus nunca repete a ação sozinho.
 #[must_use]
 pub fn warning(task: &Interrupted) -> String {
     let shown = |text: &str| {
@@ -56,15 +57,15 @@ pub fn warning(task: &Interrupted) -> String {
     }
 }
 
-/// Apaga o que venceu. Uma falha não impede o Jarvis de iniciar: a próxima
+/// Apaga o que venceu. Uma falha não impede o Nexus de iniciar: a próxima
 /// partida tenta de novo.
 pub fn delete_expired(paths: &Paths, store: &SqliteSessionStore, now: Timestamp) {
     let files = |deleted: io::Result<usize>| deleted.map_err(|error| error.to_string());
     let results = [
         (
-            "sessions",
+            "empty_sessions",
             store
-                .delete_before(now.minus_days(SESSION_DAYS))
+                .delete_empty_before(now.minus_days(EMPTY_SESSION_DAYS))
                 .map_err(|error| error.to_string()),
         ),
         (

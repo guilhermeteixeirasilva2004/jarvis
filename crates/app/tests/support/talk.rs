@@ -5,20 +5,18 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 
-use jarvis_agent_adapters::SqliteSessionStore;
-use jarvis_agent_core::{
+use nexus_agent_adapters::SqliteSessionStore;
+use nexus_agent_core::{
     Agent, CallLimits, CancelToken, ContextBudget, Limits, Message, ModelError, ModelGateway,
     ModelOutput, ModelReply, ModelRequest, Ports, Randomness, StopReason, Usage,
 };
-use jarvis_app::chat::converse;
-use jarvis_app::{
-    Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, database,
-};
-use jarvis_kernel::{ManualClock, SessionId, Timestamp};
-use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_policy_adapters::SqliteAuditLog;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy, Rules};
-use jarvis_tools_core::ToolService;
+use nexus_app::chat::converse;
+use nexus_app::{Conversation, GuardedTools, Interrupts, PolicyBridge, Remember, Screen, database};
+use nexus_kernel::{ManualClock, SessionId, Timestamp};
+use nexus_memory_adapters::SqliteMemoryStore;
+use nexus_policy_adapters::SqliteAuditLog;
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Policy, Rules};
+use nexus_tools_core::ToolService;
 use rusqlite::Connection;
 
 const START: Timestamp = Timestamp::from_millis(1_798_416_000_000);
@@ -165,7 +163,7 @@ impl World {
     pub fn new(test: &str, answer: Answer) -> Self {
         let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("talk_{test}"));
         let _ = fs::remove_dir_all(&base);
-        database::prepare(&base.join("jarvis.db")).unwrap();
+        database::prepare(&base.join("nexus.db")).unwrap();
         Self {
             base,
             answer,
@@ -178,7 +176,7 @@ impl World {
     /// Abre tudo do zero, como em uma nova partida.
     pub fn talk(&self, session: u8, project: &str, run: impl FnOnce(&Talk<'_>)) {
         let clock = ManualClock::new(START);
-        let path = self.base.join("jarvis.db");
+        let path = self.base.join("nexus.db");
         let audit = SqliteAuditLog::open(&self.base.join("auditoria")).unwrap();
         let store = SqliteSessionStore::open(&path, "m".to_owned()).unwrap();
         let memory = SqliteMemoryStore::open(&path).unwrap();
@@ -214,6 +212,7 @@ impl World {
                     budget: ContextBudget::default(),
                 },
                 session,
+                facts: &String::new,
                 overview: &|| "files:\nmain.rs\n".to_owned(),
                 memory: &memory,
                 project: rules.workspace,
@@ -231,7 +230,7 @@ impl World {
     }
 
     fn connect(&self) -> Connection {
-        Connection::open(self.base.join("jarvis.db")).unwrap()
+        Connection::open(self.base.join("nexus.db")).unwrap()
     }
 
     pub fn sql(&self, command: &str) {

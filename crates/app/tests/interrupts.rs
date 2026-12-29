@@ -4,7 +4,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use jarvis_app::Interrupts;
+use nexus_app::Interrupts;
 
 #[test]
 fn a_real_ctrl_c_is_received_instead_of_ending_the_process() {

@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
-use jarvis_tools_adapters::{
+use nexus_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
+use nexus_tools_adapters::{
     Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen,
     ServerHost, ServerSettings, Servers, TestLock, Workspace,
 };
-use jarvis_tools_core::{
+use nexus_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, MemoryGauge, MemoryUnreadable,
     PolicyGuard, RunLimits, ToolCall, ToolFailure, ToolOutput, ToolService,
 };
@@ -94,7 +94,7 @@ impl Project {
 
     /// O mesmo projeto, com um sandbox de verdade e limites pequenos.
     pub fn with_commands(test: &str, timeout: Duration) -> Self {
-        Self::in_slice(test, timeout, "jarvistest.slice")
+        Self::in_slice(test, timeout, "nexustest.slice")
     }
 
     pub fn in_slice(test: &str, timeout: Duration, slice: &str) -> Self {
@@ -102,7 +102,7 @@ impl Project {
         let settings = SandboxSettings {
             home: std::env::var("HOME").unwrap().into(),
             cache: project.base.join("cache"),
-            launcher: env!("CARGO_BIN_EXE_jarvis-confine").into(),
+            launcher: env!("CARGO_BIN_EXE_nexus-confine").into(),
             runtime: std::env::var("XDG_RUNTIME_DIR").unwrap().into(),
             slice: slice.to_owned(),
             timeout,
@@ -110,7 +110,7 @@ impl Project {
             max_processes: 64,
         };
         project.commands = Some(Commands {
-            programs: vec!["python3".to_owned(), "cargo".to_owned()],
+            programs: ["python3", "cargo", "node"].map(str::to_owned).into(),
             sandbox: Rc::new(Sandbox::open(settings).unwrap()),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,

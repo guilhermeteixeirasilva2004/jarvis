@@ -6,8 +6,8 @@ use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
-use jarvis_kernel::ErrorCode;
-use jarvis_tools_adapters::{Sandbox, SandboxError, SandboxSettings, limit_slice};
+use nexus_kernel::ErrorCode;
+use nexus_tools_adapters::{Sandbox, SandboxError, SandboxSettings, limit_slice};
 use serde_json::json;
 
 use crate::support::Project;
@@ -176,7 +176,7 @@ fn cancelling_stops_the_program() {
 }
 
 /// O terminal manda o Ctrl+C para o grupo inteiro. No mesmo grupo, o programa
-/// morreria antes de o Jarvis cancelar, e pareceria uma falha dele.
+/// morreria antes de o Nexus cancelar, e pareceria uma falha dele.
 #[test]
 fn a_program_does_not_receive_the_ctrl_c_of_the_terminal() {
     let project = Project::with_commands("cmd_group", LONG);
@@ -307,7 +307,7 @@ fn arguments_do_not_reach_the_system_journal() {
         .output()
         .unwrap();
     let journal = String::from_utf8_lossy(&journal.stdout);
-    assert!(journal.contains("jarvis command"));
+    assert!(journal.contains("nexus command"));
     assert!(!journal.contains(&marker));
 }
 
@@ -338,6 +338,26 @@ fn go_compiles_within_the_process_limit() {
 }
 
 #[test]
+fn javascript_is_tested_without_network() {
+    let project = Project::with_commands("cmd_node", LONG);
+    project.write("soma.js", "module.exports = (a, b) => a + b;\n");
+    project.write(
+        "soma.test.js",
+        "const { test } = require('node:test');\nconst assert = require('node:assert');\n\
+         test('soma', () => assert.equal(require('./soma.js')(2, 3), 5));\n\
+         test('sem rede', () => assert.rejects(fetch('http://1.1.1.1')));\n",
+    );
+    let node =
+        |args: &[&str]| project.call("run_command", &json!({"program": "node", "args": args}));
+    let output = node(&["--test"]).unwrap();
+    assert!(output.text.contains("pass 2"), "{}", output.text);
+    project.write("pagina.js", "document.title = 'x';\n");
+    assert!(node(&["--check", "pagina.js"]).is_ok());
+    project.write("pagina.js", "document.title = ;\n");
+    assert!(node(&["--check", "pagina.js"]).is_err());
+}
+
+#[test]
 fn a_machine_without_a_working_sandbox_is_refused() {
     let project = Project::new("cmd_broken");
     let settings = |launcher: &str, runtime: String| SandboxSettings {
@@ -345,12 +365,12 @@ fn a_machine_without_a_working_sandbox_is_refused() {
         cache: project.snapshots().join("cache"),
         launcher: launcher.into(),
         runtime: runtime.into(),
-        slice: "jarvistest.slice".to_owned(),
+        slice: "nexustest.slice".to_owned(),
         timeout: LONG,
         memory_mb: 512,
         max_processes: 64,
     };
-    let real = env!("CARGO_BIN_EXE_jarvis-confine");
+    let real = env!("CARGO_BIN_EXE_nexus-confine");
     let runtime = || std::env::var("XDG_RUNTIME_DIR").unwrap();
     assert!(Sandbox::open(settings(real, runtime())).is_ok());
     // Sem o systemd, e com um programa que não consegue se restringir.
@@ -527,7 +547,7 @@ impl Drop for Bystander {
 
 #[test]
 fn when_the_shared_memory_ends_the_command_dies_and_the_model_stays() {
-    let slice = "jarvistestteto.slice";
+    let slice = "nexustestteto.slice";
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
     let project = Project::in_slice("cmd_shared", LONG, slice);
     let mut model = Bystander::start(slice);

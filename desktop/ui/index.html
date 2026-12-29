@@ -3,34 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jarvis</title>
+  <title>Nexus</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
+    <span id="core" class="core" aria-hidden="true"></span>
     <button id="project" type="button" title="Trocar de projeto" disabled>Escolher projeto</button>
     <span id="model"></span>
+    <button id="show-sessions" type="button" aria-expanded="false" aria-controls="sessions" disabled>Conversas</button>
     <button id="undo" type="button" disabled>Desfazer</button>
+    <button id="theme" type="button"></button>
   </header>
+
+  <aside id="sessions" aria-label="Conversas" hidden>
+    <button id="new-session" type="button" class="primary">Nova conversa</button>
+    <nav id="session-list"></nav>
+  </aside>
 
   <main id="talk" aria-live="polite">
     <section id="empty">
-      <h1 id="empty-title">Ligando o Jarvis…</h1>
+      <span class="core big" aria-hidden="true"></span>
+      <h1 id="empty-title">Ligando o Nexus…</h1>
       <p id="empty-text"></p>
       <button id="empty-action" type="button" class="primary" hidden></button>
+      <div id="ideas" hidden></div>
     </section>
   </main>
 
   <form id="form">
+    <div id="composer">
     <textarea id="request" rows="1" placeholder="O que vamos fazer?" aria-label="Pedido" disabled></textarea>
     <button id="submit" type="submit" class="primary" disabled>Enviar</button>
     <button id="cancel" type="button" hidden>Cancelar</button>
+    </div>
+    <p id="hint">Enter envia, Shift+Enter pula linha</p>
   </form>
 
   <dialog id="undo-dialog">
     <h2>Desfazer a última ação?</h2>
     <p id="undo-title"></p>
-    <p id="undo-warning" class="warning" hidden>O Jarvis parou no meio desta ação. Tudo que mudou no projeto desde então vai voltar, inclusive o que você mudou.</p>
+    <p id="undo-warning" class="warning" hidden>O Nexus parou no meio desta ação. Tudo que mudou no projeto desde então vai voltar, inclusive o que você mudou.</p>
     <ul id="undo-steps"></ul>
     <div class="buttons">
       <button id="undo-no" type="button">Manter como está</button>

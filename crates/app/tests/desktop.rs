@@ -123,3 +123,62 @@ fn a_bad_message_or_folder_does_not_end_the_conversation() {
         assert_eq!(window.read(), Value::Null);
     });
 }
+
+#[test]
+fn a_conversation_can_be_continued_only_in_its_project() {
+    with_window("sessions", &[], |socket, project| {
+        let mut window = Window::connect(socket);
+        window.until("hello");
+        window.send(&json!({"type": "open", "project": project}));
+        let first = window.until("ready");
+        assert_eq!(first["history"], json!([]));
+        window.send(&json!({"type": "sessions"}));
+        assert_eq!(
+            window.until("sessions")["all"],
+            json!([]),
+            "vazia não conta"
+        );
+        window.send(&json!({"type": "ask", "text": "primeiro pedido"}));
+        let task = window.until("finished")["task"].clone();
+        window.send(&json!({"type": "rate", "task": task, "helped": true}));
+        window.send(&json!({"type": "rate", "task": "../x", "helped": true}));
+        // Só a segunda deu erro.
+        window.until("error");
+
+        window.send(&json!({"type": "open", "project": project}));
+        assert_ne!(window.until("ready")["session"], first["session"]);
+        window.send(&json!({"type": "sessions"}));
+        let all = window.until("sessions")["all"].clone();
+        assert_eq!(all[0]["id"], first["session"]);
+        assert_eq!(all[0]["title"], "primeiro pedido");
+        assert_eq!(all.as_array().unwrap().len(), 1);
+
+        let back = json!({"type": "open", "project": project, "session": first["session"]});
+        window.send(&back);
+        let again = window.until("ready");
+        assert_eq!(again["session"], first["session"]);
+        assert_eq!(again["history"][0]["request"], "primeiro pedido");
+        assert_eq!(again["history"][0]["answer"], "fim\\u{202e}");
+
+        let other = project.with_file_name("outro");
+        fs::create_dir_all(&other).unwrap();
+        for wrong in [
+            json!({"type": "open", "project": other, "session": first["session"]}),
+            json!({"type": "open", "project": project, "session": "../x"}),
+        ] {
+            window.send(&wrong);
+            assert_eq!(window.read()["type"], "error", "{wrong}");
+        }
+
+        window.send(&json!({"type": "open", "project": project, "session": first["session"]}));
+        window.until("ready");
+        let delete = json!({"type": "delete_session", "session": first["session"]});
+        window.send(&delete);
+        // Era a que estava aberta, então começa outra.
+        assert_ne!(window.until("ready")["session"], first["session"]);
+        window.send(&json!({"type": "sessions"}));
+        assert_eq!(window.until("sessions")["all"], json!([]));
+        window.send(&delete);
+        window.until("error");
+    });
+}

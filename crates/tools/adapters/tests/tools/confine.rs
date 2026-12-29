@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
-use jarvis_tools_adapters::CONFINE;
+use nexus_tools_adapters::CONFINE;
 
 use crate::support::Project;
 
@@ -16,7 +16,7 @@ const LONG: Duration = Duration::from_secs(60);
 
 /// Só com as duas barreiras: escreve no projeto e lê `/usr`.
 fn confined(project: &Project, code: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_jarvis-confine"))
+    Command::new(env!("CARGO_BIN_EXE_nexus-confine"))
         .args([
             CONFINE,
             "--read",
@@ -50,7 +50,7 @@ def blocked(name, expected, action):
 fn landlock_holds_without_the_other_layers() {
     let project = Project::new("confine_files");
     let outside = project.root().join("../fora/segredo");
-    let name = format!("jarvis-test-{}", std::process::id());
+    let name = format!("nexus-test-{}", std::process::id());
     let address = SocketAddr::from_abstract_name(&name).unwrap();
     let _listener = UnixListener::bind_addr(&address).unwrap();
     let code = format!(
@@ -74,7 +74,7 @@ blocked('soquete abstrato', errno.EPERM, lambda: s.connect('\0{name}'))
 print('fim')
 ",
         outside = outside.display(),
-        binary = env!("CARGO_BIN_EXE_jarvis-confine"),
+        binary = env!("CARGO_BIN_EXE_nexus-confine"),
     );
     let output = confined(&project, &code);
     let errors = String::from_utf8_lossy(&output.stderr);
@@ -149,7 +149,7 @@ if __name__ == '__main__':
 #[test]
 fn without_the_two_layers_nothing_runs() {
     let project = Project::new("confine_missing");
-    let output = Command::new(env!("CARGO_BIN_EXE_jarvis-confine"))
+    let output = Command::new(env!("CARGO_BIN_EXE_nexus-confine"))
         .args([CONFINE, "--errado", "--", "/usr/bin/touch"])
         .arg(project.root().join("novo"))
         .output()
@@ -178,7 +178,7 @@ os.execv(sys.argv[2], sys.argv[2:])
 ";
     let status = Command::new("/usr/bin/python3")
         .args(["-c", code, &has_landlock.to_string()])
-        .arg(env!("CARGO_BIN_EXE_jarvis-confine"))
+        .arg(env!("CARGO_BIN_EXE_nexus-confine"))
         .args([CONFINE, "--read", "/usr", "--write"])
         .arg(root)
         .args(["--", "/usr/bin/touch"])

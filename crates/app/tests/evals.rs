@@ -13,9 +13,9 @@ mod case;
 mod support {
     use std::path::PathBuf;
 
-    use jarvis_app::SystemClock;
-    use jarvis_app::config::Config;
-    use jarvis_app::paths::Paths;
+    use nexus_app::SystemClock;
+    use nexus_app::config::Config;
+    use nexus_app::paths::Paths;
 
     pub use super::case::Case;
     use super::case::Lab;
@@ -34,7 +34,7 @@ mod support {
         paths.snapshots = base.join("copias");
         paths.artifacts = base.join("artefatos");
         paths.cache = base.join("cache");
-        paths.launcher = env!("CARGO_BIN_EXE_jarvisd").into();
+        paths.launcher = env!("CARGO_BIN_EXE_nexusd").into();
         let config = format!(
             "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
             "a".repeat(64)

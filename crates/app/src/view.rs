@@ -1,6 +1,6 @@
-use jarvis_agent_adapters::Live;
-use jarvis_agent_core::StepRecord;
-use jarvis_tools_adapters::Summary;
+use nexus_agent_adapters::Live;
+use nexus_agent_core::StepRecord;
+use nexus_tools_adapters::Summary;
 
 /// Quem mostra a conversa: o terminal ou a janela.
 pub trait View {

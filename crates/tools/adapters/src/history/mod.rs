@@ -14,7 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use cap_std::fs::MetadataExt;
-use jarvis_kernel::ActionId;
+use nexus_kernel::ActionId;
 use serde::{Deserialize, Serialize};
 
 use crate::Workspace;
@@ -62,7 +62,7 @@ struct Record {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Content {
-    /// Gravado antes de o comando começar. Só sobra se o Jarvis cair no meio.
+    /// Gravado antes de o comando começar. Só sobra se o Nexus cair no meio.
     Before(Files),
     Changes(Vec<Change>),
 }

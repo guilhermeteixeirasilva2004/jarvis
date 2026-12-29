@@ -1,7 +1,7 @@
 // Speculative decoding com dois modelos, desenho do Guilherme (PROJETO.md, 5.3.1).
 // O ajudante escreve blocos; o principal confere cada bloco numa passada só e
 // aceita até o primeiro erro. Enquanto ele confere, o ajudante já escreve o
-// bloco seguinte. Protótipo para medir: não faz parte do Jarvis.
+// bloco seguinte. Protótipo para medir: não faz parte do Nexus.
 
 #include <algorithm>
 #include <atomic>

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use jarvis_kernel::Timestamp;
+use nexus_kernel::Timestamp;
 
 use crate::secret::looks_like_secret;
 

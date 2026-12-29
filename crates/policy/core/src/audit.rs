@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use jarvis_kernel::{ActionId, Effect, Risk, Timestamp, ToolName};
+use nexus_kernel::{ActionId, Effect, Risk, Timestamp, ToolName};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -119,6 +119,7 @@ enum EffectSummary<'a> {
     },
     /// Só o tamanho: o texto é conteúdo.
     Note(usize),
+    UserNote(usize),
 }
 
 /// Caminhos e programas, mas não os argumentos nem o conteúdo, que podem ter
@@ -134,6 +135,7 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
             Effect::WithoutCopy => EffectSummary::WithoutCopy,
             Effect::CallServer { server, tool } => EffectSummary::Call { server, tool },
             Effect::SaveNote(text) => EffectSummary::Note(text.chars().count()),
+            Effect::SaveUserNote(text) => EffectSummary::UserNote(text.chars().count()),
             Effect::RunProgram { program, args } => EffectSummary::Run {
                 program,
                 args: args.len(),

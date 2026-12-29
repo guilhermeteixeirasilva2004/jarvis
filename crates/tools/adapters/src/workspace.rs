@@ -3,8 +3,8 @@ use std::path::{Component, Path, PathBuf};
 
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
-use jarvis_kernel::{Effect, ErrorCode, ToolError};
-use jarvis_tools_core::Authorized;
+use nexus_kernel::{Effect, ErrorCode, ToolError};
+use nexus_tools_core::Authorized;
 
 /// A pasta do projeto. Todo acesso passa por `Dir`, que não sai dela nem por
 /// `..`, nem por link simbólico, nem se um link for trocado durante o acesso.

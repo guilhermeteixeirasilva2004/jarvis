@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Effect, ToolError, ToolName};
+use nexus_kernel::{ActionId, Effect, ToolError, ToolName};
 
 use crate::Authorized;
 

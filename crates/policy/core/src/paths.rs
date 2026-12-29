@@ -1,7 +1,7 @@
 //! Risco de um caminho, olhando só o texto. Links simbólicos são resolvidos
 //! depois, por quem abre o arquivo.
 
-use jarvis_kernel::Risk;
+use nexus_kernel::Risk;
 
 use crate::Rules;
 
@@ -50,13 +50,9 @@ const FORBIDDEN_ROOTS: &[&str] = &[
     "/var/run",
 ];
 
-/// Pastas do próprio Jarvis, dentro da pasta pessoal. Alterar a configuração
+/// Pastas do próprio Nexus, dentro da pasta pessoal. Alterar a configuração
 /// seria alterar a política.
-const JARVIS_DIRS: &[&str] = &[
-    ".config/jarvis",
-    ".local/share/jarvis",
-    ".local/state/jarvis",
-];
+const NEXUS_DIRS: &[&str] = &[".config/nexus", ".local/share/nexus", ".local/state/nexus"];
 
 pub(crate) fn classify(rules: &Rules, path: &str, access: Access) -> Risk {
     if path.chars().any(char::is_control) || mentions_secret(path) {
@@ -66,9 +62,9 @@ pub(crate) fn classify(rules: &Rules, path: &str, access: Access) -> Risk {
     let forbidden = FORBIDDEN_ROOTS
         .iter()
         .any(|root| is_inside(&absolute, &normalize(root)))
-        || JARVIS_DIRS.iter().any(|dir| {
+        || NEXUS_DIRS.iter().any(|dir| {
             let dir = normalize(&format!("{}/{dir}", rules.home));
-            // Mexer em uma pasta acima também alcança a do Jarvis.
+            // Mexer em uma pasta acima também alcança a do Nexus.
             is_inside(&absolute, &dir) || (access == Access::Write && is_inside(&dir, &absolute))
         });
     if forbidden {
@@ -237,8 +233,8 @@ mod tests {
             "/dev/sda",
             "/tmp/../proc/1/mem",
             "/var/run/docker.sock",
-            "~/.config/jarvis/config.toml",
-            "../.local/share/jarvis/audit",
+            "~/.config/nexus/config.toml",
+            "../.local/share/nexus/audit",
             "a\0b",
             "a\nb",
             "a\u{1b}[2Jb",

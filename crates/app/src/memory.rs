@@ -1,12 +1,12 @@
-//! O teto de RAM do Jarvis inteiro: o modelo e os comandos, juntos.
+//! O teto de RAM do Nexus inteiro: o modelo e os comandos, juntos.
 
-use jarvis_tools_adapters::{SandboxError, SystemMemory, limit_slice};
-use jarvis_tools_core::MemoryUnreadable;
+use nexus_tools_adapters::{SandboxError, SystemMemory, limit_slice};
+use nexus_tools_core::MemoryUnreadable;
 
 use crate::paths::Paths;
 
 /// Grupo do systemd onde rodam o modelo e os comandos. O `justfile` usa o mesmo.
-pub const SLICE: &str = "jarvis.slice";
+pub const SLICE: &str = "nexus.slice";
 /// Menos que isso não cabe nem um comando pequeno junto do modelo.
 const MIN_CEILING_MB: u64 = 2_048;
 
@@ -14,10 +14,10 @@ const MIN_CEILING_MB: u64 = 2_048;
 pub enum MemoryError {
     #[error(transparent)]
     Read(#[from] MemoryUnreadable),
-    #[error("não consegui limitar a memória do Jarvis: {0}")]
+    #[error("não consegui limitar a memória do Nexus: {0}")]
     Limit(#[from] SandboxError),
     #[error(
-        "`memory.reserve_mb` deixa menos de {MIN_CEILING_MB} MB para o Jarvis; \
+        "`memory.reserve_mb` deixa menos de {MIN_CEILING_MB} MB para o Nexus; \
          a máquina tem {total_mb} MB"
     )]
     TooLittle { total_mb: u64 },

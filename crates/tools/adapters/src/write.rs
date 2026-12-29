@@ -2,8 +2,8 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use cap_std::fs::{OpenOptions, Permissions};
-use jarvis_kernel::{ActionId, ErrorCode, ToolError};
-use jarvis_tools_core::ToolOutput;
+use nexus_kernel::{ActionId, ErrorCode, ToolError};
+use nexus_tools_core::ToolOutput;
 
 use crate::brackets;
 use crate::file_tools::{EditArguments, FileTools};
@@ -274,7 +274,7 @@ impl FileTools {
         permissions: Permissions,
     ) -> io::Result<()> {
         let dir = &self.workspace.dir;
-        let temporary = Path::new(path).with_file_name(format!(".jarvis-{action}.tmp"));
+        let temporary = Path::new(path).with_file_name(format!(".nexus-{action}.tmp"));
         let mut file =
             dir.open_with(&temporary, OpenOptions::new().write(true).create_new(true))?;
         file.set_permissions(permissions)

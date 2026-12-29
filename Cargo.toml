@@ -10,16 +10,16 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-jarvis-agent-adapters = { path = "crates/agent/adapters" }
-jarvis-agent-core = { path = "crates/agent/core" }
-jarvis-kernel = { path = "crates/kernel" }
-jarvis-memory-adapters = { path = "crates/memory/adapters" }
-jarvis-memory-core = { path = "crates/memory/core" }
-jarvis-policy-adapters = { path = "crates/policy/adapters" }
-jarvis-policy-core = { path = "crates/policy/core" }
-jarvis-telemetry = { path = "crates/telemetry" }
-jarvis-tools-adapters = { path = "crates/tools/adapters" }
-jarvis-tools-core = { path = "crates/tools/core" }
+nexus-agent-adapters = { path = "crates/agent/adapters" }
+nexus-agent-core = { path = "crates/agent/core" }
+nexus-kernel = { path = "crates/kernel" }
+nexus-memory-adapters = { path = "crates/memory/adapters" }
+nexus-memory-core = { path = "crates/memory/core" }
+nexus-policy-adapters = { path = "crates/policy/adapters" }
+nexus-policy-core = { path = "crates/policy/core" }
+nexus-telemetry = { path = "crates/telemetry" }
+nexus-tools-adapters = { path = "crates/tools/adapters" }
+nexus-tools-core = { path = "crates/tools/core" }
 cap-std = "4"
 ignore = { version = "0.4", default-features = false }
 landlock = "0.4"

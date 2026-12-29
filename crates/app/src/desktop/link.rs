@@ -6,11 +6,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use jarvis_agent_adapters::Live;
-use jarvis_agent_core::{StepRecord, StepStatus, ToolStatus};
-use jarvis_kernel::Clock;
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
-use jarvis_tools_adapters::Summary;
+use nexus_agent_adapters::Live;
+use nexus_agent_core::{StepRecord, StepStatus, ToolStatus};
+use nexus_kernel::Clock;
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
+use nexus_tools_adapters::Summary;
 
 use super::protocol::Event;
 use crate::View;
@@ -154,15 +154,15 @@ impl ApprovalPrompt for WindowPrompt<'_> {
         self.link.send(&Event::Permission {
             id,
             risk: request.risk.as_str(),
-            why: jarvis_policy_adapters::why(request.risk),
+            why: nexus_policy_adapters::why(request.risk),
             tool: request.tool.as_str(),
             effects: request.effects,
             arguments: escape_for_terminal(request.arguments),
             undo: match request.undo {
                 Undo::NotNeeded => "Só lê, não há o que desfazer.",
-                Undo::DeleteNote => "Dá para apagar depois, com jarvisd notas apagar.",
+                Undo::DeleteNote => "Dá para apagar depois, com nexusd notas apagar.",
                 Undo::RestoreFiles => "O botão Desfazer volta só os arquivos do projeto.",
-                Undo::Impossible => "Não dá para desfazer pelo Jarvis.",
+                Undo::Impossible => "Não dá para desfazer pelo Nexus.",
             },
         });
         let answer = self.wait(id, is_cancelled);

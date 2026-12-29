@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::io::{self, Write};
 
-use jarvis_agent_adapters::Live;
-use jarvis_policy_core::escape_for_terminal;
+use nexus_agent_adapters::Live;
+use nexus_policy_core::escape_for_terminal;
 
 const WAITING: &str = "  pensando...";
 /// Volta ao começo da linha e apaga o que havia nela.
@@ -95,7 +95,7 @@ impl Inner {
             Live::Answer(text) => {
                 if self.state != State::Answer {
                     self.end_line()?;
-                    write!(self.output, "\njarvis> ")?;
+                    write!(self.output, "\nnexus> ")?;
                     self.state = State::Answer;
                     self.answered = true;
                 }
@@ -128,7 +128,7 @@ impl Inner {
     fn finish(&mut self, answer: &str) -> io::Result<()> {
         self.end_line()?;
         if !std::mem::take(&mut self.answered) {
-            writeln!(self.output, "\njarvis> {}", visible(answer, ""))?;
+            writeln!(self.output, "\nnexus> {}", visible(answer, ""))?;
         }
         if let Some(speed) = self.speed.take() {
             writeln!(self.output, "        ({speed:.0} tokens por segundo)")?;
@@ -187,7 +187,7 @@ mod tests {
         });
         assert_eq!(
             text,
-            "\njarvis> olá\nvo\\u{1b}[2Jcê\n        (31 tokens por segundo)\n"
+            "\nnexus> olá\nvo\\u{1b}[2Jcê\n        (31 tokens por segundo)\n"
         );
     }
 
@@ -214,7 +214,7 @@ mod tests {
             screen.live(&Live::Answer("met".to_owned()));
             screen.stop("parou");
         });
-        assert_eq!(text, "\njarvis> met\n\njarvis> [parou]\n");
+        assert_eq!(text, "\nnexus> met\n\nnexus> [parou]\n");
     }
 
     #[test]
@@ -225,6 +225,6 @@ mod tests {
             screen.live(&Live::Started);
             screen.finish("[parou]");
         });
-        assert_eq!(text, "\njarvis> meta\n\njarvis> [parou]\n");
+        assert_eq!(text, "\nnexus> meta\n\nnexus> [parou]\n");
     }
 }

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jarvis_tools_core::{MemoryGauge, MemoryUnreadable};
+use nexus_tools_core::{MemoryGauge, MemoryUnreadable};
 
 const MODEL_PROCESS: &str = "llama-server";
 
@@ -72,7 +72,7 @@ mod tests {
     use super::*;
 
     fn fake(test: &str, meminfo: &str) -> SystemMemory {
-        let proc = std::env::temp_dir().join(format!("jarvis-proc-{test}-{}", std::process::id()));
+        let proc = std::env::temp_dir().join(format!("nexus-proc-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&proc);
         fs::create_dir_all(&proc).unwrap();
         fs::write(proc.join("meminfo"), meminfo).unwrap();

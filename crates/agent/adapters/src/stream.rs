@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 
-use jarvis_agent_core::{ModelOutput, Usage};
+use nexus_agent_core::{ModelOutput, Usage};
 use serde::Deserialize;
 use serde_json::Value;
 

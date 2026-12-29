@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use jarvis_kernel::{ErrorCode, ToolError};
-use jarvis_tools_core::RunLimits;
+use nexus_kernel::{ErrorCode, ToolError};
+use nexus_tools_core::RunLimits;
 
 use crate::Workspace;
 use crate::workspace::{io_error, refuse};

@@ -7,12 +7,12 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use jarvis_app::config::{Config, ServersConfig};
-use jarvis_app::paths::Paths;
-use jarvis_app::project::Project;
-use jarvis_kernel::{ActionId, Clock, Risk};
-use jarvis_tools_adapters::ServerSettings;
-use jarvis_tools_core::{
+use nexus_app::config::{Config, ServersConfig};
+use nexus_app::paths::Paths;
+use nexus_app::project::Project;
+use nexus_kernel::{ActionId, Clock, Risk};
+use nexus_tools_adapters::ServerSettings;
+use nexus_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, PolicyGuard, RunLimits, ToolCall,
     ToolService,
 };

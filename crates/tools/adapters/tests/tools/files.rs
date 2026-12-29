@@ -3,8 +3,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use jarvis_kernel::{Effect, ErrorCode};
-use jarvis_tools_adapters::FileLimits;
+use nexus_kernel::{Effect, ErrorCode};
+use nexus_tools_adapters::FileLimits;
 use serde_json::json;
 
 use crate::support::Project;

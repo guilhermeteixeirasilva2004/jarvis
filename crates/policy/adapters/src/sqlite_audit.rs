@@ -4,7 +4,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use jarvis_policy_core::{AuditError, AuditEvent, AuditLog, ChainEntry, GENESIS_HASH};
+use nexus_policy_core::{AuditError, AuditEvent, AuditLog, ChainEntry, GENESIS_HASH};
 use rusqlite::{Connection, Row, params};
 
 const SCHEMA: &str = "
@@ -33,7 +33,7 @@ pub enum OpenAuditError {
     #[error("não consegui abrir a auditoria: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error(
-        "o Jarvis já está aberto em outro lugar, talvez em um terminal; feche a outra conversa e tente de novo"
+        "o Nexus já está aberto em outro lugar, talvez em um terminal; feche a outra conversa e tente de novo"
     )]
     InUse,
     #[error("a auditoria foi alterada: {0}")]
@@ -50,7 +50,7 @@ struct State {
     dir: PathBuf,
     tip: Tip,
     current: Option<(String, Connection)>,
-    /// Segura a trava enquanto o Jarvis estiver de pé.
+    /// Segura a trava enquanto o Nexus estiver de pé.
     _lock: File,
 }
 

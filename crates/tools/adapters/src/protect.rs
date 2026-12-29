@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use cap_std::fs::MetadataExt;
-use jarvis_kernel::{ErrorCode, ToolError};
+use nexus_kernel::{ErrorCode, ToolError};
 
 use crate::Workspace;
 use crate::workspace::{io_error, refuse};

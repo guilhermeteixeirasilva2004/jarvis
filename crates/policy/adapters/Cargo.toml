@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-policy-adapters"
+name = "nexus-policy-adapters"
 description = "Auditoria em SQLite e aprovação no terminal"
 version.workspace = true
 edition.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-jarvis-kernel.workspace = true
-jarvis-policy-core.workspace = true
+nexus-kernel.workspace = true
+nexus-policy-core.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
 

@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jarvis_kernel::Timestamp;
-use jarvis_memory_adapters::{NOTES_SCHEMA, SqliteMemoryStore};
-use jarvis_memory_core::{MemoryStore, NewNote, NoteText, Source};
+use nexus_kernel::Timestamp;
+use nexus_memory_adapters::{NOTES_SCHEMA, SqliteMemoryStore};
+use nexus_memory_core::{MemoryStore, NewNote, NoteText, Source};
 use rusqlite::Connection;
 
 pub struct Database(PathBuf);

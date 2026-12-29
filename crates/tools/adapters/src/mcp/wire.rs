@@ -12,7 +12,7 @@ use serde_json::Value;
 
 const POLL: Duration = Duration::from_millis(20);
 const MAX_LINE_BYTES: u64 = 1024 * 1024;
-/// Mensagens à espera. Cheio, o servidor espera; o Jarvis, não.
+/// Mensagens à espera. Cheio, o servidor espera; o Nexus, não.
 const WAITING: usize = 16;
 const MAX_ERROR_BYTES: usize = 2_048;
 

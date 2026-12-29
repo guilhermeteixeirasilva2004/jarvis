@@ -6,12 +6,12 @@ use std::str::FromStr;
 /// O formato está em `docs/CONTRATOS.md`, seção 2.
 ///
 /// ```
-/// use jarvis_kernel::ToolName;
+/// use nexus_kernel::ToolName;
 ///
 /// let name: ToolName = "read_file".parse()?;
 /// assert_eq!(name.as_str(), "read_file");
 /// assert!("rm -rf".parse::<ToolName>().is_err());
-/// # Ok::<(), jarvis_kernel::ToolNameError>(())
+/// # Ok::<(), nexus_kernel::ToolNameError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ToolName(String);

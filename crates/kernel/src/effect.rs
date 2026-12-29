@@ -24,4 +24,6 @@ pub enum Effect {
     },
     /// Texto que volta ao contexto em conversas futuras.
     SaveNote(String),
+    /// O mesmo, mas sobre o usuário: volta em todos os projetos.
+    SaveUserNote(String),
 }

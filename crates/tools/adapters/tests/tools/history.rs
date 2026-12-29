@@ -6,8 +6,8 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::time::Duration;
 
-use jarvis_kernel::{Effect, ErrorCode, Timestamp};
-use jarvis_tools_adapters::{History, Problem};
+use nexus_kernel::{Effect, ErrorCode, Timestamp};
+use nexus_tools_adapters::{History, Problem};
 use serde_json::json;
 
 use crate::support::Project;
@@ -220,7 +220,7 @@ fn a_project_that_cannot_be_copied_asks_first() {
     assert_eq!(project.declared().last(), Some(&Effect::WithoutCopy));
     assert!(nothing_to_undo(&project));
 
-    // Um arquivo que nem o Jarvis consegue ler.
+    // Um arquivo que nem o Nexus consegue ler.
     let project = Project::with_commands("undo_unreadable", LONG);
     project.write("fechado", "x");
     let closed = project.root().join("fechado");

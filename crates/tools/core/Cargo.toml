@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-tools-core"
+name = "nexus-tools-core"
 description = "Permissão e caminho obrigatório de toda ação"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-jarvis-kernel.workspace = true
+nexus-kernel.workspace = true
 metrics.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

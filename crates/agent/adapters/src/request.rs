@@ -6,7 +6,7 @@
 
 use std::fmt::Write;
 
-use jarvis_agent_core::{Message, ModelRequest, ToolSpec};
+use nexus_agent_core::{Message, ModelRequest, ToolSpec};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
@@ -198,7 +198,7 @@ fn render(message: &Message, format: &str) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_agent_core::{ModelRole, ProposedAction};
+    use nexus_agent_core::{ModelRole, ProposedAction};
     use serde_json::{Value, json};
 
     fn tool(schema: &str) -> ToolSpec {

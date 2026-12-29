@@ -1,4 +1,4 @@
-//! `jarvisd servir`: a conversa pelo soquete local, para a interface.
+//! `nexusd servir`: a conversa pelo soquete local, para a interface.
 //! Formato das mensagens: `docs/CONTRATOS.md`, seção 8.
 
 mod link;

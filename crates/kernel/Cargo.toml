@@ -1,5 +1,5 @@
 [package]
-name = "jarvis-kernel"
+name = "nexus-kernel"
 description = "Tipos compartilhados mínimos entre os módulos"
 version.workspace = true
 edition.workspace = true

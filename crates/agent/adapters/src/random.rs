@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::sync::Mutex;
 
-use jarvis_agent_core::Randomness;
+use nexus_agent_core::Randomness;
 
 /// Bytes de `/dev/urandom`.
 #[derive(Debug)]

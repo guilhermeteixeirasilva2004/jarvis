@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jarvis_kernel::{ActionId, Risk, Timestamp};
-use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog};
-use jarvis_policy_core::{AuditEvent, AuditEventKind, AuditLog, DecidedBy};
+use nexus_kernel::{ActionId, Risk, Timestamp};
+use nexus_policy_adapters::{OpenAuditError, SqliteAuditLog};
+use nexus_policy_core::{AuditEvent, AuditEventKind, AuditLog, DecidedBy};
 
 // 2026-12-28 e 2027-01-02
 pub const DECEMBER: Timestamp = Timestamp::from_millis(1_798_416_000_000);

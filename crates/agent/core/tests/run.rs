@@ -5,8 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use jarvis_agent_core::{Flow, Message, ModelError, PastTask, StepStatus, StopReason, ToolStatus};
-use jarvis_kernel::ErrorCode;
+use nexus_agent_core::{Flow, Message, ModelError, PastTask, StepStatus, StopReason, ToolStatus};
+use nexus_kernel::ErrorCode;
 use support::{World, call, raw, text};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -282,9 +282,9 @@ fn metrics_count_the_result() {
     });
     let rendered = handle.render();
     for line in [
-        "jarvis_tasks_total{result=\"completed\"} 1",
-        "jarvis_repair_attempts_total{reason=\"empty\"} 1",
-        "jarvis_task_steps_sum{result=\"completed\"} 2",
+        "nexus_tasks_total{result=\"completed\"} 1",
+        "nexus_repair_attempts_total{reason=\"empty\"} 1",
+        "nexus_task_steps_sum{result=\"completed\"} 2",
     ] {
         assert!(rendered.contains(line), "{line}\n{rendered}");
     }
@@ -319,4 +319,58 @@ fn a_session_that_cannot_be_read_does_not_start() {
     world.store.cannot_load = true;
     assert_eq!(world.run().reason, StopReason::InternalError);
     assert!(world.model.requests().is_empty());
+}
+
+#[test]
+fn an_answer_without_running_the_changed_code_comes_back_once() {
+    const ASK: &str = "You changed code and ran nothing after it";
+    let tested = World::new([
+        call("write_file", 1),
+        text("pronto"),
+        call("run_command", 1),
+        text("testado"),
+    ]);
+    let report = tested.run();
+    assert_eq!(report.answer.as_deref(), Some("testado"));
+    assert!(!report.untested);
+    assert!(tested.model.saw(2, ASK));
+    assert_eq!(tested.statuses().get(1), Some(&StepStatus::Rejected));
+
+    // Quem insiste não fica preso, mas a pessoa fica sabendo.
+    let world = World::new([call("write_file", 1), text("a"), text("b")]);
+    let report = world.run();
+    assert_eq!(
+        (report.answer.as_deref(), report.untested),
+        (Some("b"), true)
+    );
+}
+
+#[test]
+fn only_changes_after_the_last_run_need_a_test() {
+    let world = World::new([
+        call("write_file", 1),
+        call("run_command", 1),
+        call("read_file", 1),
+        text("ok"),
+    ]);
+    let report = world.run();
+    assert_eq!((report.steps, report.untested), (4, false));
+
+    let world = World::new([
+        call("run_command", 1),
+        call("write_file", 1),
+        text("a"),
+        text("b"),
+    ]);
+    assert!(world.run().untested);
+}
+
+#[test]
+fn on_the_last_step_the_answer_is_not_sent_back() {
+    let replies = (0..23)
+        .map(|n| call("read_file", n))
+        .chain([call("write_file", 1), text("fim")]);
+    let report = World::new(replies).run();
+    assert_eq!(report.answer.as_deref(), Some("fim"));
+    assert!(report.untested);
 }

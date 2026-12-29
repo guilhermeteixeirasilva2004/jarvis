@@ -14,7 +14,7 @@ pub struct Undo {
     record: PathBuf,
     pub title: String,
     pub when: SystemTime,
-    /// O Jarvis caiu no meio: não dá para separar o que o comando mudou do que
+    /// O Nexus caiu no meio: não dá para separar o que o comando mudou do que
     /// mudou depois.
     pub interrupted: bool,
     pub steps: Vec<UndoStep>,
@@ -165,7 +165,7 @@ impl History {
                 dir.symlink_contents(target, path)
             }
             Some(State::File { hash, mode }) => {
-                let temporary = path.with_file_name(format!(".jarvis-{hash}.tmp"));
+                let temporary = path.with_file_name(format!(".nexus-{hash}.tmp"));
                 let mut options = OpenOptions::new();
                 let mut file = dir.open_with(&temporary, options.write(true).create_new(true))?;
                 let copied = store::copy_hashing(File::open(self.content(hash))?, &mut file)

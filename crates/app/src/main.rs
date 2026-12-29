@@ -1,29 +1,30 @@
-//! Processo principal do Jarvis. Confere o ambiente e abre a conversa.
+//! Processo principal do Nexus. Confere o ambiente e abre a conversa.
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use jarvis_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSessionStore};
-use jarvis_app::chat::{Chat, ChatError};
-use jarvis_app::config::{Config, ConfigError};
-use jarvis_app::database::{self, DatabaseError};
-use jarvis_app::desktop::{self, Link, Service};
-use jarvis_app::gpu::{self, Cost};
-use jarvis_app::memory::{self, MemoryError};
-use jarvis_app::model_file::{self, ModelFileError};
-use jarvis_app::notes::{Notes, NotesError};
-use jarvis_app::paths::Paths;
-use jarvis_app::project::Project;
-use jarvis_app::startup;
-use jarvis_app::{Interrupts, Screen, SystemClock, View, undo};
-use jarvis_kernel::Clock;
-use jarvis_memory_adapters::SqliteMemoryStore;
-use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
-use jarvis_policy_core::{escape_for_terminal, mentions_secret};
-use jarvis_telemetry::TelemetryError;
-use jarvis_tools_adapters::{CONFINE, History, Workspace, run_confined};
+use nexus_agent_adapters::{CheckError, LlamaServer, SessionError, SqliteSessionStore};
+use nexus_app::chat::{Chat, ChatError};
+use nexus_app::config::{Config, ConfigError};
+use nexus_app::database::{self, DatabaseError};
+use nexus_app::desktop::{self, Link, Service};
+use nexus_app::gpu::{self, Cost, Fit};
+use nexus_app::memory::{self, MemoryError};
+use nexus_app::model_file::{self, ModelFileError};
+use nexus_app::model_server::{self, Launch, StartError};
+use nexus_app::notes::{Notes, NotesError};
+use nexus_app::paths::Paths;
+use nexus_app::project::Project;
+use nexus_app::startup;
+use nexus_app::{Interrupts, Screen, SystemClock, View, undo};
+use nexus_kernel::Clock;
+use nexus_memory_adapters::SqliteMemoryStore;
+use nexus_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
+use nexus_policy_core::{escape_for_terminal, mentions_secret};
+use nexus_telemetry::TelemetryError;
+use nexus_tools_adapters::{CONFINE, History, Workspace, run_confined};
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
@@ -56,6 +57,8 @@ enum AppError {
     #[error(transparent)]
     ModelServer(#[from] CheckError),
     #[error(transparent)]
+    ModelStart(#[from] StartError),
+    #[error(transparent)]
     Memory(#[from] MemoryError),
     #[error("não consegui desfazer: {0}")]
     Undo(std::io::Error),
@@ -66,20 +69,29 @@ enum AppError {
 }
 
 const USAGE: &str = "uso:
-  jarvisd            confere o ambiente e encerra
-  jarvisd conversar  conversa no projeto da pasta atual
-  jarvisd servir     espera a interface no soquete local
-  jarvisd desfazer   volta a última ação no projeto da pasta atual
-  jarvisd notas      vê e muda as notas
-  jarvisd limites    limita a RAM do modelo e dos comandos
-  jarvisd mcp        mostra as ferramentas externas
-  jarvisd ajuste     diz quanto do modelo cabe na placa agora";
+  nexusd            confere o ambiente e encerra
+  nexusd conversar  conversa no projeto da pasta atual
+  nexusd servir     espera a interface no soquete local
+  nexusd desfazer   volta a última ação no projeto da pasta atual
+  nexusd notas      vê e muda as notas
+  nexusd limites    limita a RAM do modelo e dos comandos
+  nexusd mcp        mostra as ferramentas externas
+  nexusd modelo     liga o modelo, com o que couber na placa agora
+  nexusd ajuste     diz quanto do modelo cabe na placa agora";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Check,
     Terminal,
     Window,
+    /// Ligado pela janela: sai com ela, mesmo se ela cair.
+    OwnedWindow,
+}
+
+impl Mode {
+    fn is_window(self) -> bool {
+        matches!(self, Self::Window | Self::OwnedWindow)
+    }
 }
 
 /// Confere tudo e, se for para conversar, só então abre o projeto.
@@ -90,10 +102,10 @@ fn run(mode: Mode) -> Result<(), AppError> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
     let mut config = Config::load(&paths.config_file)?;
-    let metrics_file = jarvis_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "jarvisd started");
+    let metrics_file = nexus_telemetry::init(&paths.state, Arc::clone(&clock), config.log_level)?;
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "nexusd started");
 
-    // Vem antes de tudo: com a auditoria alterada, o Jarvis não trabalha.
+    // Vem antes de tudo: com a auditoria alterada, o Nexus não trabalha.
     let audit = SqliteAuditLog::open(&paths.audit)
         .inspect_err(|error| tracing::error!(%error, "audit check failed"))?;
 
@@ -114,7 +126,7 @@ fn run(mode: Mode) -> Result<(), AppError> {
     .inspect_err(|error| tracing::error!(%error, "model check failed"))?;
     let screen = Rc::new(Screen::new(Box::new(std::io::stdout())));
     let link = Rc::new(Link::default());
-    let view: Rc<dyn View> = if mode == Mode::Window {
+    let view: Rc<dyn View> = if mode.is_window() {
         link.clone()
     } else {
         screen.clone()
@@ -122,6 +134,14 @@ fn run(mode: Mode) -> Result<(), AppError> {
     let watcher = Rc::clone(&view);
     let mut server = LlamaServer::new(config.llama_settings(), Arc::clone(&clock))
         .watched_by(move |event| watcher.live(event));
+    // O teto de memória vem antes do modelo, que é quem mais usa.
+    let _own_server = if mode.is_window() {
+        memory::limit(&paths, config.reserve_mb)?;
+        model_server::ensure(&paths, config.server.address, &mut server, &model)
+            .inspect_err(|error| tracing::error!(%error, "model server did not start"))?
+    } else {
+        None
+    };
     let window = server
         .check(&model)
         .inspect_err(|error| tracing::error!(%error, "model server check failed"))?;
@@ -134,17 +154,22 @@ fn run(mode: Mode) -> Result<(), AppError> {
         config.budget.reserve_output_tokens = config.budget.reserve_output_tokens.min(window / 2);
     }
     if let Some(free) = gpu::free_mb().and_then(|free| u32::try_from(free).ok()) {
-        metrics::gauge!("jarvis_system_free_bytes", "resource" => "vram")
+        metrics::gauge!("nexus_system_free_bytes", "resource" => "vram")
             .set(f64::from(free) * 1_048_576.0);
     }
     tracing::info!(model = config.model.file, window, "model server ready");
 
-    metrics::gauge!("jarvis_start_duration_seconds").set(clock.monotonic().as_secs_f64());
+    metrics::gauge!("nexus_start_duration_seconds").set(clock.monotonic().as_secs_f64());
     if mode != Mode::Check {
         // Antes de qualquer comando, mesmo que o modelo tenha sido ligado à mão.
         let ceiling = memory::limit(&paths, config.reserve_mb)?;
         tracing::info!(ceiling, "memory limited");
         let interrupts = Interrupts::listen().map_err(ChatError::Terminal)?;
+        if mode == Mode::OwnedWindow {
+            interrupts
+                .leave_when_closed(std::io::stdin())
+                .map_err(ChatError::Terminal)?;
+        }
         let chat = Chat {
             paths: &paths,
             config: &config,
@@ -154,7 +179,7 @@ fn run(mode: Mode) -> Result<(), AppError> {
             model: &server,
             view: view.as_ref(),
         };
-        if mode == Mode::Window {
+        if mode.is_window() {
             let socket = desktop::socket_path(&paths.runtime).ok_or(AppError::NoRuntime)?;
             Service {
                 chat,
@@ -172,7 +197,7 @@ fn run(mode: Mode) -> Result<(), AppError> {
         }
     }
     metrics_file.save()?;
-    tracing::info!("jarvisd stopped");
+    tracing::info!("nexusd stopped");
     Ok(())
 }
 
@@ -181,7 +206,7 @@ fn limits() -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
     let config = Config::load(&paths.config_file)?;
     let ceiling = memory::limit(&paths, config.reserve_mb)?;
-    println!("O Jarvis inteiro usa até {ceiling} MB de RAM.");
+    println!("O Nexus inteiro usa até {ceiling} MB de RAM.");
     Ok(())
 }
 
@@ -190,6 +215,31 @@ fn limits() -> Result<(), AppError> {
 fn adjust() -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
     let config = Config::load(&paths.config_file)?;
+    let fit = fit(&paths, &config)?;
+    println!("-c {} -ngl {}", fit.window_tokens, fit.layers);
+    Ok(())
+}
+
+/// Vira o `llama-server`. Quem chama escolhe o grupo de memória.
+fn serve_model(file: Option<&str>, port: Option<&str>) -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    let config = Config::load(&paths.config_file)?;
+    let fit = fit(&paths, &config)?;
+    let error = model_server::become_server(
+        &paths,
+        &Launch {
+            model: &paths.models.join(file.unwrap_or(&config.model.file)),
+            window_tokens: fit.window_tokens,
+            layers: fit.layers,
+            port: port.map_or(Ok(config.server.address.port()), |port| {
+                port.parse().map_err(|_| AppError::Usage)
+            })?,
+        },
+    );
+    Err(StartError::Spawn(error).into())
+}
+
+fn fit(paths: &Paths, config: &Config) -> Result<Fit, AppError> {
     let cost = Cost::of(&config.model.file);
     let wanted = cost.whole(config.budget.window_tokens);
     let file_mb = std::fs::metadata(paths.models.join(&config.model.file))
@@ -213,8 +263,7 @@ fn adjust() -> Result<(), AppError> {
             fit.window_tokens, fit.layers, wanted.layers
         );
     }
-    println!("-c {} -ngl {}", fit.window_tokens, fit.layers);
-    Ok(())
+    Ok(fit)
 }
 
 fn undo_last() -> Result<(), AppError> {
@@ -283,7 +332,7 @@ fn notes(arguments: &[&str]) -> Result<(), AppError> {
 }
 
 fn main() -> ExitCode {
-    // O Jarvis dentro do sandbox. Antes de tudo: ali não há pasta nem telemetria.
+    // O Nexus dentro do sandbox. Antes de tudo: ali não há pasta nem telemetria.
     if std::env::args_os()
         .nth(1)
         .is_some_and(|first| first == CONFINE)
@@ -299,7 +348,11 @@ fn main() -> ExitCode {
         [] => run(Mode::Check),
         ["conversar"] => run(Mode::Terminal),
         ["servir"] => run(Mode::Window),
+        // Só a janela usa: ela segura a outra ponta da entrada.
+        ["servir", "--com-a-janela"] => run(Mode::OwnedWindow),
         ["ajuste"] => adjust(),
+        ["modelo"] => serve_model(None, None),
+        ["modelo", file, port] => serve_model(Some(file), Some(port)),
         ["desfazer"] => undo_last(),
         ["limites"] => limits(),
         ["mcp"] => external_tools(None),
@@ -310,7 +363,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("jarvisd: {error}");
+            eprintln!("nexusd: {error}");
             ExitCode::FAILURE
         }
     }

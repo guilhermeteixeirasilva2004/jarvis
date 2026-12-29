@@ -1,6 +1,6 @@
-use jarvis_agent_core::{Agent, CancelToken, RequestTooLarge, TaskInput, TaskReport};
-use jarvis_kernel::SessionId;
-use jarvis_memory_core::{MemoryStore, relevant};
+use nexus_agent_core::{Agent, CancelToken, RequestTooLarge, TaskInput, TaskReport};
+use nexus_kernel::SessionId;
+use nexus_memory_core::{MemoryStore, relevant};
 
 /// Vários pedidos na mesma sessão. Cada um leva a conversa anterior e as notas
 /// que servem para ele.
@@ -8,6 +8,8 @@ pub struct Conversation<'a> {
     pub agent: Agent<'a>,
     pub session: SessionId,
     pub memory: &'a dyn MemoryStore,
+    /// O que o modelo não tem como saber: a data muda no meio da conversa.
+    pub facts: &'a dyn Fn() -> String,
     /// O que há no projeto agora: os pedidos anteriores podem ter mudado tudo.
     pub overview: &'a dyn Fn() -> String,
     /// Pasta do projeto, já canônica: é ela que separa as notas.
@@ -25,6 +27,7 @@ impl Conversation<'_> {
         let input = TaskInput {
             session: self.session,
             request,
+            facts: &(self.facts)(),
             project: &(self.overview)(),
             notes: &notes,
         };

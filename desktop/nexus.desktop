@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nexus
+Comment=Assistente pessoal que roda no seu computador
+Exec="@PROGRAMA@"
+Icon=nexus
+Terminal=false
+Categories=Development;
+Keywords=assistente;programar;código;
+StartupWMClass=nexus-desktop

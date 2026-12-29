@@ -5,8 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use jarvis_kernel::ErrorCode;
-use jarvis_tools_core::{Decision, Flow};
+use nexus_kernel::ErrorCode;
+use nexus_tools_core::{Decision, Flow};
 use support::{World, code, output};
 
 #[test]

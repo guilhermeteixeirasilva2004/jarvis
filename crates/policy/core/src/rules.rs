@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use jarvis_kernel::{Effect, Risk};
+use nexus_kernel::{Effect, Risk};
 
 use crate::{escape_for_terminal, paths, programs};
 
@@ -38,7 +38,7 @@ impl Rules {
                 Effect::WritePath(path) => paths::classify(self, path, paths::Access::Write),
                 Effect::RunProgram { program, args } => programs::classify(self, program, args),
                 // Um texto hostil salvo hoje voltaria em toda conversa (ADR 011).
-                Effect::SaveNote(_) => Risk::R3,
+                Effect::SaveNote(_) | Effect::SaveUserNote(_) => Risk::R3,
                 // Mudar o teste é o jeito mais fácil de fingir que o código funciona.
                 Effect::ChangeTests => Risk::R3,
                 Effect::WithoutCopy => Risk::R4,
@@ -65,6 +65,10 @@ impl Rules {
             ),
             Effect::SaveNote(text) => format!(
                 "guardar para as próximas conversas deste projeto: \"{}\"",
+                escape_for_terminal(text)
+            ),
+            Effect::SaveUserNote(text) => format!(
+                "guardar sobre você, para as conversas de TODOS os projetos: \"{}\"",
                 escape_for_terminal(text)
             ),
             Effect::RunProgram { program, args } => {
@@ -102,6 +106,12 @@ mod tests {
         assert_eq!(rules.describe(&run), r#"executar git "push" "a b""#);
         let note = Effect::SaveNote("a\u{202e}".to_owned());
         assert!(rules.describe(&note).ends_with("projeto: \"a\\u{202e}\""));
+        let user = Effect::SaveUserNote("a\u{202e}".to_owned());
+        assert!(
+            rules
+                .describe(&user)
+                .ends_with("TODOS os projetos: \"a\\u{202e}\"")
+        );
     }
 
     #[test]
@@ -140,6 +150,10 @@ mod tests {
         assert_eq!(rules.classify(&[secret, read, write]), Risk::R5);
         assert_eq!(
             rules.classify(&[Effect::SaveNote("a".to_owned())]),
+            Risk::R3
+        );
+        assert_eq!(
+            rules.classify(&[Effect::SaveUserNote("a".to_owned())]),
             Risk::R3
         );
         let tests = [Effect::WritePath("a".to_owned()), Effect::ChangeTests];

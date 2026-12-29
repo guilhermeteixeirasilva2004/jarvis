@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
-use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp, ToolError};
-use jarvis_tools_core::{
+use nexus_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp, ToolError};
+use nexus_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Authorized, Decision, PolicyGuard, RunLimits,
     Tool, ToolCall, ToolDefinition, ToolFailure, ToolOutput, ToolReport, ToolService,
 };

@@ -5,8 +5,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::Duration;
 
-use jarvis_kernel::{Clock, Risk};
-use jarvis_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
+use nexus_kernel::{Clock, Risk};
+use nexus_policy_core::{Answer, ApprovalPrompt, ApprovalRequest, Undo, escape_for_terminal};
 
 const POLL: Duration = Duration::from_millis(50);
 const QUESTION: &str = "[s] sim, só desta vez   [n] não   [p] parar a tarefa: ";
@@ -124,12 +124,12 @@ pub fn why(risk: Risk) -> &'static str {
 fn question(request: ApprovalRequest<'_>) -> String {
     let undo = match request.undo {
         Undo::NotNeeded => "só lê, não há o que desfazer",
-        Undo::DeleteNote => "jarvisd notas apagar <número>",
-        Undo::RestoreFiles => "jarvisd desfazer, só para os arquivos do projeto",
-        Undo::Impossible => "não dá para desfazer pelo Jarvis",
+        Undo::DeleteNote => "nexusd notas apagar <número>",
+        Undo::RestoreFiles => "nexusd desfazer, só para os arquivos do projeto",
+        Undo::Impossible => "não dá para desfazer pelo Nexus",
     };
     let mut text = format!(
-        "\nO Jarvis pede permissão ({}: {})\n",
+        "\nO Nexus pede permissão ({}: {})\n",
         request.risk.as_str(),
         why(request.risk)
     );

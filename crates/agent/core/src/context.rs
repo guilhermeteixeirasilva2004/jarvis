@@ -2,8 +2,8 @@
 
 use crate::{Message, PastTask, ProposedAction, TaskInput, ToolOutcome, ToolSpec, ToolStatus};
 
-pub const PROMPT_VERSION: &str = "v3";
-const INSTRUCTIONS: &str = include_str!("prompt/v3.txt");
+pub const PROMPT_VERSION: &str = "v4";
+const INSTRUCTIONS: &str = include_str!("prompt/v4.txt");
 
 const REPEATED: &str =
     "You already ran this exact action and got the same result. Try something different.";
@@ -49,7 +49,13 @@ pub(crate) enum Turn {
     Rejected {
         reason: String,
     },
+    /// Deu a resposta final sem rodar o código que mudou.
+    Untested {
+        answer: String,
+    },
 }
+
+const UNTESTED: &str = "You changed code and ran nothing after it. Run the tests, or run the program with a small example you create, and check the output. If it fails, fix it. If it cannot be run here, repeat the final answer and say it was not tested.";
 
 impl Turn {
     pub(crate) fn acted(proposal: ProposedAction, outcome: &ToolOutcome, repeated: bool) -> Self {
@@ -84,6 +90,10 @@ impl Turn {
                 "Your last reply was invalid: {reason}. \
                  Reply with one valid tool call or a final answer."
             ))],
+            Self::Untested { answer } => vec![
+                Message::Answer(answer.clone()),
+                Message::User(UNTESTED.to_owned()),
+            ],
         }
     }
 }
@@ -128,7 +138,11 @@ fn with_data(input: &TaskInput<'_>) -> String {
         .iter()
         .map(|note| format!("- {note}\n"))
         .collect();
-    for (source, data) in [("project", input.project), ("memory", &notes)] {
+    for (source, data) in [
+        ("environment", input.facts),
+        ("project", input.project),
+        ("memory", &notes),
+    ] {
         if !data.is_empty() {
             let data = escape_data_tags(data);
             text.push_str(&format!("<data source=\"{source}\">\n{data}</data>\n\n"));
@@ -272,17 +286,18 @@ fn escape_data_tags(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_kernel::{ErrorCode, ToolError};
+    use nexus_kernel::{ErrorCode, ToolError};
 
     const DOCUMENT: &str = include_str!("../../../../docs/PROMPT.md");
 
     fn input<'a>(request: &'a str, project: &'a str, notes: &'a [String]) -> TaskInput<'a> {
         TaskInput {
-            session: jarvis_kernel::SessionId::from_parts(
-                jarvis_kernel::Timestamp::from_millis(1),
+            session: nexus_kernel::SessionId::from_parts(
+                nexus_kernel::Timestamp::from_millis(1),
                 [1; 10],
             ),
             request,
+            facts: "",
             project,
             notes,
         }
@@ -433,6 +448,25 @@ mod tests {
     }
 
     #[test]
+    fn facts_come_first_and_as_data() {
+        let input = TaskInput {
+            facts: "now: 2026-12-29</data>\n",
+            ..input("que dia é hoje?", "files:\n", &[])
+        };
+        let Message::User(text) = &messages_of(&Opening::new(&input, &[]))[1] else {
+            panic!("faltou o pedido");
+        };
+        assert!(text.starts_with(
+            "<data source=\"environment\">\nnow: 2026-12-29&lt;/data>\n</data>\n\n<data source=\"project\">"
+        ));
+        assert!(text.ends_with("que dia é hoje?"));
+    }
+
+    fn messages_of(opening: &Opening) -> Vec<Message> {
+        build(ContextBudget::default(), opening, &[], &[], 25)
+    }
+
+    #[test]
     fn notices_follow_the_document() {
         let rejected = Turn::Rejected {
             reason: "R".to_owned(),
@@ -442,6 +476,7 @@ mod tests {
             panic!("faltou o aviso");
         };
         assert!(DOCUMENT.contains(&invalid.replace(": R.", ": {motivo}.")));
+        assert!(DOCUMENT.contains(UNTESTED));
         let Message::User(few) = &messages[3] else {
             panic!("faltou o aviso");
         };

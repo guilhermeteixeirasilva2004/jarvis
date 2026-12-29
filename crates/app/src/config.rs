@@ -1,4 +1,4 @@
-//! `~/.config/jarvis/config.toml`: `docs/DADOS.md`, seção 5.
+//! `~/.config/nexus/config.toml`: `docs/DADOS.md`, seção 5.
 //!
 //! Só existem aqui as opções que o código já usa. As demais entram junto com o
 //! módulo delas, para nenhuma opção ser aceita e ignorada em silêncio.
@@ -11,12 +11,12 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use jarvis_agent_adapters::{LlamaSettings, Retry};
-use jarvis_agent_core::{ContextBudget, Limits};
-use jarvis_kernel::Risk;
-use jarvis_policy_core::is_forbidden_program;
-use jarvis_telemetry::Level;
-use jarvis_tools_adapters::{ServerSettings, server_tool_name};
+use nexus_agent_adapters::{LlamaSettings, Retry};
+use nexus_agent_core::{ContextBudget, Limits};
+use nexus_kernel::Risk;
+use nexus_policy_core::is_forbidden_program;
+use nexus_telemetry::Level;
+use nexus_tools_adapters::{ServerSettings, server_tool_name};
 use serde::Deserialize;
 
 const MAX_BYTES: u64 = 64 * 1024;
@@ -48,7 +48,7 @@ pub struct Config {
     pub policy: PolicyConfig,
     pub sandbox: SandboxConfig,
     pub servers: ServersConfig,
-    /// RAM que o Jarvis inteiro deixa para o resto da máquina.
+    /// RAM que o Nexus inteiro deixa para o resto da máquina.
     pub reserve_mb: u32,
     /// VRAM que o modelo deixa livre, além da que o desktop já usa.
     pub vram_reserve_mb: u32,
@@ -279,7 +279,7 @@ struct RawPolicy {
 impl Default for RawPolicy {
     fn default() -> Self {
         Self {
-            allowed_programs: ["cargo", "rustc", "go", "python3", "git"]
+            allowed_programs: ["cargo", "rustc", "go", "python3", "node", "git"]
                 .map(str::to_owned)
                 .to_vec(),
             approval_timeout_s: 300,
@@ -667,7 +667,7 @@ mod tests {
         assert_eq!(config.budget, ContextBudget::default());
         assert_eq!(config.server.address.to_string(), "127.0.0.1:8080");
         assert_eq!(config.policy.approval_timeout, Duration::from_secs(300));
-        assert_eq!(config.policy.allowed_programs.len(), 5);
+        assert_eq!(config.policy.allowed_programs.len(), 6);
         assert!(matches!(Config::parse(""), Err(ConfigError::Syntax(_))));
     }
 

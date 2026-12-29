@@ -1,4 +1,4 @@
-# Jarvis
+# Nexus
 
 Assistente pessoal que roda inteiro no seu computador. Ele lê e altera os arquivos de um projeto, roda testes e conversa em português, com um modelo local. Escrito em Rust.
 
@@ -9,7 +9,7 @@ Assistente pessoal que roda inteiro no seu computador. Ele lê e altera os arqui
 - Só mexe na pasta do projeto que você abriu, e nunca lê segredos, como `.env` e `~/.ssh`.
 - Os programas que ele roda ficam isolados e sem internet. Baixar dependências é a exceção, e ele pergunta antes.
 - Ações arriscadas mostram o que vai acontecer e esperam sua resposta.
-- `jarvisd desfazer` volta as últimas mudanças em arquivos.
+- `nexusd desfazer` volta as últimas mudanças em arquivos.
 
 ## Instalar
 
@@ -40,11 +40,11 @@ Precisa de Linux com systemd, placa NVIDIA com 8 GB e uns 8 GB livres em disco, 
 4. O modelo, de 5,7 GB:
 
    ```sh
-   mkdir -p ~/.local/share/jarvis/models && cd ~/.local/share/jarvis/models
+   mkdir -p ~/.local/share/nexus/models && cd ~/.local/share/nexus/models
    curl -LO https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf
    ```
 
-5. A configuração, em `~/.config/jarvis/config.toml`:
+5. A configuração, em `~/.config/nexus/config.toml`:
 
    ```toml
    [models.roles.principal]
@@ -76,11 +76,11 @@ just interface              # a janela
 just conversar ~/projeto    # ou no terminal
 ```
 
-Só um Jarvis por vez. Se algo não ligar, `cargo run -p jarvis-app --bin jarvisd` confere o ambiente e diz o que falta.
+Só um Nexus por vez. Se algo não ligar, `cargo run -p nexus-app --bin nexusd` confere o ambiente e diz o que falta.
 
 ## Ferramentas externas
 
-O Jarvis usa servidores MCP que você listar na configuração. Nenhum vem ligado, e eles rodam isolados e sem internet. O exemplo está em `docs/DADOS.md`, seção 5.
+O Nexus usa servidores MCP que você listar na configuração. Nenhum vem ligado, e eles rodam isolados e sem internet. O exemplo está em `docs/DADOS.md`, seção 5.
 
 ## Mais
 

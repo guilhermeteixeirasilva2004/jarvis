@@ -9,7 +9,7 @@ const INLINE_TESTS: &str = "#[cfg(test)]";
 /// Fechos soltos no fim: um teste novo entra antes deles.
 const CLOSERS: [&str; 4] = ["", "}", "})", "});"];
 
-/// Os testes de um arquivo que o Jarvis alterou.
+/// Os testes de um arquivo que o Nexus alterou.
 struct Known {
     /// O que ele precisa manter.
     before: String,
@@ -17,7 +17,7 @@ struct Known {
     last: String,
 }
 
-/// O que é teste anterior à conversa, e o que o próprio Jarvis criou nela.
+/// O que é teste anterior à conversa, e o que o próprio Nexus criou nela.
 #[derive(Default)]
 pub struct TestLock(RefCell<BTreeMap<String, Known>>);
 
@@ -164,7 +164,7 @@ mod unit {
     }
 
     #[test]
-    fn what_jarvis_created_it_can_change_until_someone_else_does() {
+    fn what_nexus_created_it_can_change_until_someone_else_does() {
         let lock = TestLock::default();
         lock.created("tests/a.rs", "um\n");
         assert!(!lock.is_broken("tests/a.rs", "um\n", "dois\n"));

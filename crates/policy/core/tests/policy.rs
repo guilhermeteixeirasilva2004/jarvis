@@ -5,8 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use jarvis_kernel::Effect;
-use jarvis_policy_core::{Answer, Undo, Verdict};
+use nexus_kernel::Effect;
+use nexus_policy_core::{Answer, Undo, Verdict};
 use support::{World, run};
 
 fn read(path: &str) -> Effect {

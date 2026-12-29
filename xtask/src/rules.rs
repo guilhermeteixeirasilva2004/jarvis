@@ -50,11 +50,11 @@ impl Layer {
 
     fn package_name(&self) -> String {
         match self {
-            Self::Kernel => "jarvis-kernel".to_owned(),
-            Self::Core(module) => format!("jarvis-{module}-core"),
-            Self::Adapters(module) => format!("jarvis-{module}-adapters"),
-            Self::Telemetry => "jarvis-telemetry".to_owned(),
-            Self::App => "jarvis-app".to_owned(),
+            Self::Kernel => "nexus-kernel".to_owned(),
+            Self::Core(module) => format!("nexus-{module}-core"),
+            Self::Adapters(module) => format!("nexus-{module}-adapters"),
+            Self::Telemetry => "nexus-telemetry".to_owned(),
+            Self::App => "nexus-app".to_owned(),
             Self::Tooling => "xtask".to_owned(),
         }
     }
@@ -230,7 +230,7 @@ mod tests {
         };
         assert_eq!(
             check(&workspace),
-            ["`core` deveria se chamar `jarvis-agent-core`"]
+            ["`core` deveria se chamar `nexus-agent-core`"]
         );
     }
 }

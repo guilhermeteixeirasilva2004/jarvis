@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use jarvis_kernel::{ActionId, TaskId, ToolName, ToolNameError};
+use nexus_kernel::{ActionId, TaskId, ToolName, ToolNameError};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};

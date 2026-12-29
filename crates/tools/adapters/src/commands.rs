@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use jarvis_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
-use jarvis_tools_core::{
+use nexus_kernel::{Effect, ErrorCode, ToolError, ToolNameError};
+use nexus_tools_core::{
     Authorized, CommandBudget, MemoryGauge, MemoryRules, RunLimits, Tool, ToolDefinition,
     ToolFailure, ToolOutput,
 };

@@ -7,7 +7,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use jarvis_kernel::ActionId;
+use nexus_kernel::ActionId;
 use sha2::{Digest, Sha256};
 
 use super::{History, Known, Record};
