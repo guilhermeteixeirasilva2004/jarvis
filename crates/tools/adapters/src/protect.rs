@@ -25,6 +25,36 @@ pub(crate) struct Protected {
     git_ids: BTreeSet<(u64, u64)>,
 }
 
+/// O que está escondido e a versão de cada um. Um arquivo trocado por outro com o
+/// mesmo nome apareceria para quem já estava rodando. Só o número dele não basta: o
+/// sistema reaproveita o de um arquivo apagado.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Hidden(Vec<(PathBuf, Option<Version>)>);
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Version {
+    device: u64,
+    inode: u64,
+    changed: (i64, i64),
+}
+
+impl Protected {
+    pub(crate) fn hidden(&self, workspace: &Workspace) -> Hidden {
+        let version = |path: &PathBuf| {
+            let metadata = workspace.dir.symlink_metadata(path).ok()?;
+            Some(Version {
+                device: metadata.dev(),
+                inode: metadata.ino(),
+                changed: (metadata.ctime(), metadata.ctime_nsec()),
+            })
+        };
+        let all = self.hidden_files.iter().chain(&self.hidden_directories);
+        let mut all: Vec<_> = all.map(|path| (path.clone(), version(path))).collect();
+        all.sort();
+        Hidden(all)
+    }
+}
+
 /// O git trata como repositório qualquer pasta com `HEAD` e, ao lado,
 /// `objects` e `refs`, ou `commondir` apontando para eles. O `config` dela pode
 /// mandar executar um programa.

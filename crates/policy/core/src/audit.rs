@@ -113,6 +113,10 @@ enum EffectSummary<'a> {
     },
     ChangeTests,
     WithoutCopy,
+    Call {
+        server: &'a str,
+        tool: &'a str,
+    },
     /// Só o tamanho: o texto é conteúdo.
     Note(usize),
 }
@@ -128,6 +132,7 @@ pub(crate) fn detail(arguments_hash: &str, effects: &[Effect]) -> String {
             Effect::WritePath(path) => EffectSummary::Write(shorten(path)),
             Effect::ChangeTests => EffectSummary::ChangeTests,
             Effect::WithoutCopy => EffectSummary::WithoutCopy,
+            Effect::CallServer { server, tool } => EffectSummary::Call { server, tool },
             Effect::SaveNote(text) => EffectSummary::Note(text.chars().count()),
             Effect::RunProgram { program, args } => EffectSummary::Run {
                 program,

@@ -63,6 +63,8 @@ pub enum Event<'a> {
         project: &'a str,
         /// Por que nenhum programa vai rodar.
         no_commands: Option<String>,
+        /// Avisos sobre os servidores externos.
+        notices: &'a [String],
     },
     Started,
     /// Uma resposta do modelo começou; a tentativa anterior não vale mais.

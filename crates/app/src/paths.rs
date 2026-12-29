@@ -10,6 +10,8 @@ pub struct Paths {
     pub snapshots: PathBuf,
     pub artifacts: PathBuf,
     pub cache: PathBuf,
+    /// O que o usuário aceitou de cada ferramenta externa.
+    pub server_pins: PathBuf,
     /// O próprio Jarvis, que o sandbox executa para se restringir.
     pub launcher: PathBuf,
     pub config_file: PathBuf,
@@ -29,6 +31,7 @@ impl Paths {
             snapshots: data.join("snapshots"),
             artifacts: data.join("artifacts"),
             cache: data.join("cache"),
+            server_pins: data.join("mcp.json"),
             // Vale mesmo se o arquivo já foi trocado por uma compilação nova.
             launcher: "/proc/self/exe".into(),
             models: data.join("models"),

@@ -9,4 +9,6 @@ mod files;
 #[cfg(test)]
 mod history;
 #[cfg(test)]
+mod mcp;
+#[cfg(test)]
 mod support;

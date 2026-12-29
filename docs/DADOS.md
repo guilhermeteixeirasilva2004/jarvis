@@ -13,6 +13,7 @@
 | `~/.local/share/jarvis/artifacts/` | saídas completas, nome é o SHA-256 | `0600` |
 | `~/.local/share/jarvis/snapshots/` | histórico para o `jarvisd desfazer`: `contents/` (o nome é o SHA-256), `records/` (uma ação por arquivo, o nome é o `action_id`) e `indexes/` (último estado de cada projeto) | `0600` |
 | `~/.local/share/jarvis/cache/` | dependências baixadas, compilação do Go e uma cópia do `jarvisd` (`launcher`), só para o sandbox | pasta `0700` |
+| `~/.local/share/jarvis/mcp.json` | SHA-256 da descrição e do formato de cada ferramenta externa aceita; `jarvisd mcp` mostra e `jarvisd mcp aceitar SERVIDOR` atualiza | `0600` |
 | `~/.local/state/jarvis/logs/` | logs JSON, rotação diária | `0600` |
 | `~/.local/share/jarvis/models/` | modelos `.gguf` | `0600` |
 | `~/.local/state/jarvis/model-check` | última conferência do SHA-256 do modelo | `0600` |
@@ -179,12 +180,13 @@ max_processes = 128                  # conta também as threads
 log_level = "info"
 trace_content = false
 
-# Exemplo de servidor MCP. Nenhum vem ativo.
-# [mcp.blender]
-# command = "/opt/mcp/blender-server"
-# args = []
-# network = false
-# tools = { render = "R2", run_script = "R3" }
+# Exemplo de servidor MCP. Nenhum vem ativo, e nenhum tem rede.
+# [mcp.notas]                          # só a-z e 0-9
+# command = "/usr/bin/python3"         # caminho completo
+# args = ["/home/voce/mcp/notas.py"]
+# folders = ["/home/voce/mcp"]         # o que ele pode ler fora do projeto
+# memory_mb = 512
+# tools = { buscar = "R0", apagar = "R3" }   # ou só ["buscar"]: todas em R3
 ```
 
 Nenhuma opção desliga política, auditoria ou sandbox. R5 não pode ser rebaixado pela configuração: `sudo`, `sh`, `docker` e parecidos em `allowed_programs` impedem o início.

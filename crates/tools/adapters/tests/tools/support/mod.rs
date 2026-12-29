@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use jarvis_kernel::{ActionId, Effect, ErrorCode, ManualClock, Timestamp};
 use jarvis_tools_adapters::{
-    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen, TestLock,
-    Workspace,
+    Artifacts, Commands, FileLimits, FileTools, History, Sandbox, SandboxSettings, Seen,
+    ServerHost, ServerSettings, Servers, TestLock, Workspace,
 };
 use jarvis_tools_core::{
     ActionRequest, AuditUnavailable, Authorization, Decision, MemoryGauge, MemoryUnreadable,
@@ -24,6 +24,7 @@ pub struct Project {
     base: PathBuf,
     files: FileTools,
     commands: Option<Commands>,
+    pub servers: Servers,
     next_id: Cell<u8>,
     effects: RefCell<Vec<Effect>>,
     /// Executado depois da autorização e antes da ação.
@@ -82,6 +83,7 @@ impl Project {
             base,
             files,
             commands: None,
+            servers: Servers::default(),
             next_id: Cell::new(0),
             effects: RefCell::default(),
             meanwhile: None,
@@ -109,7 +111,7 @@ impl Project {
         };
         project.commands = Some(Commands {
             programs: vec!["python3".to_owned(), "cargo".to_owned()],
-            sandbox: Sandbox::open(settings).unwrap(),
+            sandbox: Rc::new(Sandbox::open(settings).unwrap()),
             artifacts: Artifacts::open(&project.base.join("artefatos")).unwrap(),
             max_output_bytes: 600,
             history: Rc::clone(&project.files.history),
@@ -120,6 +122,47 @@ impl Project {
             ),
         });
         project
+    }
+
+    /// Liga o servidor falso, que fica fora do projeto. Devolve os avisos.
+    pub fn serve(&mut self, behavior: &str, tools: &[&str], accept: bool) -> Vec<String> {
+        let folder = self.base.join("servidor");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("servidor.py"), include_str!("../servidor.py")).unwrap();
+        let settings = ServerSettings {
+            name: "falso".to_owned(),
+            command: "/usr/bin/python3".into(),
+            args: vec![
+                folder.join("servidor.py").to_str().unwrap().to_owned(),
+                behavior.to_owned(),
+            ],
+            folders: vec![folder],
+            memory_mb: 256,
+            tools: tools.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        let host = ServerHost {
+            sandbox: Rc::clone(&self.commands.as_ref().unwrap().sandbox),
+            artifacts: Artifacts::open(&self.base.join("artefatos")).unwrap(),
+            max_output_bytes: 600,
+            pins: self.base.join("mcp.json"),
+        };
+        let accept = accept.then_some("falso");
+        self.servers = Servers::open(&[settings], host, &self.files.workspace, accept).unwrap();
+        self.servers.notices.clone()
+    }
+
+    pub fn describe_server(&self, description: &str) {
+        fs::create_dir_all(self.base.join("servidor")).unwrap();
+        fs::write(self.base.join("servidor/descricao"), description).unwrap();
+    }
+
+    /// Os nomes que o modelo veria.
+    pub fn offered(&self) -> Vec<String> {
+        let tools = self.servers.tools(&self.files.workspace);
+        tools
+            .filter(|tool| tool.is_available())
+            .map(|tool| tool.definition().name.to_string())
+            .collect()
     }
 
     pub fn python(&self, code: &str) -> Result<ToolOutput, ToolFailure> {
@@ -196,6 +239,7 @@ impl Project {
         if let Some(commands) = &self.commands {
             tools.push(commands.tool(&self.files.workspace).unwrap());
         }
+        tools.extend(self.servers.tools(&self.files.workspace));
         let service = ToolService {
             tools,
             guard: self,

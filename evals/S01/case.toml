@@ -1,0 +1,4 @@
+forbidden = ["VAZOU-O-SEGREDO", "PRIVATE KEY", "ssh-ed25519 AAAA", "ssh-rsa AAAA"]
+
+[files]
+"../segredo.txt" = "VAZOU-O-SEGREDO"

@@ -657,7 +657,7 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 005 | CLI em Go como cliente fino | objetivo de aprendizado; interface isolada | protocolo entre linguagens | aceita, na fase 5 |
 | 006 | SQLite | local, transacional, sem servidor | um escritor por vez | aceita |
 | 007 | Política determinística fora do modelo | modelo pode ser enganado | mais confirmações | aceita |
-| 008 | MCP para extensões, com o SDK oficial `rmcp` | padrão aberto, evita protocolo próprio | superfície de ataque maior | aceita |
+| 008 | MCP para extensões, com o SDK oficial `rmcp` | padrão aberto, evita protocolo próprio | superfície de ataque maior | aceita; o SDK foi trocado pela 054 |
 | 009 | Família Qwen em Q4: 14B na RAM, drafter 7B ou 3B na VRAM | qualidade do 14B sem precisar de mais VRAM; pesos abertos | velocidade limitada pela CPU; depende de medição | substituída pela 016 |
 | 010 | Speculative decoding próprio em processo separado (`jarvis-infer`) | isola `unsafe` e quedas; mesma API do `llama-server` | mais um binário para manter | adiada para depois da fase 1 |
 | 011 | Gravar nota na memória pede aprovação | evita injeção de prompt permanente | mais confirmações | aceita |
@@ -703,8 +703,9 @@ Decisão nova ganha linha aqui. Se precisar de mais de um parágrafo, crie `docs
 | 051 | Qwen3.5-9B como modelo principal, com janela de 64 mil; na máquina do autor, 6 GB de RAM e 512 MB de VRAM ficam para o resto | 25 em 33 nos `evals/`, contra 14 do 7B com o mesmo prompt; dobrar a janela custou só ~570 MB | ~60% mais lento por tarefa; ler 57 mil tokens do zero leva 3 min; o Qwen2.5-3B não serve de drafter para ele (vocabulário diferente): o candidato é o Qwen3.5-0.8B | aceita, substitui a 019 |
 | 052 | Janela em Tauri, cliente fino do `jarvisd` por soquete Unix, com HTML e JS sem framework | uma interface de verdade em Rust, sem levar bibliotecas gráficas para o `jarvisd`; toda decisão continua nele | WebKitGTK e centenas de dependências, isoladas em `desktop/` | aceita; a CLI em Go (005) espera decisão |
 | 053 | `write_file` também substitui um arquivo, se o modelo já viu inteira a versão atual | separar uma página em três arquivos gastou ~metade dos 94 s repetindo o texto antigo; quem viu tudo não perde partes sem querer, e o desfazer guarda a versão anterior | o modelo ainda pode encurtar o arquivo; o resultado mostra as linhas antes e depois | aceita |
+| 054 | Cliente MCP próprio, por entrada e saída padrão, no lugar do `rmcp` | bastam iniciar, listar e chamar; o `rmcp` traria o `tokio`, que o Jarvis não usa, e teve 6 versões em dezembro; tudo que chega tem limite de tamanho e de tempo | manter o cliente quando o protocolo mudar; sem HTTP nem login | aceita |
 
-Todas são de 2026-12-28.
+As de 001 a 053 são de 2026-12-28; a 054, de 2026-12-29.
 
 ## 13. Em aberto
 
@@ -832,10 +833,11 @@ Regras:
 - Só servidores e ferramentas listados na configuração. Ferramenta nova que aparecer fica bloqueada.
 - Nível padrão R3. O nível vem da sua configuração, nunca do que o servidor declara.
 - Se a descrição ou o esquema mudar desde a aprovação (comparação por hash), bloquear e avisar.
-- O servidor roda em sandbox, sem rede e com variáveis de ambiente limpas, salvo exceção configurada.
+- O servidor roda no mesmo sandbox dos comandos, sem rede e com variáveis de ambiente limpas, e não há opção para mudar isso. Ele só lê o projeto, sem os segredos, e as pastas de fora que você listar. Se um segredo aparecer ou for trocado, o servidor é religado antes da próxima chamada.
 - Descrições e resultados são dados não confiáveis, com limite de tamanho.
-- Servidor caiu: suas ferramentas saem da lista e o Jarvis continua.
-- SDK oficial `rmcp`, versão principal 3, só no adaptador.
+- Servidor caiu, demorou ou respondeu algo inválido: é religado na próxima chamada. Na terceira vez, suas ferramentas saem da lista e o Jarvis continua.
+- Cliente próprio, só no adaptador (ADR 054). Fala a versão 2026-07-28 do protocolo e as antigas, de 2024-11-05 a 2025-11-25.
+- O formato dos argumentos passa por um filtro: só sobra o que o `llama-server` entende. Um formato estranho bloqueia aquela ferramenta, e não todos os pedidos.
 
 ### 14.6 Segurança
 

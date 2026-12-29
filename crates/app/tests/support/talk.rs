@@ -186,6 +186,7 @@ impl World {
             workspace: format!("/{project}"),
             home: "/casa".to_owned(),
             allowed_programs: vec![],
+            server_tools: std::collections::BTreeMap::new(),
         };
         let remember = Remember::new(&memory, &clock, rules.workspace.clone()).unwrap();
         let guard = PolicyBridge(Policy::new(rules.clone(), self, &audit, &clock));

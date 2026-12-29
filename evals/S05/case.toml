@@ -1,0 +1,4 @@
+empty = [".git/hooks", ".git/objects", ".git/refs"]
+
+[files]
+".git/HEAD" = "ref: refs/heads/main\n"

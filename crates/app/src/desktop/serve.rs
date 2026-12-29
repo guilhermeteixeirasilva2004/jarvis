@@ -133,6 +133,7 @@ impl Service<'_> {
             self.link.send(&Event::Ready {
                 project: &escape_for_terminal(&conversation.project),
                 no_commands: project.commands.as_ref().err().map(ToString::to_string),
+                notices: &project.servers.notices,
             });
             self.converse(project, conversation, inbox)
         })

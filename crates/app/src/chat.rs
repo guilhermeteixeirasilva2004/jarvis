@@ -81,6 +81,9 @@ impl Chat<'_> {
             if let Err(error) = &project.commands {
                 screen.line(&format!("Sem sandbox, nenhum programa vai rodar: {error}"));
             }
+            for notice in &project.servers.notices {
+                screen.line(&escape_for_terminal(notice));
+            }
             screen.line("Digite um pedido, ou \"sair\". Ctrl+C cancela a tarefa.");
             converse(conversation, lines, screen, interrupts)
         })??;

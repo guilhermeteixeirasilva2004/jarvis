@@ -164,6 +164,7 @@ mod tests {
         let rules = Rules {
             workspace: "/home/u/proj".to_owned(),
             home: "/home/u".to_owned(),
+            server_tools: std::collections::BTreeMap::new(),
             allowed_programs: [
                 "cargo", "rustc", "go", "python3", "git", "sudo", "sh", "./x",
             ]

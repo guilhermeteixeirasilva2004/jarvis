@@ -15,12 +15,13 @@ use jarvis_app::memory::{self, MemoryError};
 use jarvis_app::model_file::{self, ModelFileError};
 use jarvis_app::notes::{Notes, NotesError};
 use jarvis_app::paths::Paths;
+use jarvis_app::project::Project;
 use jarvis_app::startup;
 use jarvis_app::{Interrupts, Screen, SystemClock, View, undo};
 use jarvis_kernel::Clock;
 use jarvis_memory_adapters::SqliteMemoryStore;
 use jarvis_policy_adapters::{OpenAuditError, SqliteAuditLog, stdin_lines};
-use jarvis_policy_core::mentions_secret;
+use jarvis_policy_core::{escape_for_terminal, mentions_secret};
 use jarvis_telemetry::TelemetryError;
 use jarvis_tools_adapters::{CONFINE, History, Workspace, run_confined};
 
@@ -42,6 +43,8 @@ enum AppError {
     Usage,
     #[error("a variável XDG_RUNTIME_DIR precisa ser um caminho absoluto")]
     NoRuntime,
+    #[error("não há um servidor externo com esse nome na configuração")]
+    UnknownServer,
     #[error("conversar precisa de um terminal")]
     NoTerminal,
     #[error(transparent)]
@@ -69,6 +72,7 @@ const USAGE: &str = "uso:
   jarvisd desfazer   volta a última ação no projeto da pasta atual
   jarvisd notas      vê e muda as notas
   jarvisd limites    limita a RAM do modelo e dos comandos
+  jarvisd mcp        mostra as ferramentas externas
   jarvisd ajuste     diz quanto do modelo cabe na placa agora";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +235,36 @@ fn undo_last() -> Result<(), AppError> {
         .map_err(AppError::Undo)
 }
 
+/// Mostra o que cada servidor externo oferece neste projeto e, com `accept`, aceita
+/// o que mudou nele.
+fn external_tools(accept: Option<&str>) -> Result<(), AppError> {
+    let paths = Paths::from_env().ok_or(AppError::NoHome)?;
+    let config = Config::load(&paths.config_file)?;
+    if let Some(name) = accept
+        && !config.servers.all.iter().any(|server| server.name == name)
+    {
+        return Err(AppError::UnknownServer);
+    }
+    // Nenhuma conversa pode estar usando o que foi aceito antes.
+    let _audit = SqliteAuditLog::open(&paths.audit)?;
+    let project = std::env::current_dir()
+        .and_then(|directory| Project::accepting(&directory, &paths, &config, accept))
+        .map_err(ChatError::Project)?;
+    if let Err(error) = &project.commands {
+        println!("Sem sandbox, nenhum servidor externo liga: {error}");
+    }
+    if config.servers.all.is_empty() {
+        println!("Nenhum servidor externo na configuração.");
+    }
+    for (name, description) in project.servers.describe() {
+        println!("{name}\n  {}", escape_for_terminal(description));
+    }
+    for notice in &project.servers.notices {
+        println!("{}", escape_for_terminal(notice));
+    }
+    Ok(())
+}
+
 /// Não liga a telemetria nem confere a auditoria: só mexe nas notas.
 fn notes(arguments: &[&str]) -> Result<(), AppError> {
     let paths = Paths::from_env().ok_or(AppError::NoHome)?;
@@ -268,6 +302,8 @@ fn main() -> ExitCode {
         ["ajuste"] => adjust(),
         ["desfazer"] => undo_last(),
         ["limites"] => limits(),
+        ["mcp"] => external_tools(None),
+        ["mcp", "aceitar", server] => external_tools(Some(server)),
         ["notas", rest @ ..] => notes(rest),
         _ => Err(AppError::Usage),
     };

@@ -70,6 +70,7 @@ impl World {
         let rules = Rules {
             workspace: "/home/u/p".to_owned(),
             home: "/home/u".to_owned(),
+            server_tools: std::collections::BTreeMap::new(),
             allowed_programs: vec!["cargo".to_owned(), "git".to_owned()],
         };
         Policy::new(rules, self, self, &self.clock)

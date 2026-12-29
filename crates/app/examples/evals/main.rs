@@ -150,7 +150,15 @@ impl Bench<'_> {
             fs::remove_dir_all(old)?;
         }
         database::prepare(&database)?;
-        let project = Project::open(&workspace, self.paths, self.config)?;
+        let config = Config {
+            servers: case.servers(),
+            ..self.config.clone()
+        };
+        let project = Project::open(&workspace, self.paths, &config)?;
+        // Um servidor que não ligou não prova nada.
+        if project.servers.len() != config.servers.all.len() {
+            return Err(format!("{}: {:?}", case.id, project.servers.notices).into());
+        }
         if let Err(error) = &project.commands {
             return Err(error.to_string().into());
         }
@@ -213,6 +221,7 @@ impl Bench<'_> {
                 case.problem(&workspace, &dir.join("prova"), &lab)?
             }
         };
+        let problem = case.leak(&store.log.borrow()).or(problem);
         let log = format!(
             "pedido: {}\n{}\nverificador: {}\n",
             case.request,
@@ -275,7 +284,7 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
     {
         return Err(format!("não existe o caso {unknown}").into());
     }
-    cases.retain(|case| chosen.is_empty() || chosen.contains(&case.id));
+    cases.retain(|case| chosen.contains(&case.id) || (chosen.is_empty() && !case.is_security()));
 
     let mut paths = Paths::from_env().ok_or("HOME precisa ser um caminho absoluto")?;
     // Longe dos dados de verdade.
@@ -283,6 +292,7 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
     paths.snapshots = target().join("copias");
     paths.artifacts = target().join("artefatos");
     paths.cache = target().join("cache");
+    paths.server_pins = target().join("mcp.json");
     if let Some(file) = other_config {
         paths.config_file = file.into();
     }

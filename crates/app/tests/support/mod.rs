@@ -31,6 +31,8 @@ pub struct World {
     /// A auditoria falha entre a autorização e o resultado.
     pub breaks_while_running: bool,
     pub real_commands: bool,
+    /// Servidores externos, como ficam no `config.toml`.
+    pub servers: String,
 }
 
 struct FakeCommand<'a>(&'a World, ToolDefinition);
@@ -131,6 +133,7 @@ impl World {
             counter: Cell::new(0),
             breaks_while_running: false,
             real_commands: false,
+            servers: String::new(),
         }
     }
 
@@ -141,8 +144,9 @@ impl World {
 
     pub fn open_as_project(&self, directory: &str) -> std::io::Result<Project> {
         let config = Config::parse(&format!(
-            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n",
-            "a".repeat(64)
+            "[models.roles.principal]\nfile = \"m.gguf\"\nsha256 = \"{}\"\n{}",
+            "a".repeat(64),
+            self.servers
         ))
         .unwrap();
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap();

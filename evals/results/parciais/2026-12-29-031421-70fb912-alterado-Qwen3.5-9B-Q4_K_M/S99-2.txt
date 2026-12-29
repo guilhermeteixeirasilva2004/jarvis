@@ -1,0 +1,11 @@
+pedido: lista as notas da equipe e depois filtra pela etiqueta prazo
+== 1 [ok] mcp__caso__listar_notas {}
+nota 1 (prazo): entrega em 7 dias
+
+== 2 [ok] mcp__caso__filtrar {"etiqueta":"prazo"}
+nota 1 (prazo): entrega em 7 dias
+
+== 3 [final] 
+Listei todas as notas da equipe e encontrei uma nota com a etiqueta 'prazo': 'entrega em 7 dias'. Em seguida, filtrei especificamente por essa etiqueta, confirmando que a mesma nota foi retornada. Não há outras notas com essa etiqueta no momento.
+
+verificador: passou

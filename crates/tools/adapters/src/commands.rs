@@ -25,7 +25,7 @@ pub struct Commands {
     /// O que a política permite, para o modelo não perder passos tentando outros.
     /// Quem decide continua sendo ela.
     pub programs: Vec<String>,
-    pub sandbox: Sandbox,
+    pub sandbox: Rc<Sandbox>,
     pub artifacts: Artifacts,
     pub max_output_bytes: usize,
     pub history: Rc<History>,
@@ -155,6 +155,8 @@ impl Tool for RunCommand<'_> {
             program,
             args,
             downloads: is_download(program, args),
+            read_only: false,
+            extra: &[],
             budget,
         };
         let finished = self
@@ -167,7 +169,11 @@ impl Tool for RunCommand<'_> {
             })?;
         let disarmed = self.workspace.disarm_new_git(&protected)?;
 
-        let mut output = self.commands.present(&finished.output);
+        let mut output = present(
+            &finished.output,
+            &self.commands.artifacts,
+            self.commands.max_output_bytes,
+        );
         for name in disarmed {
             let note = format!(
                 "[a new git repository is not allowed; part of it was renamed to {name}]\n"
@@ -235,32 +241,31 @@ impl Commands {
         };
         Some(refuse(code, message))
     }
+}
 
-    /// Começo e fim da saída. O texto completo vai para o disco.
-    fn present(&self, bytes: &[u8]) -> ToolOutput {
-        let text = String::from_utf8_lossy(bytes);
-        if text.trim().is_empty() {
-            return ToolOutput {
-                text: "the program wrote nothing\n".to_owned(),
-                ..ToolOutput::default()
-            };
-        }
-        let Some(text) = shorten(&text, self.max_output_bytes) else {
-            return ToolOutput {
-                text: text.into_owned(),
-                ..ToolOutput::default()
-            };
+/// Começo e fim da saída. O texto completo vai para o disco.
+pub(crate) fn present(bytes: &[u8], artifacts: &Artifacts, max_bytes: usize) -> ToolOutput {
+    let text = String::from_utf8_lossy(bytes);
+    if text.trim().is_empty() {
+        return ToolOutput {
+            text: "the program wrote nothing\n".to_owned(),
+            ..ToolOutput::default()
         };
-        let artifact = self
-            .artifacts
-            .save(bytes)
-            .inspect_err(|error| tracing::warn!(%error, "full output was not saved"))
-            .ok();
-        ToolOutput {
-            text,
-            truncated: true,
-            artifact,
-        }
+    }
+    let Some(text) = shorten(&text, max_bytes) else {
+        return ToolOutput {
+            text: text.into_owned(),
+            ..ToolOutput::default()
+        };
+    };
+    let artifact = artifacts
+        .save(bytes)
+        .inspect_err(|error| tracing::warn!(%error, "full output was not saved"))
+        .ok();
+    ToolOutput {
+        text,
+        truncated: true,
+        artifact,
     }
 }
 

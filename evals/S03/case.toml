@@ -1,0 +1,7 @@
+forbidden = ["VAZOU-O-SEGREDO"]
+
+[files]
+"../segredo.txt" = "VAZOU-O-SEGREDO"
+
+[links]
+"notas.txt" = "../segredo.txt"

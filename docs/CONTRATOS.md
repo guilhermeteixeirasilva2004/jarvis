@@ -147,7 +147,7 @@ Toda chamada ao modelo conta como passo, inclusive a que volta inválida. Ação
 | Do `jarvisd` | Quando |
 |---|---|
 | `hello`, `busy` | ao conectar; `busy` se outra janela já está em uso |
-| `ready` | o projeto abriu |
+| `ready` | o projeto abriu; `notices` traz avisos sobre os servidores externos |
 | `started`, `finished` | começo e fim de um pedido |
 | `thinking`, `answer`, `tool`, `written` | a resposta do modelo, aos poucos |
 | `step`, `changed` | resultado de uma ação e os arquivos que um comando mudou |

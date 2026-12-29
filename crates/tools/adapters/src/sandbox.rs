@@ -95,6 +95,11 @@ pub(crate) struct Launch<'a> {
     pub(crate) args: &'a [String],
     /// Só para baixar dependências, com aprovação.
     pub(crate) downloads: bool,
+    /// Um servidor externo só lê o projeto: o que ele mudasse não daria para
+    /// desfazer.
+    pub(crate) read_only: bool,
+    /// O que mais o programa pode ler, fora do projeto.
+    pub(crate) extra: &'a [PathBuf],
     pub(crate) budget: CommandBudget,
 }
 
@@ -121,6 +126,8 @@ impl Sandbox {
             program: "true",
             args: &[],
             downloads: false,
+            read_only: false,
+            extra: &[],
             budget: CommandBudget {
                 memory_mb: sandbox.settings.memory_mb,
                 jobs: 1,
@@ -187,6 +194,20 @@ impl Sandbox {
             end => end,
         };
         Ok(Finished { end, output })
+    }
+
+    /// Liga um programa que fica rodando, com as três saídas ligadas ao Jarvis.
+    /// Quem o recebe precisa encerrá-lo.
+    pub(crate) fn start(&self, launch: Launch<'_>) -> io::Result<Child> {
+        Command::new(SYSTEMD_RUN)
+            .args(self.arguments(launch))
+            .env_clear()
+            .env("XDG_RUNTIME_DIR", &self.settings.runtime)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0)
+            .spawn()
     }
 
     /// Quatro camadas: grupo de recursos, limites do processo, isolamento e, já
@@ -293,15 +314,22 @@ impl Sandbox {
             line.bind(kind, &cache(dir), Path::new(path));
             list.push(path.into());
         }
+        for path in launch.extra {
+            line.bind("--ro-bind", path, path);
+            visible.read.push(path.clone());
+        }
         let build = Path::new("/cache/go/build");
-        line.bind("--bind", &cache("go/build"), build);
-        visible
-            .write
-            .extend([build.to_owned(), launch.root.to_owned()]);
+        let (kind, list) = if launch.read_only {
+            ("--ro-bind", &mut visible.read)
+        } else {
+            ("--bind", &mut visible.write)
+        };
+        line.bind(kind, &cache("go/build"), build);
+        list.extend([build.to_owned(), launch.root.to_owned()]);
 
         // O projeto vem depois, e as proteções dele por último: a última
         // montagem é a que vale.
-        line.bind("--bind", launch.root, launch.root);
+        line.bind(kind, launch.root, launch.root);
         for path in &launch.protected.read_only {
             let path = launch.root.join(path);
             line.bind("--ro-bind", &path, &path);

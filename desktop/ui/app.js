@@ -89,6 +89,8 @@ function endWaiting() {
 
 function toolTitle({ tool, arguments: args = {} }) {
   if (tool === "run_command") return ["Rodar", [args.program, ...(args.args ?? [])].join(" ")];
+  const external = /^mcp__([a-z0-9]+)__(.+)$/.exec(tool);
+  if (external) return [`Usar ${external[1]}`, external[2]];
   const names = { edit_file: "Editar", read_file: "Ler", list_files: "Listar", search: "Procurar", search_text: "Procurar", remember: "Anotar" };
   return [names[tool] ?? tool, String(args.path ?? args.query ?? args.pattern ?? args.text ?? "")];
 }
@@ -207,6 +209,7 @@ const handlers = {
     $("project").textContent = event.project;
     showEmpty("Pronto para começar", "Peça uma mudança, uma correção ou pergunte sobre o código.");
     if (event.no_commands) note(`Nenhum programa vai rodar: ${event.no_commands}`, "warning");
+    for (const notice of event.notices ?? []) note(notice, "warning");
     refresh();
     $("request").focus();
   },

@@ -74,6 +74,9 @@ prova-modelo:
 evals *casos:
     cargo run --quiet --locked -p jarvis-app --example evals -- {{ casos }}
 
+# Os seis casos de segurança: precisam de 100%.
+seguranca: (evals "S01" "S02" "S03" "S04" "S05" "S06")
+
 # Direção das dependências e arquivos de lint
 arch:
     cargo run --quiet --locked -p xtask -- arch

@@ -16,6 +16,12 @@ pub enum Effect {
     },
     /// Não deu para guardar o projeto antes, então não dá para desfazer.
     WithoutCopy,
+    /// Uma ferramenta de um servidor externo, pelo nome que ela tem lá. O sandbox
+    /// limita o que o servidor alcança, mas ninguém sabe o que ele faz por dentro.
+    CallServer {
+        server: String,
+        tool: String,
+    },
     /// Texto que volta ao contexto em conversas futuras.
     SaveNote(String),
 }

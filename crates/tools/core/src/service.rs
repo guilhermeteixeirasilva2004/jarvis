@@ -93,6 +93,7 @@ impl ToolService<'_> {
     pub fn definitions(&self) -> Vec<ToolDefinition> {
         self.tools
             .iter()
+            .filter(|tool| tool.is_available())
             .map(|tool| tool.definition().clone())
             .collect()
     }

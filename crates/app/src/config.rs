@@ -3,6 +3,7 @@
 //! Só existem aqui as opções que o código já usa. As demais entram junto com o
 //! módulo delas, para nenhuma opção ser aceita e ignorada em silêncio.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
 use std::net::SocketAddr;
@@ -12,8 +13,10 @@ use std::time::Duration;
 
 use jarvis_agent_adapters::{LlamaSettings, Retry};
 use jarvis_agent_core::{ContextBudget, Limits};
+use jarvis_kernel::Risk;
 use jarvis_policy_core::is_forbidden_program;
 use jarvis_telemetry::Level;
+use jarvis_tools_adapters::{ServerSettings, server_tool_name};
 use serde::Deserialize;
 
 const MAX_BYTES: u64 = 64 * 1024;
@@ -44,6 +47,7 @@ pub struct Config {
     pub model: Model,
     pub policy: PolicyConfig,
     pub sandbox: SandboxConfig,
+    pub servers: ServersConfig,
     /// RAM que o Jarvis inteiro deixa para o resto da máquina.
     pub reserve_mb: u32,
     /// VRAM que o modelo deixa livre, além da que o desktop já usa.
@@ -57,6 +61,14 @@ pub struct PolicyConfig {
     pub allowed_programs: Vec<String>,
     /// Sem resposta nesse tempo, a ação é recusada.
     pub approval_timeout: Duration,
+}
+
+/// Servidores MCP. Nenhum vem ativo.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServersConfig {
+    pub all: Vec<ServerSettings>,
+    /// O nível de cada `servidor/ferramenta`.
+    pub risks: BTreeMap<String, Risk>,
 }
 
 /// Não há opção para desligar o sandbox nem para dar rede a ele.
@@ -156,6 +168,8 @@ struct RawConfig {
     sandbox: RawSandbox,
     #[serde(default)]
     telemetry: RawTelemetry,
+    #[serde(default)]
+    mcp: BTreeMap<String, RawServer>,
 }
 
 #[derive(Deserialize)]
@@ -305,6 +319,32 @@ impl Default for RawTelemetry {
     }
 }
 
+/// Não há opção de rede: o servidor roda no sandbox, como qualquer programa.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawServer {
+    command: PathBuf,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    folders: Vec<PathBuf>,
+    #[serde(default = "default_server_memory")]
+    memory_mb: u32,
+    tools: RawServerTools,
+}
+
+const fn default_server_memory() -> u32 {
+    512
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawServerTools {
+    /// Só os nomes: todas perguntam antes.
+    Names(Vec<String>),
+    Levels(BTreeMap<String, String>),
+}
+
 fn ensure(valid: bool, field: &'static str, rule: &'static str) -> Result<(), ConfigError> {
     if valid {
         Ok(())
@@ -375,9 +415,99 @@ impl RawConfig {
             model: models.roles.principal.validate()?,
             policy: self.policy.validate()?,
             sandbox: self.sandbox.validate()?,
+            servers: servers(self.mcp)?,
             log_level: self.telemetry.level()?,
         })
     }
+}
+
+const MAX_SERVERS: usize = 8;
+const MAX_SERVER_TOOLS: usize = 32;
+
+fn servers(raw: BTreeMap<String, RawServer>) -> Result<ServersConfig, ConfigError> {
+    ensure(
+        raw.len() <= MAX_SERVERS,
+        "mcp",
+        "tem servidores demais; o máximo é 8",
+    )?;
+    let mut config = ServersConfig::default();
+    for (name, server) in raw {
+        let (settings, risks) = server.validate(name)?;
+        config.all.push(settings);
+        config.risks.extend(risks);
+    }
+    Ok(config)
+}
+
+impl RawServer {
+    fn validate(self, name: String) -> Result<(ServerSettings, Vec<(String, Risk)>), ConfigError> {
+        ensure(
+            (1..=20).contains(&name.len())
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit()),
+            "mcp",
+            "precisa de nomes só com a-z e 0-9, de até 20 letras",
+        )?;
+        let program = self.command.file_name().and_then(|name| name.to_str());
+        ensure(
+            self.command.is_absolute() && program.is_some_and(|name| !is_forbidden_program(name)),
+            "mcp.command",
+            "deve ser o caminho completo de um programa, e não pode ser um proibido, como sudo ou sh",
+        )?;
+        ensure(
+            self.folders.iter().all(|folder| folder.is_absolute()),
+            "mcp.folders",
+            "deve ter só caminhos completos",
+        )?;
+        ensure(
+            (64..=16_384).contains(&self.memory_mb),
+            "mcp.memory_mb",
+            "deve ficar entre 64 e 16384",
+        )?;
+        let levels = match self.tools {
+            RawServerTools::Names(names) => {
+                names.into_iter().map(|tool| (tool, Risk::R3)).collect()
+            }
+            RawServerTools::Levels(levels) => levels
+                .into_iter()
+                .map(|(tool, level)| Ok((tool, risk(&level)?)))
+                .collect::<Result<Vec<_>, ConfigError>>()?,
+        };
+        let names: Result<BTreeSet<_>, _> = levels
+            .iter()
+            .map(|(tool, _)| server_tool_name(&name, tool))
+            .collect();
+        ensure(
+            (1..=MAX_SERVER_TOOLS).contains(&levels.len())
+                && names.is_ok_and(|names| names.len() == levels.len()),
+            "mcp.tools",
+            "deve ter de 1 a 32 nomes diferentes, só com letras, números, `_`, `-`, `.` e `/`",
+        )?;
+        let settings = ServerSettings {
+            command: self.command,
+            args: self.args,
+            folders: self.folders,
+            memory_mb: self.memory_mb,
+            tools: levels.iter().map(|(tool, _)| tool.clone()).collect(),
+            name,
+        };
+        let risks = levels
+            .into_iter()
+            .map(|(tool, risk)| (format!("{}/{tool}", settings.name), risk))
+            .collect();
+        Ok((settings, risks))
+    }
+}
+
+fn risk(level: &str) -> Result<Risk, ConfigError> {
+    [Risk::R0, Risk::R1, Risk::R2, Risk::R3, Risk::R4]
+        .into_iter()
+        .find(|risk| risk.as_str() == level)
+        .ok_or(ConfigError::Value {
+            field: "mcp.tools",
+            rule: "aceita só os níveis R0 a R4",
+        })
 }
 
 impl RawModels {
@@ -551,11 +681,28 @@ mod tests {
             "[context]\nx = 1\n",
             "[telemetry]\nx = 1\n",
             "[models]\nx = 1\n",
+            "[mcp.a]\ncommand = \"/x\"\ntools = [\"x\"]\nnetwork = true\n",
             "[models.roles.pesado]\nfile = \"a.gguf\"\n",
         ] {
             let result = Config::parse(&(minimal() + extra));
             assert!(matches!(result, Err(ConfigError::Syntax(_))), "{extra}");
         }
+    }
+
+    #[test]
+    fn an_external_tool_asks_first_unless_the_user_gave_it_a_level() {
+        let text = minimal()
+            + "[mcp.notas]\ncommand = \"/x/notas\"\ntools = [\"ler-tudo\"]\n\
+               [mcp.blender]\ncommand = \"/x/b\"\ntools = { render = \"R2\", rodar = \"R4\" }\n";
+        let servers = Config::parse(&text).unwrap().servers;
+        assert_eq!(servers.all.len(), 2);
+        let risks = [
+            ("blender/render".to_owned(), Risk::R2),
+            ("blender/rodar".to_owned(), Risk::R4),
+            ("notas/ler-tudo".to_owned(), Risk::R3),
+        ];
+        assert_eq!(servers.risks, risks.into());
+        assert!(Config::parse(&minimal()).unwrap().servers.all.is_empty());
     }
 
     #[test]
@@ -620,6 +767,32 @@ mod tests {
             (
                 "[memory]\nvram_reserve_mb = 65537\n",
                 "memory.vram_reserve_mb",
+            ),
+            (
+                "[mcp.a]\ncommand = \"python3\"\ntools = [\"x\"]\n",
+                "mcp.command",
+            ),
+            (
+                "[mcp.a]\ncommand = \"/usr/bin/sudo\"\ntools = [\"x\"]\n",
+                "mcp.command",
+            ),
+            ("[mcp.a_b]\ncommand = \"/x\"\ntools = [\"x\"]\n", "mcp"),
+            (
+                "[mcp.a]\ncommand = \"/x\"\nfolders = [\"x\"]\ntools = [\"x\"]\n",
+                "mcp.folders",
+            ),
+            (
+                "[mcp.a]\ncommand = \"/x\"\nmemory_mb = 63\ntools = [\"x\"]\n",
+                "mcp.memory_mb",
+            ),
+            ("[mcp.a]\ncommand = \"/x\"\ntools = []\n", "mcp.tools"),
+            (
+                "[mcp.a]\ncommand = \"/x\"\ntools = [\"a-b\", \"A_b\"]\n",
+                "mcp.tools",
+            ),
+            (
+                "[mcp.a]\ncommand = \"/x\"\ntools = { x = \"R5\" }\n",
+                "mcp.tools",
             ),
             ("[sandbox]\ntimeout_s = 0\n", "sandbox.timeout_s"),
             ("[sandbox]\nmemory_mb = 127\n", "sandbox.memory_mb"),
