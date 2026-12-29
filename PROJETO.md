@@ -242,7 +242,12 @@ A API do `llama-server` b13758 não confere tokens vindos de fora (só dá proba
 - O paralelo ajuda quando o 9B está dividido, porque a GPU fica livre enquanto a CPU trabalha. Com tudo na GPU, os dois disputam a mesma placa e ele atrapalha.
 - Os blocos do "em fila" com 0.8B fecham com dúvida abaixo de 0,6; os demais, abaixo de 0,4.
 - Cabe nos 8 GB, com ~550 MB já usados pelo desktop: 9B inteiro com janela de 64 mil e 0.8B com 32 mil, os dois em Q8, sobrando 513 MiB na GPU. Pedido curto de código, 60 tokens: 29,5 → 34,2 tokens/s. Com 31 camadas do 9B na GPU, 22,7 → 29,0, sobrando 757 MiB; com 29, 18,9 → 23,9, sobrando 1.081 MiB.
-- Falta: velocidade com o contexto cheio, mais respostas por tipo, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
+- Tetos escolhidos: 48 mil no 9B e 16 mil no 0.8B, os dois em Q8 e inteiros na GPU. Sobraram 921 MiB com 7.635 livres antes de ligar, e 605 MiB com 7.373.
+- Conversa longa, mudando código que o ajudante enxerga: 26,9 → 57,5 tokens/s (20,5 mil tokens) e 23,8 → 52,8 (28,3 mil). Com o código fora dos últimos 16 mil: 24,4 → 21,9, com 41% de acerto.
+- Resposta de 1.200 tokens: código 28 → 49 tokens/s, de 37 a 62 conforme o trecho; texto 29 → 35.
+- A escrita foi ~85% do tempo dos 20 casos dos `evals/` (estimado dos tokens). Ganho de 1,5x nela daria ~1,4x por tarefa.
+- **2B no lugar do 0.8B, rejeitado:** não cabe com 48 mil + 16 mil. Com 24 mil + 8 mil, acerta mais (69% contra 63% em código novo), mas é mais lento: 34,2 contra 36,0 tokens/s, e 52,3 contra 71,7 ao repetir código.
+- Falta: medir com o formato JSON das ações, desligar o ajudante quando ele erra muito e reaproveitar os palpites descartados.
 
 **Aquecimento, medido em 2026-12-28:** confirmado em parte. Bloco fixo de 8, 7B e 3B na GPU, temperatura 0, quatro respostas de 1.200 tokens, uma rodada cada.
 

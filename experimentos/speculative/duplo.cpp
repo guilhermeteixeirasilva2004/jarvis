@@ -122,6 +122,17 @@ struct Model {
     }
 
     void clear() { llama_memory_clear(memory(), true); }
+
+    std::vector<uint8_t> state() const {
+        std::vector<uint8_t> data(llama_state_seq_get_size(ctx, 0));
+        if (llama_state_seq_get_data(ctx, data.data(), data.size(), 0) == 0) fail("não consegui guardar o estado");
+        return data;
+    }
+
+    void restore(const std::vector<uint8_t> &data) {
+        clear();
+        if (llama_state_seq_set_data(ctx, data.data(), data.size(), 0) == 0) fail("não consegui voltar ao estado");
+    }
 };
 
 struct Options {
@@ -132,6 +143,7 @@ struct Options {
 
 struct Result {
     Tokens text;
+    std::vector<double> when; // quando cada token saiu
     double seconds = 0;
     int rounds = 0, proposed = 0, accepted = 0, full = 0, ahead = 0;
 };
@@ -225,20 +237,28 @@ struct Helper {
     }
 };
 
+// Um pedido já lido pelo principal. Ler de novo a cada teste levaria minutos.
+struct Read {
+    Tokens prompt, recent;
+    llama_token first;
+    std::vector<uint8_t> state;
+};
+
 static void show(const Model &m, llama_token token, const char *color) {
     if (quiet) return;
     printf("%s%s%s", color, m.piece(token).c_str(), RESET);
     fflush(stdout);
 }
 
-static Result alone(Model &big, const Tokens &prompt, const Options &o) {
-    big.clear();
-    big.read(prompt.data(), prompt.size(), 0, false);
+static Result alone(Model &big, const Read &read, const Options &o) {
+    big.restore(read.state);
+    const Tokens &prompt = read.prompt;
     Result r;
-    llama_token token = big.best(-1, false).token;
+    llama_token token = read.first;
     auto started = Clock::now();
     while (!llama_vocab_is_eog(big.vocab, token) && (int) r.text.size() < o.tokens) {
         r.text.push_back(token);
+        r.when.push_back(since(started));
         show(big, token, "");
         big.read(&token, 1, prompt.size() + r.text.size() - 1, false);
         token = big.best(-1, false).token;
@@ -247,22 +267,22 @@ static Result alone(Model &big, const Tokens &prompt, const Options &o) {
     return r;
 }
 
-static Result together(Model &big, Model &small, const Tokens &prompt, const Options &o) {
-    big.clear(), small.clear();
-    // Os dois leem o pedido ao mesmo tempo.
-    auto other = std::async(std::launch::async, [&] { small.read(prompt.data(), prompt.size(), 0, false); });
-    big.read(prompt.data(), prompt.size(), 0, false);
-    other.get();
+static Result together(Model &big, Model &small, const Read &read, const Options &o) {
+    big.restore(read.state);
+    small.clear();
+    const Tokens &prompt = read.prompt;
+    small.read(read.recent.data(), read.recent.size(), 0, false);
 
     Result r;
     Helper helper{small, o};
     // O primeiro token é do principal.
-    llama_token last = big.best(-1, false).token;
+    llama_token last = read.first;
     auto started = Clock::now();
     if (llama_vocab_is_eog(big.vocab, last)) return r;
     r.text.push_back(last);
+    r.when.push_back(since(started));
     show(big, last, YELLOW);
-    helper.begin(prompt, last);
+    helper.begin(read.recent, last);
     int position = prompt.size(); // onde `last` entra no principal
     int size = o.start;
     Tokens block = helper.write(size);
@@ -293,6 +313,7 @@ static Result together(Model &big, Model &small, const Tokens &prompt, const Opt
             done = llama_vocab_is_eog(big.vocab, token) || (int) r.text.size() >= o.tokens;
             if (done) break;
             r.text.push_back(token);
+            r.when.push_back(since(started));
             show(big, token, own ? YELLOW : GREEN);
         }
         // Começa pequeno e cresce enquanto o ajudante acerta.
@@ -316,19 +337,30 @@ static Result together(Model &big, Model &small, const Tokens &prompt, const Opt
 
 static double speed(const Result &r) { return r.seconds > 0 ? r.text.size() / r.seconds : 0; }
 
+// Velocidade em cada trecho de 100 tokens, para ver se ela sobe com a resposta.
+static void pace(const Result &r) {
+    if (r.when.size() < 200) return;
+    printf("    a cada 100 tokens:");
+    for (size_t end = 100; end <= r.when.size(); end += 100) {
+        double from = end == 100 ? 0 : r.when[end - 101];
+        printf(" %.0f", 100 / (r.when[end - 1] - from));
+    }
+    printf("\n");
+}
+
 // Refaz o texto token a token só com o principal. Se ele escolheria outro, diz
 // por quanto: diferença mínima é arredondamento; grande é erro no algoritmo.
-static void audit(Model &big, const Tokens &prompt, const Tokens &text) {
-    big.clear();
-    big.read(prompt.data(), prompt.size(), 0, false);
+static void audit(Model &big, const Read &read, const Tokens &text) {
+    big.restore(read.state);
+    big.read(&text[0], 1, read.prompt.size(), false);
     int different = 0;
     float worst = 0;
-    for (size_t i = 0; i < text.size(); i++) {
+    for (size_t i = 1; i < text.size(); i++) {
         const float *logits = llama_get_logits_ith(big.ctx, -1);
         float gap = *std::max_element(logits, logits + big.n_vocab) - logits[text[i]];
         different += gap > 0;
         worst = std::max(worst, gap);
-        big.read(&text[i], 1, prompt.size() + i, false);
+        big.read(&text[i], 1, read.prompt.size() + i, false);
     }
     printf("  conferência: %d de %zu tokens não eram o primeiro do 9B; maior diferença %.3f\n", different, text.size(), worst);
 }
@@ -381,18 +413,29 @@ int main(int argc, char **argv) {
 
     for (const std::string &request : requests(argv[5])) {
         Tokens prompt = big.tokens("<|im_start|>user\n" + request + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
-        if ((int) prompt.size() + tunings[0].tokens + 2 * most + 4 > std::min(context, helper_context)) fail("o pedido não cabe no contexto");
+        int spare = tunings[0].tokens + 2 * most + 4;
+        if ((int) prompt.size() + spare > context) fail("o pedido não cabe no contexto");
+        auto started = Clock::now();
+        big.clear();
+        big.read(prompt.data(), prompt.size(), 0, false);
+        llama_token first = big.best(-1, false).token;
+        double reading = since(started);
+        // O ajudante só vê o fim da conversa, até onde cabe nele.
+        size_t fits = std::min(prompt.size(), (size_t) (helper_context - spare));
+        Read read{prompt, Tokens(prompt.end() - fits, prompt.end()), first, big.state()};
         if (!quiet) printf("\n=== 9B sozinho ===\n");
-        Result one = alone(big, prompt, tunings[0]);
-        printf("\n%.50s...\n  9B sozinho: %.1f tokens/s\n", request.c_str(), speed(one));
+        Result one = alone(big, read, tunings[0]);
+        printf("\n%zu tokens lidos em %.0f s; o ajudante vê os últimos %zu\n  9B sozinho: %.1f tokens/s\n", prompt.size(), reading, fits, speed(one));
+        pace(one);
         for (const Options &o : tunings) {
             if (!quiet) printf("\n=== seu algoritmo: %sverde = ajudante%s, %samarelo = 9B%s ===\n", GREEN, RESET, YELLOW, RESET);
-            Result two = together(big, small, prompt, o);
+            Result two = together(big, small, read, o);
             if (!quiet) printf("\n\n");
             printf("  bloco %d a %d, %s, dúvida %.2f: %.1f tokens/s (%.2fx); %d rodadas, %d de %d aceitos (%.0f%%), %d adiantados úteis\n",
                    o.start, o.most, o.parallel ? "paralelo" : "em fila", o.doubt, speed(two), speed(two) / speed(one),
                    two.rounds, two.accepted, two.proposed, two.proposed ? 100.0 * two.accepted / two.proposed : 0, two.ahead);
-            if (&o == &tunings[0]) audit(big, prompt, two.text);
+            pace(two);
+            if (&o == &tunings[0] && !getenv("SEM_CONFERENCIA")) audit(big, read, two.text);
             fflush(stdout);
         }
     }

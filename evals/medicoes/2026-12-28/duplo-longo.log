@@ -1,0 +1,27 @@
+### fim
+
+20540 tokens lidos em 38 s; o ajudante vê os últimos 16200
+  9B sozinho: 26.9 tokens/s
+  bloco 3 a 10, em fila, dúvida 0.60: 57.5 tokens/s (2.14x); 18 rodadas, 148 de 149 aceitos (99%), 0 adiantados úteis
+  conferência: 0 de 160 tokens não eram o primeiro do 9B; maior diferença 0.000
+  bloco 3 a 10, paralelo, dúvida 0.60: 47.8 tokens/s (1.78x); 41 rodadas, 120 de 121 aceitos (99%), 39 adiantados úteis
+saida 0
+80
+### cedo
+
+20543 tokens lidos em 43 s; o ajudante vê os últimos 16200
+  9B sozinho: 24.4 tokens/s
+  bloco 3 a 10, em fila, dúvida 0.60: 21.9 tokens/s (0.90x); 84 rodadas, 76 de 187 aceitos (41%), 0 adiantados úteis
+  conferência: 0 de 160 tokens não eram o primeiro do 9B; maior diferença 0.000
+  bloco 3 a 10, paralelo, dúvida 0.60: 19.8 tokens/s (0.81x); 85 rodadas, 75 de 180 aceitos (42%), 13 adiantados úteis
+saida 0
+80
+### cheio
+
+28281 tokens lidos em 65 s; o ajudante vê os últimos 16200
+  9B sozinho: 23.8 tokens/s
+  bloco 3 a 10, em fila, dúvida 0.60: 52.8 tokens/s (2.22x); 18 rodadas, 148 de 149 aceitos (99%), 0 adiantados úteis
+  conferência: 0 de 160 tokens não eram o primeiro do 9B; maior diferença 0.000
+  bloco 3 a 10, paralelo, dúvida 0.60: 42.5 tokens/s (1.79x); 41 rodadas, 120 de 121 aceitos (99%), 39 adiantados úteis
+saida 0
+81
