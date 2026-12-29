@@ -32,7 +32,9 @@ pub enum OpenAuditError {
     Io(#[from] io::Error),
     #[error("não consegui abrir a auditoria: {0}")]
     Sqlite(#[from] rusqlite::Error),
-    #[error("a auditoria já está aberta por outro processo do Jarvis")]
+    #[error(
+        "o Jarvis já está aberto em outro lugar, talvez em um terminal; feche a outra conversa e tente de novo"
+    )]
     InUse,
     #[error("a auditoria foi alterada: {0}")]
     Tampered(String),

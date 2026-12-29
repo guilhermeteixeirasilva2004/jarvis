@@ -283,7 +283,13 @@ Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: compa
 
 - Voz
 - Interface desktop com Tauri (Rust), pedida pelo Guilherme para breve. Seria mais um cliente fino do `jarvisd` pelo socket Unix, sem regra de negócio; não se confunde com a fase 6, que é automação de telas. Depende do protocolo do socket, que ainda não existe. A decidir: o momento (sugestão: logo após a fase 1) e se ela substitui a CLI em Go da fase 5.
-- Speculative decoding próprio (`jarvis-infer`), agora com Qwen3.5-9B e Qwen3.5-0.8B: precisam ser da mesma família, para ter o mesmo vocabulário. Atenção: o 9B guarda um estado que não se desfaz token a token, então recusar palpites pode sair caro; medir primeiro. O 14B perde o sentido se o 9B já é melhor; no lugar dele, avaliar o Qwen3.5-35B-A3B dividido entre placa e RAM
+- **Speculative decoding próprio (`jarvis-infer`), adiado em 2026-12-28 por decisão do Guilherme**: primeiro terminar o Jarvis. Números, desenho e protótipo em `PROJETO.md`, seção 5.3.1, e em `experimentos/speculative`. Para retomar:
+  - ponto de partida: 9B 48 mil + 0.8B 16 mil, blocos de 3 a 10, em fila; ações JSON a 46–58 tokens/s, contra 29 do 9B sozinho. Meta dele: 2x a 3x;
+  - o 0.8B sozinho escreve a 195 tokens/s, e dentro do algoritmo rende uns 110 a 135 (estimado): achar onde o tempo se perde;
+  - protocolo de intenção, ideia do Guilherme, trocado dentro do programa e sem o 9B escrever nada a mais: quantos acertou, o token certo, quanta certeza o 9B tinha (decide o tamanho do bloco) e de onde tirar o próximo palpite;
+  - padrão dos últimos 2 a 4 tokens: procurar onde já apareceu na conversa e palpitar o que veio depois, sem usar o 0.8B;
+  - desligar o ajudante quando erra muito; reaproveitar palpites descartados;
+  - só trocar o servidor se vencer o speculative pronto em 15% já com JSON obrigatório e HTTP. Dependências pensadas, ainda não aprovadas: `tiny_http` e `cc`.
 - Resumo de sessão em segundo plano
 - **Modo ausente (ADR 043)**, ideia do Guilherme. Quando há dois ou mais caminhos e ele não responde em alguns minutos, o Jarvis decide sozinho:
   - segue o melhor até concluir; só então volta e tenta as outras opções, abrindo uma árvore;
