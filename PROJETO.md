@@ -12,7 +12,7 @@ Documento de referência. As regras do dia a dia ficam em `CLAUDE.md`; aqui fica
 
 Se houver conflito, vale o documento específico.
 
-Status: planejamento concluído; M1 e etapas 1 a 8 concluídas; próxima é a etapa 9 (ordem da ADR 017) de `docs/BACKLOG.md`. Última revisão: 2026-12-28.
+Status: alpha 0.4 (memória e contexto) em andamento; o que entra em cada versão está na seção 4.1. Última revisão: 2026-12-30.
 
 ## 1. O que é e para que serve
 

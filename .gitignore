@@ -1,3 +1,4 @@
 target/
 desktop/gen/
 *.gguf
+.claude/settings.local.json

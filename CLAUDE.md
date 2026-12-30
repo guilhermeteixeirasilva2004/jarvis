@@ -8,8 +8,9 @@ Detalhes ficam em `PROJETO.md`. NÃO leia o arquivo inteiro. Ache a seção com 
 
 | Se a tarefa envolve | Leia a seção |
 |---|---|
-| entender o produto, escopo ou fase atual | 1 a 4 |
-| orquestração, cognição, memória, ferramentas, MCP, ordem de construção | 14 |
+| entender o produto e o escopo | 1 a 3 |
+| versão atual, o que entra em cada uma | 4.1 e 14.10 |
+| orquestração, cognição, memória, ferramentas, MCP, ordem de construção | 14 (ache a parte com `grep -n "^### 14"`) |
 | fluxo, processos, modelos, contexto, falhas, dados | 5 |
 | criar crate, módulo, porta ou adaptador | 6 |
 | LibreOffice, LibreCAD, Blender, Bevy, GUI | 7 |
@@ -25,6 +26,12 @@ Detalhes ficam em `PROJETO.md`. NÃO leia o arquivo inteiro. Ache a seção com 
 | etapa atual, riscos, ideias | `docs/BACKLOG.md` |
 
 Nos arquivos de `docs/`, leia também só a seção necessária.
+
+## Retomar o trabalho
+
+1. Veja `git status -sb` e `git log --oneline -5`; o branch `feat/alpha-X.Y` diz a versão em andamento.
+2. Diga em poucas linhas onde paramos e o que falta, e espere meu ok para começar.
+3. `ram-e-vram.md` fica fora dos commits.
 
 ## Economia de tokens
 
@@ -44,7 +51,7 @@ Nos arquivos de `docs/`, leia também só a seção necessária.
 1. Mudança em mais de 3 arquivos, porta nova ou dependência nova: mostre um plano de até 10 linhas e espere meu ok.
 2. Pedido ambíguo que mude a arquitetura ou a segurança: pergunte. Detalhe reversível: decida e avise.
 3. Escreva o teste junto com o código. Correção de bug começa por um teste que falha.
-4. Rode `just check` antes de dizer que terminou.
+4. Rode `just check` antes de dizer que terminou. Ele não cobre `desktop/`: para a janela, rode também `just interface-check`.
 5. Só faça commit quando eu pedir, em branch, nunca direto na `main`. Formato: `tipo(módulo): resumo`. Tipos: feat, fix, refactor, test, docs, chore, perf, sec.
 
 ## Comandos
@@ -55,11 +62,11 @@ Nos arquivos de `docs/`, leia também só a seção necessária.
 | `cargo nextest run -p <crate>` | testes de um crate |
 | `just check` | fmt, clippy, testes, doctests, arquitetura (obrigatório no fim) |
 | `just sec` | cargo-deny, cargo-audit, varredura de segredos |
-| `just cov` | cobertura com os mínimos da seção 9 |
-| `just mutants` | teste de mutação só no diff |
-| `just e2e` | ponta a ponta com modelo falso |
+| `just interface-check` | testes, fmt e clippy da janela (obrigatório se mexeu em `desktop/`) |
+| `just instalar` | atualiza a janela do menu; antes disso, ela continua na versão antiga |
+| `just evals <casos>` | nota com o modelo real; precisa do `just modelo` ligado em outro terminal |
 
-Se uma receita ainda não existe no `justfile`, crie-a conforme a seção 9 e avise.
+`just cov`, `just mutants` e `just e2e` estão previstos na seção 9, mas ainda não existem. Só crie se eu pedir.
 
 ## Arquitetura: regras rígidas
 
@@ -105,7 +112,7 @@ Se uma receita ainda não existe no `justfile`, crie-a conforme a seção 9 e av
 
 ## Pronto significa
 
-- [ ] `just check` passou, e `just sec` também se mexeu em dependência ou segurança
+- [ ] `just check` passou; `just interface-check` também, se mexeu na janela; `just sec`, se mexeu em dependência ou segurança
 - [ ] testes cobrem sucesso, erro e limite
 - [ ] ações novas passam pelo `PolicyGuard`
 - [ ] métricas e spans adicionados
