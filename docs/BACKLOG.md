@@ -314,6 +314,7 @@ Ordem combinada em 2026-12-28, com a previsão de trabalho do Claude Code: compa
 - Defeitos vistos em 2026-12-29, para a 0.2.6:
   - cobrado a testar, o modelo pode ligar um servidor, que nunca termina, e esperar os 2 minutos do limite (visto no E12 com o 14B);
   - o 9B junta vários fatos em uma nota só, mesmo com a regra na descrição da ferramenta; em 1 de 3 rodadas misturou um fato do projeto na nota sobre o usuário;
+- **`just sec` não cobre a janela**, visto em 2026-12-30: `cargo deny` e `cargo audit` só leem o `Cargo.lock` da raiz. As dependências de `desktop/Cargo.lock` ficam sem auditoria de vulnerabilidade e licença; incluir na receita.
 - **Voz e visão (ADR 063)**, desenho combinado em 2026-12-29. Nada foi medido ainda:
   - falar: segurar um botão, transcrição com Whisper fora da GPU e texto que ele corrige antes de enviar. Permissão continua no clique, nunca na voz;
   - resposta em voz: Piper ou Kokoro na CPU, só um resumo curto, sem ler código;
