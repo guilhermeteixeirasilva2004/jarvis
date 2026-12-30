@@ -109,6 +109,8 @@ Nos arquivos de `docs/`, leia também só a seção necessária.
 4. Todo caso de uso e toda chamada de porta têm span, contador de resultado e duração.
 5. Rótulo de métrica tem valores finitos. IDs, caminhos e prompts nunca viram rótulo.
 6. Conteúdo de prompt e de arquivo não vai para log em nível info ou acima.
+7. Botão, aviso ou estado ligado a uma conversa: teste em conversa nova, em conversa reaberta e depois de reiniciar o Nexus.
+8. Regra que adivinha a intenção pelo texto: escreva antes os testes, com frases comuns que não podem ativá-la ao lado das que devem.
 
 ## Pronto significa
 
